@@ -1,0 +1,203 @@
+import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Bot, LogOut, Menu, Plus, Send, X, LayoutDashboard } from 'lucide-react';
+import { dashboardPath, useAuth } from '../lib/auth';
+import { api } from '../lib/api';
+import { Avatar } from './ui';
+
+export function Logo({ light }: { light?: boolean }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sehat-600 text-white shadow-sm">
+        <Plus className="h-5 w-5" strokeWidth={3.5} />
+      </span>
+      <span className={`font-display text-xl font-extrabold tracking-tight ${light ? 'text-white' : 'text-ink-900'}`}>
+        Sehat<span className={light ? 'text-sehat-300' : 'text-sehat-600'}>Slot</span>
+      </span>
+    </span>
+  );
+}
+
+const links = [
+  { to: '/', label: 'Home', end: true },
+  { to: '/doctors', label: 'Find Doctors' },
+  { to: '/hospitals', label: 'Hospitals' },
+  { to: '/plans', label: 'Plans' },
+  { to: '/about', label: 'About' },
+  { to: '/contact', label: 'Contact' },
+];
+
+function Navbar() {
+  const { user, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const loc = useLocation();
+  useEffect(() => { setOpen(false); }, [loc.pathname]);
+
+  const cls = ({ isActive }: { isActive: boolean }) =>
+    `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-sehat-50 text-sehat-700' : 'text-ink-700 hover:bg-gray-100'}`;
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+        <Link to="/" aria-label="SehatSlot home"><Logo /></Link>
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
+          {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={cls}>{l.label}</NavLink>)}
+        </nav>
+        <div className="hidden items-center gap-2 lg:flex">
+          {user ? (
+            <>
+              <Link to={dashboardPath(user.role)} className="btn-secondary !py-2"><LayoutDashboard className="h-4 w-4" /> Dashboard</Link>
+              <Avatar src={user.profilePicture} name={user.fullName} size={36} />
+              <button className="btn-ghost !p-2" aria-label="Log out" onClick={async () => { await logout(); nav('/'); }}><LogOut className="h-4 w-4" /></button>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="btn-ghost">Log in</Link>
+              <Link to="/register" className="btn-primary">Get started</Link>
+            </>
+          )}
+        </div>
+        <button className="btn-ghost !p-2 lg:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+        </button>
+      </div>
+      {open && (
+        <div className="border-t border-gray-100 bg-white px-4 pb-4 pt-2 lg:hidden">
+          <nav className="flex flex-col gap-1" aria-label="Mobile">
+            {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={cls}>{l.label}</NavLink>)}
+          </nav>
+          <div className="mt-3 flex gap-2 border-t border-gray-100 pt-3">
+            {user ? (
+              <>
+                <Link to={dashboardPath(user.role)} className="btn-primary flex-1">Dashboard</Link>
+                <button className="btn-secondary" onClick={async () => { await logout(); nav('/'); }}>Log out</button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="btn-secondary flex-1">Log in</Link>
+                <Link to="/register" className="btn-primary flex-1">Get started</Link>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+function Footer() {
+  const { config } = useAuth();
+  return (
+    <footer className="mt-20 bg-ink-900 text-gray-300">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
+        <div className="md:col-span-2">
+          <Logo light />
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-gray-400">
+            Making hospital appointments, doctor availability and token management easier across Karachi, for government and private hospitals.
+          </p>
+        </div>
+        <div>
+          <h4 className="mb-3 text-sm font-semibold text-white">Platform</h4>
+          <ul className="space-y-2 text-sm">
+            <li><Link className="hover:text-white" to="/doctors">Find Doctors</Link></li>
+            <li><Link className="hover:text-white" to="/hospitals">Hospitals</Link></li>
+            <li><Link className="hover:text-white" to="/plans">Subscription Plans</Link></li>
+            <li><Link className="hover:text-white" to="/refund-policy">Refund Policy</Link></li>
+          </ul>
+        </div>
+        <div>
+          <h4 className="mb-3 text-sm font-semibold text-white">Company</h4>
+          <ul className="space-y-2 text-sm">
+            <li><Link className="hover:text-white" to="/about">About Us</Link></li>
+            <li><Link className="hover:text-white" to="/contact">Contact Us</Link></li>
+            {config?.content.contactEmail && <li>{config.content.contactEmail}</li>}
+            {config?.content.contactPhone && <li>{config.content.contactPhone}</li>}
+          </ul>
+        </div>
+      </div>
+      <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-gray-500">
+        © {new Date().getFullYear()} SehatSlot · Karachi, Pakistan. For emergencies call 1122 or go to the nearest emergency department.
+      </div>
+    </footer>
+  );
+}
+
+interface Msg { role: 'user' | 'assistant'; content: string }
+
+function AssistantWidget() {
+  const { config } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [msgs, setMsgs] = useState<Msg[]>([
+    { role: 'assistant', content: 'Hi! I can help you find your way around SehatSlot: booking, payments, QR tokens, refunds and plans. I cannot give medical advice.' },
+  ]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, open]);
+
+  if (!config?.aiEnabled) return null;
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    const message = text.trim();
+    if (!message || busy) return;
+    const history = msgs.slice(1).slice(-8);
+    setMsgs((m) => [...m, { role: 'user', content: message }]);
+    setText('');
+    setBusy(true);
+    try {
+      const r = await api.post<{ reply: string }>('/assistant', { message, history });
+      setMsgs((m) => [...m, { role: 'assistant', content: r.reply }]);
+    } catch (err: any) {
+      setMsgs((m) => [...m, { role: 'assistant', content: err.message }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {open && (
+        <div className="fixed bottom-24 right-4 z-50 flex h-[28rem] max-h-[70vh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl sm:right-6" role="dialog" aria-label="SehatSlot assistant">
+          <div className="flex items-center gap-2 bg-sehat-600 px-4 py-3 text-white">
+            <Bot className="h-5 w-5" /> <span className="font-display font-bold">SehatSlot Assistant</span>
+          </div>
+          <div className="flex-1 space-y-3 overflow-y-auto bg-gray-50 p-4">
+            {msgs.map((m, i) => (
+              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm ${m.role === 'user' ? 'bg-sehat-600 text-white' : 'bg-white text-ink-700 shadow-sm'}`}>{m.content}</div>
+              </div>
+            ))}
+            {busy && <div className="text-xs text-ink-500">Typing…</div>}
+            <div ref={end} />
+          </div>
+          <form onSubmit={send} className="flex gap-2 border-t border-gray-100 p-3">
+            <input className="input" placeholder="Ask about booking, tokens, plans…" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Your question" />
+            <button className="btn-primary !px-3" disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></button>
+          </form>
+        </div>
+      )}
+      <button onClick={() => setOpen(!open)} aria-label={open ? 'Close assistant' : 'Open assistant'} className="fixed bottom-5 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg transition hover:bg-sehat-700 sm:right-6">
+        {open ? <X className="h-6 w-6" /> : <Bot className="h-6 w-6" />}
+      </button>
+    </>
+  );
+}
+
+export function Layout() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
+      <main className="flex-1"><Outlet /></main>
+      <Footer />
+      <AssistantWidget />
+    </div>
+  );
+}
+
+export function Container({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`mx-auto max-w-7xl px-4 sm:px-6 ${className}`}>{children}</div>;
+}

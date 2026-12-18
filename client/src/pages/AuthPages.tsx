@@ -1,0 +1,174 @@
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { CheckCircle2, Stethoscope, UserRound } from 'lucide-react';
+import { api, toForm } from '../lib/api';
+import { dashboardPath, useAuth } from '../lib/auth';
+import { Alert, Button, Field, Input, Select, Textarea } from '../components/ui';
+import { Logo } from '../components/Layout';
+
+function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-gradient-to-br from-sehat-50 via-white to-sehat-100 px-4 py-10">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex justify-center"><Link to="/"><Logo /></Link></div>
+        <div className="card p-7">
+          <h1 className="text-2xl font-extrabold">{title}</h1>
+          <p className="mb-6 mt-1 text-sm text-ink-500">{subtitle}</p>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+declare global { interface Window { google?: any } }
+
+function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { refresh } = useAuth();
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    const init = () => {
+      if (!window.google || !ref.current) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (resp: { credential: string }) => {
+          try { await api.post('/auth/google', { credential: resp.credential }); await refresh(); onDone(); }
+          catch (e: any) { setErr(e.message); }
+        },
+      });
+      window.google.accounts.id.renderButton(ref.current, { theme: 'outline', size: 'large', width: 340, text: 'continue_with' });
+    };
+    if (window.google) return init();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = init;
+    document.head.appendChild(s);
+  }, [clientId, onDone, refresh]);
+  return <div><div ref={ref} className="flex justify-center" />{err && <div className="mt-3"><Alert>{err}</Alert></div>}</div>;
+}
+
+export function Login() {
+  const { user, refresh, config, loading } = useAuth();
+  const nav = useNavigate();
+  const loc = useLocation() as any;
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!loading && user) return <Navigate to={loc.state?.from || dashboardPath(user.role)} replace />;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr('');
+    try { await api.post('/auth/login', { email, password }); await refresh(); }
+    catch (x: any) { setErr(x.message); setBusy(false); }
+  };
+
+  return (
+    <Shell title="Welcome back" subtitle="Log in as a patient, doctor, accountant or admin.">
+      <form onSubmit={submit} className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        <Field label="Email"><Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Password"><Input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Button className="w-full" loading={busy}>Log in</Button>
+      </form>
+      {config?.googleClientId && (
+        <>
+          <div className="my-5 flex items-center gap-3 text-xs text-ink-300"><span className="h-px flex-1 bg-gray-200" />PATIENTS<span className="h-px flex-1 bg-gray-200" /></div>
+          <GoogleButton clientId={config.googleClientId} onDone={() => nav('/patient')} />
+        </>
+      )}
+      <p className="mt-6 text-center text-sm text-ink-500">New to SehatSlot? <Link to="/register" className="font-semibold text-sehat-700 hover:underline">Create an account</Link></p>
+    </Shell>
+  );
+}
+
+export function Register() {
+  const { user, refresh, config, loading } = useAuth();
+  const nav = useNavigate();
+  const [kind, setKind] = useState<'patient' | 'doctor'>('patient');
+  const [f, setF] = useState<Record<string, string>>({});
+  const [pic, setPic] = useState<File | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [doctorDone, setDoctorDone] = useState<{ message: string; code: string } | null>(null);
+
+  if (!loading && user && !doctorDone) return <Navigate to={dashboardPath(user.role)} replace />;
+  const set = (k: string) => (e: React.ChangeEvent<any>) => setF({ ...f, [k]: e.target.value });
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    if ((f.password || '').length < 8) return setErr('Password must be at least 8 characters');
+    setBusy(true);
+    try {
+      if (kind === 'patient') {
+        await api.post('/auth/register/patient', toForm({ ...f, profilePicture: pic }));
+        await refresh();
+        nav('/patient');
+      } else {
+        const r = await api.post<{ message: string; doctorCode: string }>('/auth/register/doctor', toForm({ ...f, profilePicture: pic }));
+        setDoctorDone({ message: r.message, code: r.doctorCode });
+      }
+    } catch (x: any) { setErr(x.message); }
+    finally { setBusy(false); }
+  };
+
+  if (doctorDone) {
+    return (
+      <Shell title="Registration received" subtitle="Thank you for joining SehatSlot.">
+        <div className="space-y-4 text-center">
+          <CheckCircle2 className="mx-auto h-14 w-14 text-sehat-600" />
+          <p className="text-sm text-ink-700">{doctorDone.message}</p>
+          <div className="rounded-xl bg-sehat-50 p-4"><div className="text-xs text-ink-500">Your Doctor ID</div><div className="font-mono text-xl font-extrabold">{doctorDone.code}</div></div>
+          <Link to="/login" className="btn-primary w-full">Go to log in</Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell title="Create your account" subtitle="Join SehatSlot as a patient or a doctor.">
+      <div className="mb-5 grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1" role="tablist">
+        {([['patient', 'Patient', UserRound], ['doctor', 'Doctor', Stethoscope]] as const).map(([k, label, Icon]) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => { setKind(k); setErr(''); }} className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold transition ${kind === k ? 'bg-white text-sehat-700 shadow-sm' : 'text-ink-500'}`}>
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={submit} className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        <Field label="Full name"><Input required minLength={2} autoComplete="name" onChange={set('fullName')} /></Field>
+        <Field label="Email"><Input type="email" required autoComplete="email" onChange={set('email')} /></Field>
+        <Field label="Password" hint="At least 8 characters"><Input type="password" required minLength={8} autoComplete="new-password" onChange={set('password')} /></Field>
+        {kind === 'patient' ? (
+          <Field label="Age"><Input type="number" required min={0} max={130} onChange={set('age')} /></Field>
+        ) : (
+          <>
+            <Field label="Medical specialization"><Input required placeholder="e.g. Cardiologist" onChange={set('specialization')} /></Field>
+            <Field label="Qualifications"><Input required placeholder="e.g. MBBS, FCPS" onChange={set('qualifications')} /></Field>
+            <Field label="Hospital affiliation" hint="Where you currently practice"><Input required onChange={set('affiliation')} /></Field>
+            <Field label="Years of experience"><Input type="number" required min={0} max={70} onChange={set('experienceYears')} /></Field>
+            <Alert kind="info">Doctor accounts are verified by the SehatSlot team before your profile appears publicly.</Alert>
+          </>
+        )}
+        <Field label="Profile picture" hint="JPG, PNG or WEBP up to 4 MB (optional)">
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPic(e.target.files?.[0] || null)} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-sehat-50 file:px-3 file:py-2 file:font-semibold file:text-sehat-700" />
+        </Field>
+        <Button className="w-full" loading={busy}>Create {kind} account</Button>
+      </form>
+      {kind === 'patient' && config?.googleClientId && (
+        <>
+          <div className="my-5 flex items-center gap-3 text-xs text-ink-300"><span className="h-px flex-1 bg-gray-200" />OR<span className="h-px flex-1 bg-gray-200" /></div>
+          <GoogleButton clientId={config.googleClientId} onDone={() => nav('/patient')} />
+        </>
+      )}
+      <p className="mt-6 text-center text-sm text-ink-500">Already registered? <Link to="/login" className="font-semibold text-sehat-700 hover:underline">Log in</Link></p>
+    </Shell>
+  );
+}
+
+void Select; void Textarea;

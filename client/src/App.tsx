@@ -1,0 +1,57 @@
+import { lazy, ReactNode, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider, Role, useAuth } from './lib/auth';
+import { Layout } from './components/Layout';
+import { Spinner } from './components/ui';
+import Home from './pages/Home';
+import { DoctorDetails, FindDoctors } from './pages/Doctors';
+import { HospitalDetails, Hospitals } from './pages/Hospitals';
+import { About, Contact, NotFound, Plans, RefundPolicy } from './pages/Info';
+import { Login, Register } from './pages/AuthPages';
+import { Booking, Payment } from './pages/Booking';
+const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
+const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
+const AccountantDashboard = lazy(() => import('./pages/AccountantDashboard'));
+const FounderDashboard = lazy(() => import('./pages/FounderDashboard'));
+
+function Protected({ role, children }: { role: Role; children: ReactNode }) {
+  const { user, loading } = useAuth();
+  const loc = useLocation();
+  if (loading) return <Spinner />;
+  if (!user) return <Navigate to="/login" state={{ from: loc.pathname + loc.search }} replace />;
+  if (user.role !== role) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Suspense fallback={<Spinner />}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Home />} />
+            <Route path="about" element={<About />} />
+            <Route path="doctors" element={<FindDoctors />} />
+            <Route path="doctors/:id" element={<DoctorDetails />} />
+            <Route path="hospitals" element={<Hospitals />} />
+            <Route path="hospitals/:id" element={<HospitalDetails />} />
+            <Route path="plans" element={<Plans />} />
+            <Route path="refund-policy" element={<RefundPolicy />} />
+            <Route path="contact" element={<Contact />} />
+            <Route path="login" element={<Login />} />
+            <Route path="register" element={<Register />} />
+            <Route path="book/:doctorId" element={<Booking />} />
+            <Route path="payment/:id" element={<Protected role="patient"><Payment /></Protected>} />
+            <Route path="patient" element={<Protected role="patient"><PatientDashboard /></Protected>} />
+            <Route path="doctor" element={<Protected role="doctor"><DoctorDashboard /></Protected>} />
+            <Route path="accountant" element={<Protected role="accountant"><AccountantDashboard /></Protected>} />
+            <Route path="founder" element={<Protected role="founder"><FounderDashboard /></Protected>} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+        </Suspense>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

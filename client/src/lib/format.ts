@@ -1,0 +1,36 @@
+export const TZ = 'Asia/Karachi';
+
+export const rs = (n: number | null | undefined) => `Rs ${(n ?? 0).toLocaleString('en-PK')}`;
+
+export const fmtDate = (d: string | Date) =>
+  new Date(typeof d === 'string' && d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+  });
+
+export const fmtDateTime = (d: string | Date) =>
+  new Date(d).toLocaleString('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+
+export const fmtTime = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+
+export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const DAYS_SHORT = DAYS.map((d) => d.slice(0, 3));
+
+/** Today (and offsets) as YYYY-MM-DD in Karachi time. */
+export function karachiDate(offsetDays = 0): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + offsetDays * 86400000));
+  return parts;
+}
+
+export const timeLeft = (iso: string) => {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'overdue';
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h ${m}m left`;
+};
+
+export const imgUrl = (p?: string | null) => p || undefined;
+export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
