@@ -8,7 +8,7 @@ import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/Doct
 import { Empty, Spinner, useLoad } from '../components/ui';
 
 const steps = [
-  { icon: Search, title: 'Find your doctor', text: 'Search by name, specialization or hospital across government and private hospitals.' },
+  { icon: Search, title: 'Find your doctor', text: 'Search by name, specialization or hospital across private hospitals and clinics.' },
   { icon: CalendarCheck, title: 'Pick a time', text: 'See real doctor availability and choose an open slot that suits you.' },
   { icon: CreditCard, title: 'Pay & upload proof', text: 'Pay with JazzCash, EasyPaisa, NayaPay or bank transfer and upload the screenshot.' },
   { icon: QrCode, title: 'Get your QR token', text: 'Once verified, your token and QR code appear in your dashboard. Show it at reception.' },
@@ -34,7 +34,7 @@ export default function Home() {
         <div className="pointer-events-none absolute -bottom-32 left-1/3 h-96 w-96 rounded-full bg-sehat-300/20 blur-3xl" />
         <Container className="relative grid items-center gap-10 py-16 sm:py-24 lg:grid-cols-2">
           <div className="animate-fade-up">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-medium backdrop-blur"><ShieldCheck className="h-4 w-4" /> Government & private hospitals · Karachi</span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-medium backdrop-blur"><ShieldCheck className="h-4 w-4" /> Private hospitals & clinics · Karachi</span>
             <h1 className="mt-5 text-4xl font-extrabold leading-tight sm:text-5xl">{config?.content.heroTitle || 'Book your hospital token online.'}</h1>
             <p className="mt-5 max-w-xl text-lg text-sehat-50/90">{config?.content.heroSubtitle}</p>
             <form onSubmit={submit} className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-xl sm:flex-row">

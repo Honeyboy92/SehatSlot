@@ -41,7 +41,7 @@ const BADGE: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800', pending_verification: 'bg-amber-100 text-amber-800', awaiting_payment: 'bg-amber-100 text-amber-800',
   expired: 'bg-gray-200 text-gray-700', cancelled: 'bg-gray-200 text-gray-700',
   rejected: 'bg-red-100 text-red-800', overdue: 'bg-red-100 text-red-800',
-  government: 'bg-sky-100 text-sky-800', private: 'bg-violet-100 text-violet-800',
+  government: 'bg-sky-100 text-sky-800', private: 'bg-violet-100 text-violet-800', clinic: 'bg-teal-100 text-teal-800',
 };
 const LABEL: Record<string, string> = { pending_verification: 'payment under review', awaiting_payment: 'awaiting payment' };
 

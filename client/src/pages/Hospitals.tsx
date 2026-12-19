@@ -5,6 +5,7 @@ import { api, qs } from '../lib/api';
 import { Container } from '../components/Layout';
 import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/DoctorCard';
 import { Alert, Empty, PageHeader, Select, Spinner, useLoad } from '../components/ui';
+import { rs } from '../lib/format';
 
 export function Hospitals() {
   const [search, setSearch] = useState('');
@@ -13,16 +14,16 @@ export function Hospitals() {
 
   return (
     <Container className="py-10">
-      <PageHeader title="Hospitals" subtitle="Government and private hospitals you can book tokens at." />
+      <PageHeader title="Hospitals" subtitle="Private hospitals and clinics where you can book an exact appointment time." />
       <div className="card mb-8 grid gap-3 p-4 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
           <input className="input !pl-9" placeholder="Search by hospital name or location" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search hospitals" />
         </div>
         <Select aria-label="Hospital type" value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">Government & private</option>
-          <option value="government">Government</option>
-          <option value="private">Private</option>
+          <option value="">Hospitals & clinics</option>
+          <option value="private">Private hospitals</option>
+          <option value="clinic">Clinics</option>
         </Select>
       </div>
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
@@ -36,6 +37,7 @@ export function Hospitals() {
                 <div className="flex items-start justify-between gap-2"><h3 className="text-lg font-bold group-hover:text-sehat-700">{h.name}</h3><HospitalTypeBadge type={h.type} /></div>
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-500"><MapPin className="h-4 w-4" /> {h.location}</p>
                 <p className="mt-3 text-sm font-medium text-sehat-700">{h.doctorCount} doctor{h.doctorCount === 1 ? '' : 's'} available</p>
+                {h.minFee != null && <p className="text-xs text-ink-500">Consultation from {rs(h.minFee)}{h.maxFee > h.minFee ? ` to ${rs(h.maxFee)}` : ''}</p>}
               </div>
             </Link>
           ))}

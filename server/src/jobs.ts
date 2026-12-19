@@ -1,4 +1,6 @@
 import { q, tx } from './db';
+import { releaseExpiredHolds } from './booking';
+import { logEvent } from './tokens';
 
 export const REFUND_PERCENT = 50; // business rule: expired, unfulfilled tokens are eligible for exactly 50%
 export const REFUND_WINDOW_HOURS = 48; // refunds are processed within 24-48 hours
@@ -9,10 +11,7 @@ export const REFUND_WINDOW_HOURS = 48; // refunds are processed within 24-48 hou
  * Safe to run repeatedly and from multiple processes: every step is a conditional UPDATE.
  */
 export async function runExpiryJob() {
-  await q(
-    `UPDATE appointments SET status='cancelled', notes = COALESCE(notes,'') || ' [auto-cancelled: payment not completed in time]'
-     WHERE status='awaiting_payment' AND hold_until IS NOT NULL AND hold_until < now()`
-  );
+  await releaseExpiredHolds();
 
   await tx(async (c) => {
     const expired = await c.query(
@@ -23,6 +22,7 @@ export async function runExpiryJob() {
         row.appointment_id,
       ]);
       if (!appt.rows[0]) continue;
+      await logEvent(c, row.appointment_id, 'token_expired');
       const paid = await c.query(`SELECT COALESCE(SUM(amount),0)::int AS amt FROM payments WHERE appointment_id=$1 AND status='approved'`, [
         row.appointment_id,
       ]);

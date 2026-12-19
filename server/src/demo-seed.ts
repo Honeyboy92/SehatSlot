@@ -14,10 +14,10 @@ async function main() {
   await migrate();
   const founder = await q1<any>(`SELECT id FROM users WHERE role='founder' LIMIT 1`);
 
-  const hospitals: [string, 'government' | 'private', string, string][] = [
+  const hospitals: [string, 'clinic' | 'private', string, string][] = [
     ['Aga Khan University Hospital', 'private', 'Stadium Road', 'Private teaching hospital.'],
-    ['Civil Hospital Karachi', 'government', 'Saddar', 'Government general hospital.'],
-    ['Jinnah Postgraduate Medical Centre', 'government', 'Rafiqui Shaheed Road', 'Government tertiary-care hospital.'],
+    ['Clifton Family Clinic', 'clinic', 'Clifton', 'Private family and general medicine clinic.'],
+    ['Gulshan Specialist Clinic', 'clinic', 'Gulshan-e-Iqbal', 'Private multi-specialty clinic.'],
     ['South City Hospital', 'private', 'Clifton', 'Private multi-specialty hospital.'],
   ];
   const hid: number[] = [];

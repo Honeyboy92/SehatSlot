@@ -1,107 +1,88 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, Clock, Copy, Upload } from 'lucide-react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Copy, MapPin, Upload } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
-import { DoctorSummary, HospitalTypeBadge } from '../components/DoctorCard';
+import { DoctorSummary, HospitalTypeBadge, timingSummary } from '../components/DoctorCard';
+import { SlotPicker } from '../components/SlotPicker';
 import { Alert, Avatar, Button, Empty, Field, Input, Spinner, useLoad } from '../components/ui';
-import { DAYS, fmtDate, fmtTime, karachiDate, rs, timeLeft } from '../lib/format';
+import { countdown, fmtDate, fmtRange, fmtTime, rs } from '../lib/format';
 
-/** Hospital -> date -> time slot -> create booking, then go to payment. */
+/** Hospital -> date -> exact time slot -> create booking (slot is held), then go to payment. */
 export function Booking() {
   const { doctorId } = useParams();
-  const { user, loading: authLoading } = useAuth();
+  const [sp] = useSearchParams();
+  const { user, loading: authLoading, config } = useAuth();
   const nav = useNavigate();
   const doc = useLoad(() => api.get<{ doctor: DoctorSummary }>(`/public/doctors/${doctorId}`), [doctorId]);
   const profile = useLoad(() => (user?.role === 'patient' ? api.get<any>('/patient/profile') : Promise.resolve(null)), [user?.id]);
-  const [hospitalId, setHospitalId] = useState<number | null>(null);
-  const [date, setDate] = useState(karachiDate(0));
+  const [hospitalId, setHospitalId] = useState<number | null>(sp.get('hospitalId') ? Number(sp.get('hospitalId')) : null);
+  const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   const d = doc.data?.doctor;
-  useEffect(() => { if (d && !hospitalId && d.hospitals[0]) setHospitalId(d.hospitals[0].id); }, [d, hospitalId]);
+  useEffect(() => {
+    if (!d) return;
+    if (!hospitalId || !d.hospitals.some((h) => h.id === hospitalId)) setHospitalId(d.nextAvailable?.hospitalId ?? d.hospitals[0]?.id ?? null);
+  }, [d, hospitalId]);
+  useEffect(() => { setDate(''); }, [hospitalId]);
 
-  const avail = useLoad(
-    () => (hospitalId ? api.get<{ slots: { time: string; available: boolean }[]; tokensAvailable: number; tokensTotal: number }>(`/public/doctors/${doctorId}/availability?hospitalId=${hospitalId}&date=${date}`) : Promise.resolve(null)),
-    [doctorId, hospitalId, date]
-  );
-  useEffect(() => { setTime(''); }, [hospitalId, date]);
-
+  const hospital = d?.hospitals.find((h) => h.id === hospitalId);
   const sub = profile.data?.subscription;
   const price = useMemo(() => {
-    if (!d) return null;
-    const discount = sub ? Math.round((d.consultationFee * sub.discountPercent) / 100) : 0;
-    return { fee: d.consultationFee, discount, due: d.consultationFee - discount };
-  }, [d, sub]);
-
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const iso = karachiDate(i); const dt = new Date(iso + 'T00:00:00'); return { iso, label: DAYS[dt.getDay()].slice(0, 3), day: dt.getDate(), month: dt.toLocaleString('en-GB', { month: 'short' }) }; }), []);
+    if (!d || !hospital) return null;
+    const fee = hospital.fee ?? d.consultationFee;
+    const discount = sub ? Math.round((fee * sub.discountPercent) / 100) : 0;
+    return { fee, discount, due: fee - discount };
+  }, [d, hospital, sub]);
+  const sched = d?.schedules.filter((x) => x.hospitalId === hospitalId) || [];
+  const slotMinutes = sched.find((x) => x.slotMinutes)?.slotMinutes;
 
   if (authLoading || doc.loading) return <Container className="py-10"><Spinner /></Container>;
   if (!d) return <Container className="py-10"><Alert>{doc.error || 'Doctor not found'}</Alert></Container>;
-  if (!user) return <Navigate to="/login" state={{ from: `/book/${doctorId}` }} replace />;
+  if (!user) return <Navigate to="/login" state={{ from: `/book/${doctorId}${hospitalId ? `?hospitalId=${hospitalId}` : ''}` }} replace />;
   if (user.role !== 'patient') return <Container className="py-10"><Alert kind="info">Only patient accounts can book appointments. Log in with a patient account.</Alert></Container>;
 
   const confirm = async () => {
     setBusy(true); setErr('');
     try {
       const r = await api.post<{ appointmentId: number; requiresPayment: boolean }>('/patient/appointments', { doctorId: d.id, hospitalId, date, time });
-      nav(r.requiresPayment ? `/payment/${r.appointmentId}` : `/patient?tab=appointments`);
-    } catch (e: any) { setErr(e.message); avail.reload(); setTime(''); }
+      nav(r.requiresPayment ? `/payment/${r.appointmentId}` : `/booking/${r.appointmentId}`);
+    } catch (e: any) { setErr(e.message); setReloadKey((k) => k + 1); setTime(''); }
     finally { setBusy(false); }
   };
-
-  const slots = avail.data?.slots || [];
-  const hospital = d.hospitals.find((h) => h.id === hospitalId);
+  const holdMin = config?.policy?.holdMinutes ?? 30;
 
   return (
     <Container className="py-10">
-      <h1 className="mb-6 text-3xl font-extrabold">Book an appointment token</h1>
+      <h1 className="mb-1 text-3xl font-extrabold">Book an appointment</h1>
+      <p className="mb-6 text-ink-500">Pick a hospital or clinic, a date and an exact time. Your slot is reserved for {holdMin} minutes while you pay.</p>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <section className="card p-6">
-            <h2 className="mb-3 font-bold">1. Choose hospital</h2>
+            <h2 className="mb-3 font-bold">Choose hospital / clinic</h2>
             {d.hospitals.length === 0 ? <Empty title="This doctor has no hospital yet" /> : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {d.hospitals.map((h) => (
-                  <button key={h.id} onClick={() => setHospitalId(h.id)} className={`rounded-xl border p-4 text-left transition ${hospitalId === h.id ? 'border-sehat-500 bg-sehat-50 ring-2 ring-sehat-200' : 'border-gray-200 hover:border-sehat-300'}`}>
+                  <button key={h.id} onClick={() => setHospitalId(h.id)} aria-pressed={hospitalId === h.id} className={`rounded-xl border p-4 text-left transition ${hospitalId === h.id ? 'border-sehat-500 bg-sehat-50 ring-2 ring-sehat-200' : 'border-gray-200 hover:border-sehat-300'}`}>
                     <div className="flex items-center justify-between gap-2"><span className="font-semibold">{h.name}</span><HospitalTypeBadge type={h.type} /></div>
-                    <div className="mt-1 text-sm text-ink-500">{h.location}</div>
+                    <div className="mt-1 flex items-start gap-1.5 text-sm text-ink-500"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {[h.address, h.location].filter(Boolean).join(', ')}</div>
+                    <div className="mt-2 text-sm font-semibold text-sehat-700">{rs(h.fee ?? d.consultationFee)}</div>
                   </button>
                 ))}
               </div>
             )}
-          </section>
-
-          <section className="card p-6">
-            <h2 className="mb-3 flex items-center gap-2 font-bold"><CalendarDays className="h-4 w-4 text-sehat-600" /> 2. Choose date</h2>
-            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
-              {days.map((x) => (
-                <button key={x.iso} onClick={() => setDate(x.iso)} aria-pressed={date === x.iso} className={`flex w-16 shrink-0 flex-col items-center rounded-xl border py-2.5 transition ${date === x.iso ? 'border-sehat-600 bg-sehat-600 text-white' : 'border-gray-200 hover:border-sehat-300'}`}>
-                  <span className="text-xs">{x.label}</span><span className="font-display text-xl font-bold">{x.day}</span><span className="text-xs opacity-80">{x.month}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="card p-6">
-            <h2 className="mb-1 flex items-center gap-2 font-bold"><Clock className="h-4 w-4 text-sehat-600" /> 3. Choose time</h2>
-            {avail.data && <p className="mb-3 text-sm text-ink-500">{avail.data.tokensAvailable} of {avail.data.tokensTotal} tokens available on {fmtDate(date)}</p>}
-            {avail.loading ? <Spinner /> : avail.error ? <Alert>{avail.error}</Alert> : slots.length === 0 ? (
-              <Empty title="No timings on this day" hint="This doctor doesn't see patients on this day at this hospital. Try another date." />
-            ) : (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                {slots.map((s) => (
-                  <button key={s.time} disabled={!s.available} onClick={() => setTime(s.time)} aria-pressed={time === s.time}
-                    className={`rounded-lg border px-2 py-2.5 text-sm font-semibold transition ${time === s.time ? 'border-sehat-600 bg-sehat-600 text-white' : s.available ? 'border-gray-200 hover:border-sehat-400 hover:bg-sehat-50' : 'cursor-not-allowed border-gray-100 bg-gray-50 text-ink-300 line-through'}`}>
-                    {fmtTime(s.time)}
-                  </button>
-                ))}
-              </div>
+            {hospital && sched.length > 0 && (
+              <p className="mt-4 rounded-lg bg-gray-50 p-3 text-sm text-ink-700">
+                <span className="font-semibold">Regular timings:</span> {timingSummary(d.schedules, hospital.id).join(' | ')}{slotMinutes ? ` · ${slotMinutes} min per patient` : ''}
+              </p>
             )}
           </section>
+          {hospitalId && <SlotPicker doctorId={d.id} hospitalId={hospitalId} date={date} time={time} onDate={setDate} onTime={setTime} reloadKey={reloadKey} />}
         </div>
 
         <aside>
@@ -112,25 +93,39 @@ export function Booking() {
             </div>
             <dl className="mt-5 space-y-2.5 border-t border-gray-100 pt-4 text-sm">
               <div className="flex justify-between gap-4"><dt className="text-ink-500">Hospital</dt><dd className="text-right font-medium">{hospital?.name || '-'}</dd></div>
-              <div className="flex justify-between"><dt className="text-ink-500">Date</dt><dd className="font-medium">{fmtDate(date)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ink-500">Date</dt><dd className="font-medium">{date ? fmtDate(date) : '-'}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-500">Time</dt><dd className="font-medium">{time ? fmtTime(time) : '-'}</dd></div>
+              {slotMinutes && <div className="flex justify-between"><dt className="text-ink-500">Consultation</dt><dd className="font-medium">{slotMinutes} min</dd></div>}
             </dl>
             {price && (
               <dl className="mt-4 space-y-2 border-t border-gray-100 pt-4 text-sm">
-                <div className="flex justify-between"><dt className="text-ink-500">Consultation</dt><dd>{rs(price.fee)}</dd></div>
+                <div className="flex justify-between"><dt className="text-ink-500">Fee</dt><dd>{rs(price.fee)}</dd></div>
                 {price.discount > 0 && <div className="flex justify-between text-sehat-700"><dt>{sub.plan} discount ({sub.discountPercent}%)</dt><dd>- {rs(price.discount)}</dd></div>}
                 <div className="flex justify-between border-t border-gray-100 pt-2 font-display text-lg font-bold"><dt>Total</dt><dd>{rs(price.due)}</dd></div>
               </dl>
             )}
             {!sub && <p className="mt-3 text-xs text-ink-500"><Link to="/plans" className="font-semibold text-sehat-700 underline">Subscribe</Link> to save on every token.</p>}
             {err && <div className="mt-4"><Alert>{err}</Alert></div>}
-            <Button className="mt-5 w-full" disabled={!time || !hospitalId} loading={busy} onClick={confirm}>Continue to payment</Button>
-            <p className="mt-3 text-center text-xs text-ink-500">Your slot is held while you pay.</p>
+            <Button className="mt-5 w-full" disabled={!time || !date || !hospitalId} loading={busy} onClick={confirm}>Reserve slot &amp; continue</Button>
+            {config?.policy && (
+              <p className="mt-3 text-xs leading-relaxed text-ink-500">
+                Free cancellation of an unpaid slot anytime. After payment: cancel up to {config.policy.cancelCutoffHours}h before ({config.policy.cancelRefundPercent}% refund) or reschedule up to {config.policy.maxReschedules}×. Your token stays valid {config.policy.tokenValidityMinutes} min from the appointment start.
+              </p>
+            )}
           </div>
         </aside>
       </div>
     </Container>
   );
+}
+
+/** Live mm:ss countdown; calls onExpire once when it reaches zero. */
+export function HoldTimer({ until, onExpire }: { until: string; onExpire: () => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  const left = new Date(until).getTime() - Date.now();
+  useEffect(() => { if (left <= 0) onExpire(); }, [left <= 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <span className={`font-mono font-bold ${left < 120000 ? 'text-red-700' : ''}`}>{countdown(until)}</span>;
 }
 
 /** Payment instructions + screenshot upload for one appointment. */
@@ -145,8 +140,7 @@ export function Payment() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
-  const [, setNow] = useState(0);
-  useEffect(() => { const t = setInterval(() => setNow((n) => n + 1), 30000); return () => clearInterval(t); }, []);
+  const { config } = useAuth();
   useEffect(() => { if (methods.data?.methods[0] && methodId === null) setMethodId(methods.data.methods[0].id); }, [methods.data, methodId]);
 
   if (appt.loading || methods.loading) return <Container className="py-10"><Spinner /></Container>;
@@ -160,7 +154,7 @@ export function Payment() {
     setBusy(true); setErr('');
     try {
       await api.post(`/patient/appointments/${id}/pay`, toForm({ methodId, reference, screenshot: file }));
-      nav('/patient?tab=appointments&paid=1');
+      nav(`/booking/${id}`);
     } catch (x: any) { setErr(x.message); }
     finally { setBusy(false); }
   };
@@ -174,9 +168,9 @@ export function Payment() {
     return (
       <Container className="max-w-xl py-12">
         <Alert kind={a.status === 'cancelled' ? 'error' : 'info'}>
-          {a.status === 'pending_verification' ? 'Your payment has been submitted and is waiting for verification.' : a.status === 'cancelled' ? 'This booking was cancelled because payment was not completed in time. Please book again.' : `This appointment is ${a.status.replace('_', ' ')}.`}
+          {a.status === 'pending_verification' ? 'Your payment has been submitted and is waiting for verification.' : a.status === 'cancelled' ? 'This booking was cancelled (for example, because the payment hold expired). The slot was released — please book again.' : `This appointment is ${a.status.replace('_', ' ')}.`}
         </Alert>
-        <Link to="/patient?tab=appointments" className="btn-primary mt-4">Go to my appointments</Link>
+        <div className="mt-4 flex gap-3"><Link to={`/booking/${id}`} className="btn-primary">View booking</Link><Link to="/patient?tab=appointments" className="btn-secondary">My appointments</Link></div>
       </Container>
     );
   }
@@ -184,7 +178,7 @@ export function Payment() {
   return (
     <Container className="max-w-5xl py-10">
       <h1 className="mb-1 text-3xl font-extrabold">Complete your payment</h1>
-      {a.holdUntil && <p className="mb-6 text-sm text-amber-700">Your slot is held — {timeLeft(a.holdUntil)}. Unpaid bookings are released automatically.</p>}
+      {a.holdUntil && <div className="mb-6"><Alert kind="info">Your slot is reserved for <HoldTimer until={a.holdUntil} onExpire={() => appt.reload()} />. If payment is not submitted in time the slot is released automatically.</Alert></div>}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <form onSubmit={submit} className="card space-y-5 p-6 lg:col-span-3">
           <div>
@@ -229,11 +223,11 @@ export function Payment() {
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex justify-between gap-4"><dt className="text-ink-500">Doctor</dt><dd className="font-medium">{a.doctorName}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-ink-500">Hospital</dt><dd className="text-right font-medium">{a.hospitalName}</dd></div>
-              <div className="flex justify-between"><dt className="text-ink-500">When</dt><dd className="font-medium">{fmtDate(a.date)}, {fmtTime(a.time)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ink-500">When</dt><dd className="font-medium">{fmtDate(a.date)}, {fmtRange(a.time, a.endTime)}</dd></div>
               {a.discount > 0 && <div className="flex justify-between text-sehat-700"><dt>Discount</dt><dd>- {rs(a.discount)}</dd></div>}
               <div className="flex justify-between border-t border-gray-100 pt-3 font-display text-xl font-bold"><dt>Amount</dt><dd>{rs(a.amountDue)}</dd></div>
             </dl>
-            <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs text-ink-500">After an accountant verifies your payment, your token and QR code appear in your dashboard. If an issued token expires unused you get a 50% refund.</p>
+            <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs text-ink-500">After an accountant verifies your payment, your token and QR code appear in your dashboard. If an issued token expires unused you get a {config?.refundPercent ?? 50}% refund.</p>
           </div>
         </aside>
       </div>

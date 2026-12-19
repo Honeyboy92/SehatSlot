@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Award, Building2, Clock, GraduationCap, Search, Scissors, Stethoscope } from 'lucide-react';
+import { Award, Building2, Clock, GraduationCap, MapPin, Phone, Search, Scissors, Stethoscope } from 'lucide-react';
 import { api, qs } from '../lib/api';
 import { Container } from '../components/Layout';
-import { DoctorCard, DoctorSummary, HospitalTypeBadge, timingSummary } from '../components/DoctorCard';
+import { DoctorCard, DoctorSummary, HospitalTypeBadge, feeLabel, nextSlotLabel } from '../components/DoctorCard';
 import { Alert, Avatar, Empty, PageHeader, Select, Spinner, useLoad } from '../components/ui';
-import { DAYS, rs } from '../lib/format';
+import { DAYS, fmtTime, karachiDate, rs } from '../lib/format';
 
 export function FindDoctors() {
   const [sp, setSp] = useSearchParams();
@@ -14,13 +14,17 @@ export function FindDoctors() {
   const hospitalId = sp.get('hospitalId') || '';
   const surgeon = sp.get('surgeon') === 'true';
   const sort = sp.get('sort') || 'experience';
+  const location = sp.get('location') || '';
+  const maxFee = sp.get('maxFee') || '';
+  const minExperience = sp.get('minExperience') || '';
+  const date = sp.get('date') || '';
 
   const specs = useLoad(() => api.get<{ specializations: string[] }>('/public/specializations'));
   const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'));
   const urlSearch = sp.get('search') || '';
   const list = useLoad(
-    () => api.get<{ doctors: DoctorSummary[] }>(`/public/doctors${qs({ search: urlSearch, specialization, hospitalId, surgeon, sort })}`),
-    [urlSearch, specialization, hospitalId, surgeon, sort]
+    () => api.get<{ doctors: DoctorSummary[] }>(`/public/doctors${qs({ search: urlSearch, specialization, hospitalId, surgeon, sort, location, maxFee, minExperience, date })}`),
+    [urlSearch, specialization, hospitalId, surgeon, sort, location, maxFee, minExperience, date]
   );
 
   const set = (k: string, v: string) => {
@@ -37,7 +41,7 @@ export function FindDoctors() {
 
   return (
     <Container className="py-10">
-      <PageHeader title="Find a doctor" subtitle="Verified doctors across Karachi's government and private hospitals." />
+      <PageHeader title="Find a doctor" subtitle="Verified doctors at Karachi's private hospitals and clinics. Filter by area, fee and availability." />
       <div className="card mb-8 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative lg:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
@@ -48,19 +52,33 @@ export function FindDoctors() {
           {specs.data?.specializations.map((s) => <option key={s}>{s}</option>)}
         </Select>
         <Select aria-label="Hospital" value={hospitalId} onChange={(e) => set('hospitalId', e.target.value)}>
-          <option value="">All hospitals</option>
+          <option value="">All hospitals & clinics</option>
           {hospitals.data?.hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
         </Select>
         <Select aria-label="Sort by" value={sort} onChange={(e) => set('sort', e.target.value)}>
           <option value="experience">Most experienced</option>
           <option value="fee_asc">Fee: low to high</option>
           <option value="fee_desc">Fee: high to low</option>
+          <option value="earliest">Earliest available</option>
           <option value="name">Name A-Z</option>
         </Select>
-        <label className="flex items-center gap-2 text-sm font-medium text-ink-700 sm:col-span-2 lg:col-span-5">
-          <input type="checkbox" className="h-4 w-4 accent-sehat-600" checked={surgeon} onChange={(e) => set('surgeon', e.target.checked ? 'true' : '')} />
-          <Scissors className="h-4 w-4 text-sehat-600" /> Surgeons only
-        </label>
+        <input className="input" placeholder="Area (e.g. Clifton)" aria-label="Area" defaultValue={location} onBlur={(e) => set('location', e.target.value.trim())} onKeyDown={(e) => e.key === 'Enter' && set('location', (e.target as HTMLInputElement).value.trim())} />
+        <Select aria-label="Maximum fee" value={maxFee} onChange={(e) => set('maxFee', e.target.value)}>
+          <option value="">Any fee</option>
+          {[1000, 1500, 2000, 3000, 5000].map((v) => <option key={v} value={v}>Up to {rs(v)}</option>)}
+        </Select>
+        <Select aria-label="Minimum experience" value={minExperience} onChange={(e) => set('minExperience', e.target.value)}>
+          <option value="">Any experience</option>
+          {[5, 10, 15, 20].map((v) => <option key={v} value={v}>{v}+ years</option>)}
+        </Select>
+        <input type="date" className="input" aria-label="Available on date" min={karachiDate(0)} value={date} onChange={(e) => set('date', e.target.value)} title="Show only doctors with open slots on this date" />
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2 lg:col-span-5">
+          <label className="flex items-center gap-2 text-sm font-medium text-ink-700">
+            <input type="checkbox" className="h-4 w-4 accent-sehat-600" checked={surgeon} onChange={(e) => set('surgeon', e.target.checked ? 'true' : '')} />
+            <Scissors className="h-4 w-4 text-sehat-600" /> Surgeons only
+          </label>
+          {(location || maxFee || minExperience || date || specialization || hospitalId || surgeon || urlSearch) && <button className="text-sm font-semibold text-sehat-700 underline" onClick={() => { setSearch(''); setSp({}, { replace: true }); }}>Clear all filters</button>}
+        </div>
       </div>
       {list.loading ? <Spinner /> : list.error ? <Alert>{list.error}</Alert> : list.data!.doctors.length === 0 ? (
         <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint="Try a different name, specialization or hospital." /></div>
@@ -109,11 +127,21 @@ export function DoctorDetails() {
                       <Link to={`/hospitals/${h.id}`} className="flex items-center gap-2 font-bold hover:text-sehat-700"><Building2 className="h-4 w-4 text-sehat-500" /> {h.name}</Link>
                       <HospitalTypeBadge type={h.type} />
                     </div>
-                    <p className="mt-1 text-sm text-ink-500">{h.location}</p>
-                    <ul className="mt-3 space-y-1 text-sm">
+                    <div className="mt-1 space-y-0.5 text-sm text-ink-500">
+                      <div className="flex items-start gap-1.5"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {[h.address, h.location].filter(Boolean).join(', ')}</div>
+                      {h.phone && <div className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" /> {h.phone}</div>}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-display font-bold">{rs(h.fee ?? d.consultationFee)} <span className="text-xs font-normal text-ink-500">consultation</span></span>
+                      <Link to={`/book/${d.id}?hospitalId=${h.id}`} className="btn-primary !px-3 !py-1.5">Book here</Link>
+                    </div>
+                    <ul className="mt-3 space-y-1.5 text-sm">
                       {d.schedules.filter((s) => s.hospitalId === h.id).length === 0 && <li className="text-ink-500">Timings not published yet</li>}
                       {d.schedules.filter((s) => s.hospitalId === h.id).map((s, i) => (
-                        <li key={i} className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 text-sehat-500" /> <span className="w-24 font-medium">{DAYS[s.day]}</span> {timingSummary([s])[0].split('·')[1]}</li>
+                        <li key={i} className="flex flex-wrap items-center gap-x-2">
+                          <Clock className="h-3.5 w-3.5 text-sehat-500" /> <span className="w-24 font-medium">{DAYS[s.day]}</span> {fmtTime(s.start)} – {fmtTime(String(s.end))}
+                          <span className="text-xs text-ink-500">· {s.slotMinutes ?? 15} min/patient · up to {s.maxTokens} patients{s.breaks?.length ? ` · break ${s.breaks.map((b) => `${fmtTime(b.start)}–${fmtTime(b.end)}`).join(', ')}` : ''}</span>
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -125,9 +153,10 @@ export function DoctorDetails() {
         <aside>
           <div className="card sticky top-24 p-6">
             <div className="text-sm text-ink-500">Consultation fee</div>
-            <div className="font-display text-3xl font-extrabold">{rs(d.consultationFee)}</div>
-            <p className="mt-1 text-xs text-ink-500">Subscribers get discounted token pricing.</p>
-            <Link to={`/book/${d.id}`} className="btn-primary mt-5 w-full">Book appointment token</Link>
+            <div className="font-display text-3xl font-extrabold">{feeLabel(d)}</div>
+            <p className="mt-1 text-xs text-ink-500">Fee depends on the hospital or clinic. Subscribers get discounted pricing.</p>
+            <div className={`mt-4 rounded-lg px-3 py-2 text-sm font-semibold ${d.nextAvailable ? 'bg-sehat-50 text-sehat-800' : 'bg-gray-50 text-ink-500'}`}>{d.nextAvailable ? `Next available: ${nextSlotLabel(d.nextAvailable)}` : 'No open slots right now'}</div>
+            <Link to={`/book/${d.id}${d.nextAvailable ? `?hospitalId=${d.nextAvailable.hospitalId}` : ''}`} className="btn-primary mt-4 w-full">Book appointment</Link>
           </div>
         </aside>
       </div>

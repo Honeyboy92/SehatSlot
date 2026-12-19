@@ -39,4 +39,9 @@ export function isUniqueViolation(e: any, constraintHint?: string): boolean {
   return e?.code === '23505' && (!constraintHint || String(e.constraint || '').includes(constraintHint));
 }
 
+/** Postgres exclusion_violation (23P01): the overlap guard rejected the row. */
+export function isExclusionViolation(e: any, constraintHint?: string): boolean {
+  return e?.code === '23P01' && (!constraintHint || String(e.constraint || '').includes(constraintHint));
+}
+
 export const roundMoney = (n: number) => Math.round(n);

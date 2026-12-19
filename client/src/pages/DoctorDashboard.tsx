@@ -1,10 +1,10 @@
 import { FormEvent, useState } from 'react';
-import { CalendarClock, Check, ClipboardList, Hospital, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { CalendarClock, Check, ClipboardList, Hospital, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
-import { DAYS, fmtDate, fmtDateTime, fmtTime } from '../lib/format';
+import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
 type Tab = 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile';
 
@@ -62,8 +62,8 @@ function Appointments() {
         <Table head={['When', 'Patient', 'Hospital', 'Status', '']}>
           {data!.appointments.map((a) => (
             <tr key={a.id}>
-              <td className="td whitespace-nowrap font-semibold">{fmtDate(a.date)}<div className="text-xs font-normal text-ink-500">{fmtTime(a.time)}</div></td>
-              <td className="td"><div className="font-semibold">{a.patientName}</div><div className="font-mono text-xs text-ink-500">{a.patientCode}{a.age != null && ` · ${a.age} yrs`}</div></td>
+              <td className="td whitespace-nowrap font-semibold">{fmtDate(a.date)}<div className="text-xs font-normal text-ink-500">{fmtTime(a.time)}{a.endTime ? ` – ${fmtTime(a.endTime)}` : ''}</div></td>
+              <td className="td"><div className="font-semibold">{a.patientName}</div><div className="font-mono text-xs text-ink-500">{a.patientCode}{a.age != null && ` · ${a.age} yrs`}</div>{a.bookingCode && <div className="font-mono text-xs text-sehat-700">{a.bookingCode}</div>}</td>
               <td className="td">{a.hospitalName}</td>
               <td className="td"><Badge status={a.status} />{a.doctorAccepted && <div className="mt-1 text-xs text-sehat-700">Accepted</div>}</td>
               <td className="td"><div className="flex flex-wrap gap-2">
@@ -79,51 +79,141 @@ function Appointments() {
   );
 }
 
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+interface Brk { startTime: string; endTime: string; label?: string }
+/** Mirrors the server's slot generator so the doctor sees the real slot count before saving. */
+function countSlots(start: string, end: string, dur: number, breaks: Brk[]) {
+  if (!start || !end || !dur || toMin(end) <= toMin(start)) return 0;
+  let n = 0;
+  for (let t = toMin(start); t + dur <= toMin(end); t += dur) {
+    if (!breaks.some((b) => b.startTime && b.endTime && t < toMin(b.endTime) && t + dur > toMin(b.startTime))) n++;
+  }
+  return n;
+}
+const DURATIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
+
+function ScheduleForm({ mine, initial, onSaved, onCancel }: { mine: any[]; initial?: any; onSaved: () => void; onCancel?: () => void }) {
+  const editing = !!initial;
+  const [f, setF] = useState({
+    hospitalId: String(initial?.hospitalId ?? mine[0]?.id ?? ''), dayOfWeek: String(initial?.dayOfWeek ?? 1),
+    startTime: initial?.startTime ?? '09:00', endTime: initial?.endTime ?? '13:00', slotMinutes: String(initial?.slotMinutes ?? 15), maxTokens: String(initial?.maxTokens ?? 12),
+  });
+  const [breaks, setBreaks] = useState<Brk[]>(initial?.breaks ?? []);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const slots = countSlots(f.startTime, f.endTime, Number(f.slotMinutes), breaks);
+  const setBrk = (i: number, k: keyof Brk, v: string) => setBreaks(breaks.map((b, x) => (x === i ? { ...b, [k]: v } : b)));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try {
+      const body = { ...f, hospitalId: f.hospitalId || mine[0]?.id, breaks: breaks.filter((b) => b.startTime && b.endTime) };
+      if (editing) await api.put(`/doctor/schedules/${initial.id}`, body); else await api.post('/doctor/schedules', body);
+      onSaved();
+    } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {!editing && mine.length === 0 && <Alert kind="info">Add a hospital or clinic first (Hospitals tab).</Alert>}
+      {!editing && <Field label="Hospital / clinic"><Select value={f.hospitalId} onChange={(e) => setF({ ...f, hospitalId: e.target.value })}>{mine.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select></Field>}
+      {!editing && <Field label="Day"><Select value={f.dayOfWeek} onChange={(e) => setF({ ...f, dayOfWeek: e.target.value })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Working from"><Input type="time" required value={f.startTime} onChange={(e) => setF({ ...f, startTime: e.target.value })} /></Field>
+        <Field label="Working until"><Input type="time" required value={f.endTime} onChange={(e) => setF({ ...f, endTime: e.target.value })} /></Field>
+        <Field label="Consultation duration"><Select value={f.slotMinutes} onChange={(e) => setF({ ...f, slotMinutes: e.target.value })}>{DURATIONS.map((d) => <option key={d} value={d}>{d} minutes</option>)}</Select></Field>
+        <Field label="Daily patient capacity" hint={`${slots} slots fit these hours`}><Input type="number" min={1} max={200} required value={f.maxTokens} onChange={(e) => setF({ ...f, maxTokens: e.target.value })} /></Field>
+      </div>
+      <div>
+        <div className="mb-2 flex items-center justify-between"><span className="label !mb-0">Break times</span><button type="button" className="text-sm font-semibold text-sehat-700" disabled={breaks.length >= 6} onClick={() => setBreaks([...breaks, { startTime: '13:00', endTime: '14:00' }])}>+ Add break</button></div>
+        {breaks.length === 0 && <p className="text-sm text-ink-500">No breaks. Slots run continuously.</p>}
+        <div className="space-y-2">
+          {breaks.map((b, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <Input type="time" aria-label="Break start" value={b.startTime} onChange={(e) => setBrk(i, 'startTime', e.target.value)} />
+              <span className="text-ink-500">to</span>
+              <Input type="time" aria-label="Break end" value={b.endTime} onChange={(e) => setBrk(i, 'endTime', e.target.value)} />
+              <button type="button" className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Remove break" onClick={() => setBreaks(breaks.filter((_, x) => x !== i))}><Trash2 className="h-4 w-4" /></button>
+            </div>
+          ))}
+        </div>
+      </div>
+      {Number(f.maxTokens) > slots && <Alert kind="info">Capacity is higher than the {slots} slots available — it must be {slots} or fewer.</Alert>}
+      {err && <Alert>{err}</Alert>}
+      <div className="flex gap-3">
+        <Button loading={busy} disabled={!editing && mine.length === 0} className="flex-1">{editing ? 'Save changes' : <><Plus className="h-4 w-4" /> Add timing</>}</Button>
+        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
+      </div>
+      {editing && <p className="text-xs text-ink-500">If patients already hold upcoming bookings in this timing, only the daily capacity can be changed.</p>}
+    </form>
+  );
+}
+
+function TimeOff({ mine }: { mine: any[] }) {
+  const ex = useLoad(() => api.get<{ exceptions: any[] }>('/doctor/exceptions'));
+  const [f, setF] = useState({ date: '', hospitalId: '', startTime: '', endTime: '', reason: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const add = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try {
+      await api.post('/doctor/exceptions', { date: f.date, hospitalId: f.hospitalId || null, startTime: f.startTime || null, endTime: f.endTime || null, reason: f.reason });
+      setF({ ...f, date: '', startTime: '', endTime: '', reason: '' }); ex.reload();
+    } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const del = async (id: number) => { try { await api.del(`/doctor/exceptions/${id}`); ex.reload(); } catch (x: any) { setErr(x.message); } };
+  return (
+    <div className="card lg:col-span-3">
+      <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Time off &amp; blocked slots</h2><p className="text-sm text-ink-500">Block a whole day or a time range (leave times empty for the whole day). Days that already have bookings cannot be blocked.</p></div>
+      <form onSubmit={add} className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-6">
+        <Field label="Date"><Input type="date" required min={karachiDate(0)} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+        <Field label="Hospital"><Select value={f.hospitalId} onChange={(e) => setF({ ...f, hospitalId: e.target.value })}><option value="">All hospitals</option>{mine.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select></Field>
+        <Field label="From (optional)"><Input type="time" value={f.startTime} onChange={(e) => setF({ ...f, startTime: e.target.value })} /></Field>
+        <Field label="To (optional)"><Input type="time" value={f.endTime} onChange={(e) => setF({ ...f, endTime: e.target.value })} /></Field>
+        <Field label="Reason"><Input maxLength={120} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+        <div className="flex items-end"><Button loading={busy} className="w-full">Block</Button></div>
+      </form>
+      {err && <div className="px-5 pb-4"><Alert>{err}</Alert></div>}
+      {ex.data && ex.data.exceptions.length > 0 && (
+        <Table head={['Date', 'Hospital', 'Time', 'Reason', '']}>
+          {ex.data.exceptions.map((x) => (
+            <tr key={x.id}><td className="td font-semibold">{fmtDate(x.date)}</td><td className="td">{x.hospitalName || 'All'}</td><td className="td">{x.startTime ? `${fmtTime(x.startTime)} - ${fmtTime(x.endTime)}` : 'Whole day'}</td><td className="td text-ink-500">{x.reason || '-'}</td>
+              <td className="td"><button className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Remove time off" onClick={() => del(x.id)}><Trash2 className="h-4 w-4" /></button></td></tr>
+          ))}
+        </Table>
+      )}
+    </div>
+  );
+}
+
 function Schedule() {
   const sched = useLoad(() => api.get<{ schedules: any[] }>('/doctor/schedules'));
   const hosp = useLoad(() => api.get<{ mine: any[] }>('/doctor/hospitals'));
-  const [f, setF] = useState({ hospitalId: '', dayOfWeek: '1', startTime: '09:00', endTime: '13:00', slotMinutes: '15', maxTokens: '20' });
+  const [editing, setEditing] = useState<any | null>(null);
   const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const mine = hosp.data?.mine.filter((h) => h.approved) || [];
-
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true); setErr('');
-    try {
-      await api.post('/doctor/schedules', { ...f, hospitalId: f.hospitalId || mine[0]?.id });
-      sched.reload();
-    } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
-  };
   const remove = async (id: number) => { setErr(''); try { await api.del(`/doctor/schedules/${id}`); sched.reload(); } catch (x: any) { setErr(x.message); } };
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <form onSubmit={add} className="card space-y-4 p-6">
+      <div className="card space-y-4 p-6">
         <h2 className="text-lg font-bold">Add availability</h2>
-        {mine.length === 0 && !hosp.loading && <Alert kind="info">Add a hospital first (Hospitals tab).</Alert>}
-        <Field label="Hospital"><Select value={f.hospitalId || String(mine[0]?.id ?? '')} onChange={(e) => setF({ ...f, hospitalId: e.target.value })}>{mine.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select></Field>
-        <Field label="Day"><Select value={f.dayOfWeek} onChange={(e) => setF({ ...f, dayOfWeek: e.target.value })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="From"><Input type="time" required value={f.startTime} onChange={(e) => setF({ ...f, startTime: e.target.value })} /></Field>
-          <Field label="To"><Input type="time" required value={f.endTime} onChange={(e) => setF({ ...f, endTime: e.target.value })} /></Field>
-          <Field label="Minutes per patient"><Input type="number" min={5} max={120} required value={f.slotMinutes} onChange={(e) => setF({ ...f, slotMinutes: e.target.value })} /></Field>
-          <Field label="Max tokens"><Input type="number" min={1} max={200} required value={f.maxTokens} onChange={(e) => setF({ ...f, maxTokens: e.target.value })} /></Field>
-        </div>
-        {err && <Alert>{err}</Alert>}
-        <Button loading={busy} disabled={mine.length === 0} className="w-full"><Plus className="h-4 w-4" /> Add timing</Button>
-      </form>
+        <ScheduleForm key={sched.data?.schedules.length} mine={mine} onSaved={sched.reload} />
+      </div>
       <div className="card lg:col-span-2">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Weekly schedule</h2><p className="text-sm text-ink-500">Patients can book individual slots inside these timings.</p></div>
-        {sched.loading ? <Spinner /> : sched.data!.schedules.length === 0 ? <Empty icon={<CalendarClock className="h-8 w-8" />} title="No timings yet" hint="Add your available days and hours so patients can book tokens." /> : (
+        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Weekly schedule</h2><p className="text-sm text-ink-500">Patients book exact slots generated from these timings. Token validity (1–2 hours) is a separate platform rule.</p></div>
+        {err && <div className="p-4"><Alert>{err}</Alert></div>}
+        {sched.loading ? <Spinner /> : sched.data!.schedules.length === 0 ? <Empty icon={<CalendarClock className="h-8 w-8" />} title="No timings yet" hint="Add your available days and hours so patients can book appointments." /> : (
           <Table head={['Day', 'Hours', 'Hospital', 'Slots', '']}>
             {sched.data!.schedules.map((s) => (
-              <tr key={s.id}><td className="td font-semibold">{DAYS[s.dayOfWeek]}</td><td className="td whitespace-nowrap">{fmtTime(s.startTime)} - {fmtTime(s.endTime)}</td><td className="td">{s.hospitalName}</td><td className="td text-xs text-ink-500">{s.slotMinutes} min · max {s.maxTokens}</td>
-                <td className="td"><button className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Remove timing" onClick={() => remove(s.id)}><Trash2 className="h-4 w-4" /></button></td></tr>
+              <tr key={s.id}><td className="td font-semibold">{DAYS[s.dayOfWeek]}</td><td className="td whitespace-nowrap">{fmtTime(s.startTime)} - {fmtTime(s.endTime)}{s.breaks.length > 0 && <div className="text-xs text-ink-500">Break {s.breaks.map((b: Brk) => `${fmtTime(b.startTime)}–${fmtTime(b.endTime)}`).join(', ')}</div>}</td><td className="td">{s.hospitalName}</td><td className="td text-xs text-ink-500">{s.slotMinutes} min each · up to {s.maxTokens} patients</td>
+                <td className="td whitespace-nowrap"><button className="rounded-lg p-2 text-sehat-700 hover:bg-sehat-50" aria-label="Edit timing" onClick={() => setEditing(s)}><Pencil className="h-4 w-4" /></button><button className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Remove timing" onClick={() => remove(s.id)}><Trash2 className="h-4 w-4" /></button></td></tr>
             ))}
           </Table>
         )}
       </div>
+      <TimeOff mine={mine} />
+      {editing && <Modal title={`Edit ${DAYS[editing.dayOfWeek]} · ${editing.hospitalName}`} onClose={() => setEditing(null)} wide><ScheduleForm mine={mine} initial={editing} onSaved={() => { setEditing(null); sched.reload(); }} onCancel={() => setEditing(null)} /></Modal>}
     </div>
   );
 }
@@ -149,15 +239,33 @@ function Hospitals() {
       <div className="card lg:col-span-2">
         <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">My hospitals</h2></div>
         {data!.mine.length === 0 ? <Empty title="No hospitals linked" hint="Link the hospitals where you practice." /> : (
-          <Table head={['Hospital', 'Type', 'Location', 'Status', '']}>
+          <Table head={['Hospital', 'Type', 'Location', 'Fee', 'Status', '']}>
             {data!.mine.map((h) => (
-              <tr key={h.id}><td className="td font-semibold">{h.name}</td><td className="td"><Badge status={h.type} /></td><td className="td">{h.location}</td><td className="td"><Badge status={h.approved ? 'approved' : 'pending'}>{h.approved ? 'Live' : 'Awaiting approval'}</Badge></td>
+              <tr key={h.id}><td className="td font-semibold">{h.name}</td><td className="td"><Badge status={h.type} /></td><td className="td">{h.location}</td><td className="td"><FeeCell h={h} onSaved={reload} /></td><td className="td"><Badge status={h.approved ? 'approved' : 'pending'}>{h.approved ? 'Live' : 'Awaiting approval'}</Badge></td>
                 <td className="td"><button className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Unlink hospital" onClick={() => unlink(h.id)}><Trash2 className="h-4 w-4" /></button></td></tr>
             ))}
           </Table>
         )}
       </div>
       {adding && <NewHospital onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
+    </div>
+  );
+}
+
+function FeeCell({ h, onSaved }: { h: any; onSaved: () => void }) {
+  const [v, setV] = useState(h.fee == null ? '' : String(h.fee));
+  const [err, setErr] = useState('');
+  const save = async () => {
+    const next = v.trim() === '' ? null : Number(v);
+    if (next === (h.fee ?? null)) return;
+    setErr('');
+    try { await api.put(`/doctor/hospitals/${h.id}/fee`, { fee: next }); onSaved(); } catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <div>
+      <input className="input !w-28 !py-1.5" type="number" min={0} max={100000} placeholder={String(h.effectiveFee)} value={v} onChange={(e) => setV(e.target.value)} onBlur={save} aria-label={`Fee at ${h.name}`} />
+      <div className="mt-0.5 text-xs text-ink-500">{h.fee == null ? 'Using your base fee' : 'Custom fee'}</div>
+      {err && <div className="text-xs text-red-700">{err}</div>}
     </div>
   );
 }
@@ -177,7 +285,7 @@ function NewHospital({ onClose, onDone }: { onClose: () => void; onDone: () => v
       <form onSubmit={submit} className="space-y-4">
         <Alert kind="info">New hospitals go live after founder approval.</Alert>
         <Field label="Hospital name"><Input required minLength={3} onChange={set('name')} /></Field>
-        <Field label="Type"><Select value={f.type} onChange={set('type')}><option value="private">Private</option><option value="government">Government</option></Select></Field>
+        <Field label="Type"><Select value={f.type} onChange={set('type')}><option value="private">Private hospital</option><option value="clinic">Clinic</option></Select></Field>
         <Field label="Area / location (e.g. Gulshan-e-Iqbal)"><Input required onChange={set('location')} /></Field>
         <Field label="Address"><Input onChange={set('address')} /></Field>
         <Field label="Phone"><Input onChange={set('phone')} /></Field>

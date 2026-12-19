@@ -21,6 +21,10 @@ export interface SiteConfig {
   refundPercent: number;
   refundWindowHours: number;
   tokenGraceMinutes: number;
+  policy?: {
+    tokenValidityMinutes: number; holdMinutes: number; bookingWindowDays: number; leadMinutes: number;
+    cancelCutoffHours: number; cancelRefundPercent: number; rescheduleCutoffHours: number; maxReschedules: number;
+  };
   content: {
     heroTitle: string; heroSubtitle: string; aboutMission: string;
     contactEmail: string; contactPhone: string; contactAddress: string; founderPhoto: string | null;

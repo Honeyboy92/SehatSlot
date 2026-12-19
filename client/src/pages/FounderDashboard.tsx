@@ -225,7 +225,7 @@ function HospitalsPanel({ onChange }: { onChange: () => void }) {
     <div className="card">
       <div className="flex items-center justify-between border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Hospitals</h2><Button onClick={() => setEdit('new')}><Plus className="h-4 w-4" /> Add hospital</Button></div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
-      {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.hospitals.length === 0 ? <Empty icon={<Building2 className="h-8 w-8" />} title="No hospitals yet" hint="Add the first government or private hospital." /> : (
+      {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.hospitals.length === 0 ? <Empty icon={<Building2 className="h-8 w-8" />} title="No hospitals yet" hint="Add the first private hospital or clinic." /> : (
         <Table head={['Hospital', 'Type', 'Location', 'Status', '']}>
           {data!.hospitals.map((h) => (
             <tr key={h.id}>
@@ -257,7 +257,7 @@ function HospitalForm({ h, onClose, onDone }: { h: any | null; onClose: () => vo
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name"><Input required minLength={3} value={f.name} onChange={set('name')} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Type"><Select value={f.type} onChange={set('type')}><option value="private">Private</option><option value="government">Government</option></Select></Field>
+          <Field label="Type"><Select value={f.type} onChange={set('type')}><option value="private">Private hospital</option><option value="clinic">Clinic</option><option value="government">Government (only shown to patients if enabled in settings)</option></Select></Field>
           <Field label="Area / location"><Input required value={f.location} onChange={set('location')} /></Field>
         </div>
         <Field label="Address"><Input value={f.address} onChange={set('address')} /></Field>
@@ -280,7 +280,7 @@ function Bookings() {
     <div className="card">
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 p-5">
         <h2 className="mr-auto text-lg font-bold">All bookings & tokens</h2>
-        <Input className="!w-56" placeholder="Patient, doctor or token" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search bookings" />
+        <Input className="!w-56" placeholder="Patient, doctor, token or booking ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search bookings" />
         <Select className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="">All statuses</option>{['awaiting_payment', 'pending_verification', 'confirmed', 'completed', 'expired', 'cancelled', 'rejected'].map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
         </Select>
@@ -289,7 +289,7 @@ function Bookings() {
         <Table head={['When', 'Patient', 'Doctor / Hospital', 'Amount', 'Status', 'Token']}>
           {data!.bookings.map((b) => (
             <tr key={b.id}>
-              <td className="td whitespace-nowrap">{fmtDate(b.date)}<div className="text-xs text-ink-500">{fmtTime(b.time)}</div></td>
+              <td className="td whitespace-nowrap">{fmtDate(b.date)}<div className="text-xs text-ink-500">{fmtTime(b.time)}{b.durationMinutes ? ` · ${b.durationMinutes} min` : ''}</div>{b.bookingCode && <div className="font-mono text-xs text-sehat-700">{b.bookingCode}</div>}</td>
               <td className="td"><div className="font-semibold">{b.patientName}</div><div className="font-mono text-xs text-ink-500">{b.patientCode}</div></td>
               <td className="td"><div>{b.doctorName}</div><div className="text-xs text-ink-500">{b.hospitalName}</div></td>
               <td className="td">{rs(b.amountDue)}</td>
@@ -398,6 +398,9 @@ function Content() {
     try {
       await api.put('/admin/settings', {
         ai_enabled: v.ai_enabled === 'true', token_grace_minutes: Number(v.token_grace_minutes), unpaid_hold_minutes: Number(v.unpaid_hold_minutes),
+        booking_window_days: Number(v.booking_window_days), booking_lead_minutes: Number(v.booking_lead_minutes), cancel_cutoff_hours: Number(v.cancel_cutoff_hours),
+        cancel_refund_percent: Number(v.cancel_refund_percent), reschedule_cutoff_hours: Number(v.reschedule_cutoff_hours), max_reschedules: Number(v.max_reschedules),
+        allow_government_hospitals: v.allow_government_hospitals === 'true',
         hero_title: v.hero_title, hero_subtitle: v.hero_subtitle, about_mission: v.about_mission, contact_email: v.contact_email, contact_phone: v.contact_phone, contact_address: v.contact_address,
       });
       if (photo) { await api.post('/admin/founder-photo', toForm({ photo })); setPhoto(null); }
@@ -414,9 +417,23 @@ function Content() {
           <div><div className="font-bold">AI assistant</div><div className="text-sm text-ink-500">Helps visitors with booking, tokens, plans and navigation. Never gives medical advice.</div></div>
           <label className="relative inline-flex cursor-pointer items-center"><input type="checkbox" className="peer sr-only" checked={v.ai_enabled === 'true'} onChange={(e) => setF({ ...v, ai_enabled: String(e.target.checked) })} aria-label="AI assistant on or off" /><div className="h-7 w-12 rounded-full bg-gray-300 transition peer-checked:bg-sehat-600 peer-focus-visible:ring-2 peer-focus-visible:ring-sehat-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" /></label>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Token valid for (minutes after appointment time)" hint="Applies to newly issued tokens"><Input type="number" min={0} max={1440} value={v.token_grace_minutes} onChange={set('token_grace_minutes')} /></Field>
-          <Field label="Unpaid booking hold (minutes)"><Input type="number" min={5} max={1440} value={v.unpaid_hold_minutes} onChange={set('unpaid_hold_minutes')} /></Field>
+        <div>
+          <h3 className="mb-1 font-bold">Booking, token &amp; cancellation policy</h3>
+          <p className="mb-3 text-sm text-ink-500">Appointment duration is set by each doctor. Token validity below is a separate rule: how long a token stays usable after the appointment start (1–2 hours).</p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Token validity (minutes, 60–120)" hint="Applies to newly issued tokens"><Input type="number" min={60} max={120} value={v.token_grace_minutes} onChange={set('token_grace_minutes')} /></Field>
+            <Field label="Payment hold (minutes)" hint="Slot is auto-released after this"><Input type="number" min={5} max={180} value={v.unpaid_hold_minutes} onChange={set('unpaid_hold_minutes')} /></Field>
+            <Field label="Booking window (days ahead)"><Input type="number" min={1} max={90} value={v.booking_window_days} onChange={set('booking_window_days')} /></Field>
+            <Field label="Minimum lead time (minutes)" hint="Same-day slots closer than this are hidden"><Input type="number" min={0} max={1440} value={v.booking_lead_minutes} onChange={set('booking_lead_minutes')} /></Field>
+            <Field label="Cancel until (hours before)"><Input type="number" min={0} max={168} value={v.cancel_cutoff_hours} onChange={set('cancel_cutoff_hours')} /></Field>
+            <Field label="Refund on cancellation (%)"><Input type="number" min={0} max={100} value={v.cancel_refund_percent} onChange={set('cancel_refund_percent')} /></Field>
+            <Field label="Reschedule until (hours before)"><Input type="number" min={0} max={168} value={v.reschedule_cutoff_hours} onChange={set('reschedule_cutoff_hours')} /></Field>
+            <Field label="Max reschedules per booking"><Input type="number" min={0} max={10} value={v.max_reschedules} onChange={set('max_reschedules')} /></Field>
+          </div>
+        </div>
+        <div className="flex items-center justify-between rounded-xl bg-gray-50 p-4">
+          <div><div className="font-bold">Show government hospitals</div><div className="text-sm text-ink-500">SehatSlot currently serves private hospitals and clinics only. Existing government records are kept hidden unless this is enabled.</div></div>
+          <label className="relative inline-flex cursor-pointer items-center"><input type="checkbox" className="peer sr-only" checked={v.allow_government_hospitals === 'true'} onChange={(e) => setF({ ...v, allow_government_hospitals: String(e.target.checked) })} aria-label="Show government hospitals" /><div className="h-7 w-12 rounded-full bg-gray-300 transition peer-checked:bg-sehat-600 peer-focus-visible:ring-2 peer-focus-visible:ring-sehat-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" /></label>
         </div>
         <Field label="Home page title"><Input value={v.hero_title} onChange={set('hero_title')} /></Field>
         <Field label="Home page subtitle"><Textarea value={v.hero_subtitle} onChange={set('hero_subtitle')} /></Field>

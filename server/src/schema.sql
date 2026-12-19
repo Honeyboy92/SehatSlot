@@ -238,3 +238,104 @@ CREATE TABLE IF NOT EXISTS email_verifications (
   expires_at TIMESTAMPTZ NOT NULL
 );
 ALTER TABLE email_verifications ENABLE ROW LEVEL SECURITY;
+
+-- =====================================================================
+-- v2: hybrid slot system, holds, booking IDs, policies (idempotent)
+-- =====================================================================
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+-- Private hospitals and clinics are supported first; 'government' stays valid but is hidden unless the founder enables it.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='hospitals_type_check' AND pg_get_constraintdef(oid) LIKE '%clinic%') THEN
+    ALTER TABLE hospitals DROP CONSTRAINT IF EXISTS hospitals_type_check;
+    ALTER TABLE hospitals ADD CONSTRAINT hospitals_type_check CHECK (type IN ('government','private','clinic'));
+  END IF;
+END $$;
+
+-- Optional per-hospital consultation fee (falls back to doctors.consultation_fee)
+ALTER TABLE doctor_hospitals ADD COLUMN IF NOT EXISTS fee INT CHECK (fee IS NULL OR fee BETWEEN 0 AND 100000);
+
+-- Break times inside a working session (e.g. lunch 13:00-14:00)
+CREATE TABLE IF NOT EXISTS schedule_breaks (
+  id          SERIAL PRIMARY KEY,
+  schedule_id INT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  start_time  TIME NOT NULL,
+  end_time    TIME NOT NULL,
+  label       TEXT,
+  CHECK (end_time > start_time)
+);
+CREATE INDEX IF NOT EXISTS idx_breaks_schedule ON schedule_breaks(schedule_id);
+ALTER TABLE schedule_breaks ENABLE ROW LEVEL SECURITY;
+
+-- Time off / blocked slots on a specific date. hospital_id NULL = all hospitals; times NULL = whole day.
+CREATE TABLE IF NOT EXISTS schedule_exceptions (
+  id          SERIAL PRIMARY KEY,
+  doctor_id   INT NOT NULL REFERENCES doctors(user_id) ON DELETE CASCADE,
+  hospital_id INT REFERENCES hospitals(id) ON DELETE CASCADE,
+  exc_date    DATE NOT NULL,
+  start_time  TIME,
+  end_time    TIME,
+  reason      TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((start_time IS NULL) = (end_time IS NULL)),
+  CHECK (start_time IS NULL OR end_time > start_time)
+);
+CREATE INDEX IF NOT EXISTS idx_exc_doctor_date ON schedule_exceptions(doctor_id, exc_date);
+ALTER TABLE schedule_exceptions ENABLE ROW LEVEL SECURITY;
+
+-- Appointment duration is independent from token validity (tokens.expires_at).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='appointments' AND column_name='duration_minutes') THEN
+    ALTER TABLE appointments ADD COLUMN duration_minutes INT NOT NULL DEFAULT 15 CHECK (duration_minutes BETWEEN 5 AND 120);
+    UPDATE appointments a SET duration_minutes = s.slot_minutes FROM schedules s WHERE a.schedule_id = s.id;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='appointments' AND column_name='booking_code') THEN
+    ALTER TABLE appointments ADD COLUMN booking_code TEXT;
+    UPDATE appointments SET booking_code = 'BK-' || upper(substr(md5(id::text || clock_timestamp()::text), 1, 8))
+      WHERE status IN ('pending_verification','confirmed','completed','expired');
+  END IF;
+END $$;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reschedule_count INT NOT NULL DEFAULT 0;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+-- Time range of the appointment; used by the exclusion constraints below.
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS period tsrange
+  GENERATED ALWAYS AS (tsrange(appt_date + slot_time, appt_date + slot_time + make_interval(mins => duration_minutes), '[)')) STORED;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_booking_code ON appointments (booking_code) WHERE booking_code IS NOT NULL;
+
+-- A doctor can never have two overlapping active appointments (any hospital, any duration).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ex_doctor_no_overlap') THEN
+    ALTER TABLE appointments ADD CONSTRAINT ex_doctor_no_overlap
+      EXCLUDE USING gist (doctor_id WITH =, period WITH &&)
+      WHERE (status IN ('awaiting_payment','pending_verification','confirmed','completed'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ex_patient_no_overlap') THEN
+    ALTER TABLE appointments ADD CONSTRAINT ex_patient_no_overlap
+      EXCLUDE USING gist (patient_id WITH =, period WITH &&)
+      WHERE (status IN ('awaiting_payment','pending_verification','confirmed'));
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_appt_schedule_date ON appointments(schedule_id, appt_date);
+
+-- Tokens can now also be cancelled (patient cancellation)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='tokens_status_check' AND pg_get_constraintdef(oid) LIKE '%cancelled%') THEN
+    ALTER TABLE tokens DROP CONSTRAINT IF EXISTS tokens_status_check;
+    ALTER TABLE tokens ADD CONSTRAINT tokens_status_check CHECK (status IN ('active','used','expired','rejected','cancelled'));
+  END IF;
+END $$;
+
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT 'expired';
+
+-- Audit trail of everything that happens to a booking (shown to the patient as history)
+CREATE TABLE IF NOT EXISTS appointment_events (
+  id             SERIAL PRIMARY KEY,
+  appointment_id INT NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+  event          TEXT NOT NULL,
+  detail         JSONB,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_events_appt ON appointment_events(appointment_id);
+ALTER TABLE appointment_events ENABLE ROW LEVEL SECURITY;

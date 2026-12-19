@@ -102,7 +102,7 @@ for (let day = 0; day < 7; day++) {
   if (r.status !== 201) { check(`schedule day ${day}`, false, JSON.stringify(r.data)); }
 }
 check('weekly schedule created', true);
-r = await doctor.post('/doctor/schedules', { hospitalId, dayOfWeek: 2, startTime: '10:00', endTime: '11:00', slotMinutes: 15, maxTokens: 5 });
+r = await doctor.post('/doctor/schedules', { hospitalId, dayOfWeek: 2, startTime: '10:00', endTime: '11:00', slotMinutes: 15, maxTokens: 4 });
 check('overlapping schedule rejected', r.status === 409);
 
 console.log('Booking');
@@ -150,7 +150,7 @@ check('payment cannot be approved twice', r.status === 409);
 console.log('Token & QR');
 r = await patient.get(`/patient/appointments/${apptId}/token`);
 const tok = r.data.token;
-check('token issued with QR, number, code', r.status === 200 && tok.qr.startsWith('data:image/png') && /^ST-\d{8}-\d{6}$/.test(tok.tokenNumber) && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(tok.verificationCode), JSON.stringify(r.data).slice(0, 300));
+check('token issued with QR, number, code', r.status === 200 && tok.qr.startsWith('data:image/png') && /^ST-\d{7}$/.test(tok.tokenNumber) && /^BK-[A-Z0-9]{8}$/.test(tok.bookingCode) && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(tok.verificationCode), JSON.stringify(r.data).slice(0, 300));
 check('token carries patient/doctor/hospital/date/time', tok.patientName && tok.patientCode === patientCode && tok.doctorName && tok.hospitalName && tok.date === date && tok.time === '09:15' && tok.expiresAt);
 
 console.log('Verification at reception');
@@ -245,6 +245,206 @@ r = await patient2.post('/patient/appointments', { doctorId: docId, hospitalId, 
 const a4 = await patient2.get(`/patient/appointments/${r.data.appointmentId}`);
 check('Gold discount applied to booking', a4.data.appointment.discount > 0 && a4.data.appointment.amountDue < a4.data.appointment.fee, JSON.stringify(a4.data));
 void sub;
+
+console.log('V2: schedule settings (duration, breaks, capacity)');
+const KT = (date, time) => Date.parse(`${date}T${time}:00+05:00`);
+const ymd = (n) => new Date(Date.now() + n * 86400000 + 5 * 3600000).toISOString().slice(0, 10);
+const docB = new Client();
+await docB.form('POST', '/auth/register/doctor', { fullName: `Dr Slots ${run}`, email: `docb-${run}@test.pk`, password: 'DoctorPass123', specialization: 'Dermatologist', qualifications: 'MBBS', affiliation: 'Clinic', experienceYears: 7 });
+r = await docB.post('/auth/login', { email: `docb-${run}@test.pk`, password: 'DoctorPass123' });
+const docBId = r.data.user.id;
+await founder.post(`/admin/doctors/${docBId}/verify`, { approve: true });
+r = await docB.post('/doctor/hospitals/link', { hospitalId });
+check('doctor B linked to hospital', r.status === 200);
+const base = { hospitalId, dayOfWeek: 1, startTime: '09:00', endTime: '13:00', slotMinutes: 20, maxTokens: 6, breaks: [{ startTime: '10:00', endTime: '10:20', label: 'Tea' }, { startTime: '11:00', endTime: '11:20', label: 'Prayer' }] };
+r = await docB.post('/doctor/schedules', { ...base, slotMinutes: 17 });
+check('duration must be a multiple of 5', r.status === 400);
+r = await docB.post('/doctor/schedules', { ...base, breaks: [{ startTime: '08:00', endTime: '08:30' }] });
+check('break outside working hours rejected', r.status === 400);
+r = await docB.post('/doctor/schedules', { ...base, breaks: [{ startTime: '10:00', endTime: '10:40' }, { startTime: '10:20', endTime: '11:00' }] });
+check('overlapping breaks rejected', r.status === 400);
+r = await docB.post('/doctor/schedules', { ...base, maxTokens: 50 });
+check('capacity above slot count rejected', r.status === 400, JSON.stringify(r.data));
+for (let day = 0; day < 7; day++) {
+  r = await docB.post('/doctor/schedules', { ...base, dayOfWeek: day });
+  if (r.status !== 201) check(`doctor B schedule day ${day}`, false, JSON.stringify(r.data));
+}
+const dayA = ymd(3), dayB = ymd(4), dayC = ymd(5), dayD = ymd(6);
+r = await patient.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayA}`);
+const times = r.data.slots.map((x) => x.time);
+check('breaks are not slots (10:00 and 11:00 absent)', !times.includes('10:00') && !times.includes('11:00') && times.includes('10:20') && times.includes('09:40'), times.join(','));
+check('slots carry end time and duration', r.data.slots[0].end === '09:20' && r.data.slots[0].durationMinutes === 20);
+check('capacity (6) limits tokens, not slots', r.data.tokensTotal === 6 && r.data.tokensAvailable === 6);
+r = await patient.get(`/public/doctors/${docBId}/days?hospitalId=${hospitalId}`);
+check('date picker data covers the booking window', r.status === 200 && r.data.days.length === 31 && r.data.days.every((x) => x.hasSchedule));
+
+console.log('V2: double booking, overlap, capacity');
+const crowd = [];
+for (let i = 0; i < 8; i++) {
+  const c = new Client();
+  await c.form('POST', '/auth/register/patient', { fullName: `Crowd ${i} ${run}`, email: `crowd${i}-${run}@test.pk`, password: 'PatientPass123', age: 30 + i });
+  crowd.push(c);
+}
+const race = await Promise.all(crowd.map((c) => c.post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayA, time: '09:00' })));
+const won = race.filter((x) => x.status === 201), lost = race.filter((x) => x.status === 409);
+check('8 simultaneous bookings of one slot: exactly one wins', won.length === 1 && lost.length === 7, race.map((x) => x.status).join(','));
+const raceAppt = won[0].data.appointmentId;
+const raceOwner = crowd[race.findIndex((x) => x.status === 201)];
+const ownerId = sql(`select patient_id from appointments where id=${raceAppt}`);
+let dbErr = '';
+try { sql(`insert into appointments (patient_id,doctor_id,hospital_id,appt_date,slot_time,duration_minutes,fee,amount_due,status) select p.user_id, ${docBId}, ${hospitalId}, '${dayA}', '09:10', 20, 1000, 1000, 'confirmed' from patients p where p.user_id<>${ownerId} limit 1`); } catch (e) { dbErr = String(e.stderr || e); }
+check('DB rejects an overlapping (not identical) slot for the same doctor', /ex_doctor_no_overlap/.test(dbErr), dbErr.slice(0, 160));
+dbErr = '';
+try { sql(`insert into appointments (patient_id,doctor_id,hospital_id,appt_date,slot_time,duration_minutes,fee,amount_due,status) values (${ownerId}, ${docId}, ${hospitalId}, '${dayA}', '09:05', 15, 1000, 1000, 'confirmed')`); } catch (e) { dbErr = String(e.stderr || e); }
+check('DB rejects overlapping appointments for the same patient', /ex_patient_no_overlap/.test(dbErr), dbErr.slice(0, 160));
+r = await raceOwner.post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayA, time: '09:20' });
+check('patient can book a different, non-overlapping slot', r.status === 201, JSON.stringify(r.data));
+const slotsToFill = ['09:40', '10:20', '10:40', '11:20'];
+for (const [i, t] of slotsToFill.entries()) {
+  r = await crowd[i + 1].post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayA, time: t });
+  if (r.status !== 201) check(`fill ${t}`, false, JSON.stringify(r.data));
+}
+r = await crowd[6].post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayA, time: '11:40' });
+check('daily capacity (6) enforced - 7th booking refused', r.status === 409 && /limit/i.test(r.data.error), JSON.stringify(r.data));
+r = await patient.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayA}`);
+check('full day shows 0 tokens left', r.data.tokensAvailable === 0 && r.data.slots.some((x) => x.state === 'full'));
+
+console.log('V2: payment hold and automatic release');
+const holdPatient = crowd[7], other = crowd[6];
+r = await holdPatient.post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayB, time: '09:00' });
+check('slot reserved for payment', r.status === 201 && r.data.holdMinutes >= 5, JSON.stringify(r.data));
+const holdId = r.data.appointmentId;
+r = await other.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayB}`);
+check('held slot shows as held to others', r.data.slots.find((x) => x.time === '09:00').state === 'held');
+r = await other.post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayB, time: '09:00' });
+check('held slot cannot be booked by someone else', r.status === 409);
+sql(`update appointments set hold_until = now() - interval '1 minute' where id=${holdId}`);
+r = await other.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayB}`);
+check('expired hold frees the slot immediately (before any job runs)', r.data.slots.find((x) => x.time === '09:00').state === 'available');
+r = await holdPatient.form('POST', `/patient/appointments/${holdId}/pay`, { methodId, reference: `HOLD${run}01` }, { name: 'screenshot', bytes: PNG });
+check('cannot pay into an expired hold', r.status === 409 && /expired/i.test(r.data.error), JSON.stringify(r.data));
+r = await other.post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayB, time: '09:00' });
+check('released slot can be booked by another patient', r.status === 201, JSON.stringify(r.data));
+const otherAppt = r.data.appointmentId;
+r = await holdPatient.get(`/patient/appointments/${holdId}`);
+check('expired hold is cancelled with reason + history', r.data.appointment.status === 'cancelled' && r.data.events.some((e) => e.event === 'hold_expired'), JSON.stringify(r.data.events));
+
+console.log('V2: confirmation, booking ID, token validity, receipt');
+r = await other.form('POST', `/patient/appointments/${otherAppt}/pay`, { methodId, reference: `REC${run}01` }, { name: 'screenshot', bytes: PNG });
+check('payment submitted', r.status === 201);
+r = await other.get(`/patient/appointments/${otherAppt}/receipt`);
+check('no receipt before payment is verified', r.status === 409);
+r = await other.get(`/patient/appointments/${otherAppt}/token`);
+check('no token before payment is verified', r.status === 404);
+r = await accountant.get('/staff/payments?status=pending');
+const recPay = r.data.payments.find((x) => x.appointmentId === otherAppt);
+r = await accountant.post(`/staff/payments/${recPay.id}/decision`, { decision: 'approve' });
+check('accountant approves', r.status === 200);
+r = await other.get(`/patient/appointments/${otherAppt}`);
+const conf = r.data.appointment;
+check('booking ID generated after payment', /^BK-[A-Z0-9]{8}$/.test(conf.bookingCode) && conf.status === 'confirmed', JSON.stringify(conf));
+r = await other.get(`/patient/appointments/${otherAppt}/token`);
+const t1 = r.data.token;
+check('token number + QR generated after payment', /^ST-\d{7}$/.test(t1.tokenNumber) && t1.qr.startsWith('data:image/png') && t1.bookingCode === conf.bookingCode);
+check('token valid exactly 60 min after start (default), separate from the 20 min slot', KT(dayB, '09:00') + 60 * 60000 === Date.parse(t1.expiresAt) && conf.durationMinutes === 20);
+r = await founder.put('/admin/settings', { token_grace_minutes: 30 });
+check('token validity below 60 min refused', r.status === 400);
+r = await founder.put('/admin/settings', { token_grace_minutes: 180 });
+check('token validity above 120 min refused', r.status === 400);
+r = await founder.put('/admin/settings', { token_grace_minutes: 120 });
+check('token validity 120 min accepted', r.status === 200);
+r = await other.get(`/patient/appointments/${otherAppt}/receipt`);
+const rc = r.data.receipt;
+check('digital receipt has real booking data', r.status === 200 && rc.bookingCode === conf.bookingCode && rc.payment.paid === conf.amountDue && rc.tokenNumber === t1.tokenNumber && /^\*\*\*\*/.test(rc.payment.reference) && rc.appointment.durationMinutes === 20, JSON.stringify(r.data).slice(0, 300));
+r = await new Client().get(`/patient/appointments/${otherAppt}/receipt`);
+check('receipt needs login', r.status === 401);
+r = await crowd[0].get(`/patient/appointments/${otherAppt}/receipt`);
+check("another patient cannot read this receipt", r.status === 404);
+
+console.log('V2: rescheduling');
+r = await other.post(`/patient/appointments/${otherAppt}/reschedule`, { date: dayB, time: '09:00' });
+check('rescheduling to the same time refused', r.status === 400);
+r = await other.post(`/patient/appointments/${otherAppt}/reschedule`, { date: dayA, time: '09:00' });
+check('cannot reschedule onto a taken slot', r.status === 409);
+r = await other.post(`/patient/appointments/${otherAppt}/reschedule`, { date: dayC, time: '12:20' });
+check('reschedule to a free slot', r.status === 200, JSON.stringify(r.data));
+r = await other.get(`/patient/appointments/${otherAppt}/token`);
+const t2 = r.data.token;
+check('same token and QR code kept; validity moved with the slot', t2.tokenNumber === t1.tokenNumber && t2.verificationCode === t1.verificationCode && Date.parse(t2.expiresAt) === KT(dayC, '12:20') + 120 * 60000, `${t2.expiresAt}`);
+r = await other.get(`/patient/appointments/${otherAppt}`);
+check('history records the reschedule', r.data.appointment.rescheduleCount === 1 && r.data.events.some((e) => e.event === 'rescheduled'));
+r = await patient2.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayB}`);
+check('old slot is free again', r.data.slots.find((x) => x.time === '09:00').state === 'available');
+await founder.put('/admin/settings', { token_grace_minutes: 60, max_reschedules: 1 });
+r = await other.post(`/patient/appointments/${otherAppt}/reschedule`, { date: dayC, time: '12:40' });
+check('reschedule limit enforced', r.status === 409 && /maximum/i.test(r.data.error), JSON.stringify(r.data));
+await founder.put('/admin/settings', { max_reschedules: 2, reschedule_cutoff_hours: 168 });
+r = await other.post(`/patient/appointments/${otherAppt}/reschedule`, { date: dayD, time: '09:00' });
+check('reschedule cut-off window enforced', r.status === 409 && /closes/i.test(r.data.error), JSON.stringify(r.data));
+await founder.put('/admin/settings', { reschedule_cutoff_hours: 6 });
+
+console.log('V2: cancellation and refund policy');
+r = await founder.put('/admin/settings', { cancel_cutoff_hours: 168 });
+r = await other.post(`/patient/appointments/${otherAppt}/cancel`, {});
+check('cancellation after the cut-off refused', r.status === 409 && /until/i.test(r.data.error), JSON.stringify(r.data));
+await founder.put('/admin/settings', { cancel_cutoff_hours: 6, cancel_refund_percent: 50 });
+r = await accountant.get('/staff/verify/lookup?code=' + t1.verificationCode);
+check('token lookup before cancel is active', r.data.token.state === 'active');
+r = await other.post(`/patient/appointments/${otherAppt}/cancel`, { reason: 'Plans changed' });
+check('paid booking cancelled within policy', r.status === 200 && r.data.refundAmount === Math.floor(conf.amountDue / 2), JSON.stringify(r.data));
+r = await other.post(`/patient/appointments/${otherAppt}/cancel`, {});
+check('cannot cancel twice', r.status === 409);
+r = await other.get('/patient/refunds');
+const cr = r.data.refunds.filter((x) => x.refundAmount === Math.floor(conf.amountDue / 2));
+check('exactly one refund created for the cancellation', cr.length >= 1 && sql(`select count(*) from refunds where appointment_id=${otherAppt}`) === '1');
+r = await accountant.post('/staff/verify/decision', { code: t1.verificationCode, decision: 'approve' });
+check('cancelled token cannot be verified at reception', r.status === 409 && /cancelled/i.test(r.data.error), JSON.stringify(r.data));
+r = await patient2.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayC}`);
+check('cancelled slot is released', r.data.slots.find((x) => x.time === '12:20').state === 'available');
+r = await crowd[7].post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayD, time: '09:00' });
+const unpaidId = r.data.appointmentId;
+r = await crowd[7].post(`/patient/appointments/${unpaidId}/cancel`, {});
+check('unpaid booking cancels instantly with no refund', r.status === 200 && r.data.refundAmount === 0);
+
+console.log('V2: time off, fees, search, private-only');
+r = await docB.post('/doctor/exceptions', { date: dayA });
+check('cannot block a day that already has bookings', r.status === 409, JSON.stringify(r.data));
+r = await docB.post('/doctor/exceptions', { date: dayD, reason: 'Conference' });
+check('whole-day time off created', r.status === 201);
+r = await patient.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayD}`);
+check('blocked day has no available slots', r.data.available === 0 && r.data.slots.every((x) => x.state === 'blocked'));
+r = await docB.get('/doctor/exceptions');
+await docB.del(`/doctor/exceptions/${r.data.exceptions[0].id}`);
+r = await docB.post('/doctor/exceptions', { date: dayD, startTime: '09:00', endTime: '10:00' });
+r = await patient.get(`/public/doctors/${docBId}/availability?hospitalId=${hospitalId}&date=${dayD}`);
+check('partial block removes only that range', r.data.slots.filter((x) => x.state === 'blocked').map((x) => x.time).join() === '09:00,09:20,09:40' && r.data.slots.find((x) => x.time === '10:20').state === 'available');
+r = await docB.put(`/doctor/hospitals/${hospitalId}/fee`, { fee: 2750 });
+check('doctor sets per-hospital fee', r.status === 200);
+r = await new Client().get(`/public/doctors/${docBId}`);
+check('public profile shows hospital fee, schedules with breaks and next slot', r.data.doctor.hospitals[0].fee === 2750 && r.data.doctor.schedules[0].breaks.length === 2 && !!r.data.doctor.nextAvailable, JSON.stringify(r.data.doctor.nextAvailable));
+r = await patient2.post('/patient/appointments', { doctorId: docBId, hospitalId, date: dayB, time: '09:40' });
+const feeAppt = await patient2.get(`/patient/appointments/${r.data.appointmentId}`);
+check('booking uses the hospital-specific fee', feeAppt.data.appointment.fee === 2750);
+r = await new Client().get(`/public/doctors?maxFee=2000&specialization=Dermatologist`);
+check('fee filter excludes the 2750 doctor', !r.data.doctors.some((x) => x.id === docBId));
+r = await new Client().get(`/public/doctors?minFee=2500&maxFee=3000&date=${dayB}&sort=earliest`);
+check('date + fee filter finds the doctor, with availability on that day', r.data.doctors.some((x) => x.id === docBId && x.availableOnDate.available > 0));
+r = await new Client().get(`/public/doctors?date=${dayA}&specialization=Dermatologist`);
+check('fully booked date hides the doctor from "available on" search', !r.data.doctors.some((x) => x.id === docBId));
+r = await docB.put(`/doctor/schedules/${(await docB.get('/doctor/schedules')).data.schedules.find((x) => x.dayOfWeek === new Date(dayB + 'T00:00:00Z').getUTCDay()).id}`, { ...base, slotMinutes: 30, maxTokens: 4 });
+check('schedule hours/duration locked while patients hold bookings', r.status === 409, JSON.stringify(r.data));
+const gov = await founder.form('POST', '/admin/hospitals', { name: `Gov Hospital ${run}`, type: 'government', location: 'Saddar', address: '', details: '', phone: '' });
+r = await new Client().get('/public/hospitals');
+check('government hospitals are hidden (private + clinics only)', !r.data.hospitals.some((h) => h.id === gov.data.id));
+r = await docB.post('/doctor/hospitals/link', { hospitalId: gov.data.id });
+check('doctors cannot link a hidden government hospital', r.status === 404);
+const clinic = await founder.form('POST', '/admin/hospitals', { name: `Clinic ${run}`, type: 'clinic', location: 'DHA', address: '', details: '', phone: '' });
+r = await new Client().get('/public/hospitals?type=clinic');
+check('clinics are listed and filterable', r.data.hospitals.some((h) => h.id === clinic.data.id));
+await founder.put('/admin/settings', { allow_government_hospitals: true });
+r = await new Client().get('/public/hospitals');
+check('founder can enable government hospitals later', r.data.hospitals.some((h) => h.id === gov.data.id));
+await founder.put('/admin/settings', { allow_government_hospitals: false });
 
 console.log('Admin & AI');
 r = await founder.get('/admin/stats');

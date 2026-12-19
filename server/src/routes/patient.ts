@@ -1,10 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { q, q1, tx, audit } from '../db';
+import { PoolClient } from 'pg';
+import QRCode from 'qrcode';
+import { pool, q, q1, tx, audit } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
-import { HttpError, isUniqueViolation, wrap } from '../util';
-import { computeAvailability } from './public';
-import { issueToken, tokenForAppointment } from '../tokens';
+import { HttpError, isExclusionViolation, isUniqueViolation, wrap } from '../util';
+import { computeAvailability, addDays } from '../slots';
+import { issueToken, logEvent, tokenForAppointment } from '../tokens';
+import { getPolicy } from '../settings';
+import { assertBookable, bookingFlags, karachiToday, paidAmount, releaseExpiredHolds } from '../booking';
+import { REFUND_WINDOW_HOURS } from '../jobs';
 
 export const patientRouter = Router();
 patientRouter.use(requireRole('patient'));
@@ -57,55 +62,88 @@ const bookSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/),
 });
 
+const SLOT_MESSAGES: Record<string, string> = {
+  booked: 'Sorry, this slot has just been taken. Please pick another time.',
+  held: 'This slot is currently being held by another patient who is paying. Please pick another time, or try again in a few minutes.',
+  past: 'This time has passed or starts too soon to be booked. Please pick a later slot.',
+  full: "The doctor's patient limit for this session has been reached. Please choose another day.",
+  blocked: 'The doctor is not available at this time. Please pick another slot.',
+};
+
+/** Translates database-level overlap/uniqueness failures into friendly conflicts. */
+function conflictFrom(e: any): HttpError | null {
+  if (isExclusionViolation(e, 'ex_doctor_no_overlap') || isUniqueViolation(e, 'uq_slot_active')) return new HttpError(409, 'Sorry, this slot has just been taken or overlaps another appointment. Please pick another time.');
+  if (isExclusionViolation(e, 'ex_patient_no_overlap') || isUniqueViolation(e, 'uq_patient_time_active')) return new HttpError(409, 'You already have an appointment that overlaps this time.');
+  return null;
+}
+
+/** Counts active bookings in one schedule session on a date. Call while holding the schedule row lock. */
+async function sessionCount(c: PoolClient, scheduleId: number, date: string, excludeId?: number) {
+  const r = await c.query(
+    `SELECT COUNT(*)::int AS n FROM appointments
+     WHERE schedule_id=$1 AND appt_date=$2 AND id <> COALESCE($3,-1)
+       AND status IN ('awaiting_payment','pending_verification','confirmed','completed')
+       AND (status <> 'awaiting_payment' OR hold_until IS NULL OR hold_until > now())`,
+    [scheduleId, date, excludeId ?? null]
+  );
+  return r.rows[0].n as number;
+}
+
 patientRouter.post('/appointments', wrap(async (req, res) => {
   const d = validate(bookSchema, req.body);
-  const today = (await q1<{ t: string; max: string }>(
-    `SELECT (now() AT TIME ZONE 'Asia/Karachi')::date::text AS t, ((now() AT TIME ZONE 'Asia/Karachi')::date + 30)::text AS max`
-  ))!;
-  if (d.date < today.t) throw new HttpError(400, 'You cannot book a date in the past');
-  if (d.date > today.max) throw new HttpError(400, 'Appointments can be booked up to 30 days ahead');
+  const policy = await getPolicy();
+  const fee = await assertBookable(d.doctorId, d.hospitalId, policy);
+  const today = await karachiToday();
+  if (d.date < today) throw new HttpError(400, 'You cannot book a date in the past');
+  if (d.date > addDays(today, policy.bookingWindowDays)) throw new HttpError(400, `Appointments can be booked up to ${policy.bookingWindowDays} days ahead`);
 
-  const avail = await computeAvailability(d.doctorId, d.hospitalId, d.date);
-  const slot = avail.slots.find((s) => s.time === d.time);
-  if (!slot) throw new HttpError(400, 'This time is not part of the doctor\'s schedule');
-  if (!slot.available) throw new HttpError(409, 'Sorry, this slot has just been taken or has already passed. Please pick another.');
+  // Free any timed-out holds first so they never block this booking.
+  await releaseExpiredHolds(pool, { patientId: req.user!.id, doctorId: d.doctorId });
 
-  const doc = (await q1<any>('SELECT consultation_fee FROM doctors WHERE user_id=$1', [d.doctorId]))!;
+  const day = await computeAvailability(policy, d.doctorId, d.hospitalId, d.date);
+  const slot = day.slots.find((x) => x.time === d.time);
+  if (!slot) throw new HttpError(400, "This time is not part of the doctor's schedule");
+  if (!slot.available) throw new HttpError(409, SLOT_MESSAGES[slot.state] || 'This slot is not available.');
+
   const sub = await activeSubscription(req.user!.id);
-  const fee: number = doc.consultation_fee;
   const discount = sub ? Math.round((fee * sub.discountPercent) / 100) : 0;
   const due = fee - discount;
 
   try {
     const apptId = await tx(async (c) => {
-      const holdMin = Number((await q1<any>(`SELECT value FROM settings WHERE key='unpaid_hold_minutes'`))?.value || 30);
+      // Serialise bookings for this session so the daily capacity can never be exceeded by concurrent requests.
+      const sch = await c.query('SELECT slot_minutes, max_tokens, is_active FROM schedules WHERE id=$1 FOR UPDATE', [slot.scheduleId]);
+      if (!sch.rows[0]?.is_active || sch.rows[0].slot_minutes !== slot.durationMinutes) throw new HttpError(409, "The doctor's schedule just changed. Please reload and pick a slot again.");
+      if ((await sessionCount(c, slot.scheduleId, d.date)) >= sch.rows[0].max_tokens) throw new HttpError(409, SLOT_MESSAGES.full);
       const r = await c.query(
-        `INSERT INTO appointments (patient_id, doctor_id, hospital_id, schedule_id, appt_date, slot_time, fee, discount, amount_due, hold_until)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now() + ($10 || ' minutes')::interval) RETURNING id`,
-        [req.user!.id, d.doctorId, d.hospitalId, slot.scheduleId, d.date, d.time, fee, discount, due, String(holdMin)]
+        `INSERT INTO appointments (patient_id, doctor_id, hospital_id, schedule_id, appt_date, slot_time, duration_minutes, fee, discount, amount_due, hold_until)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now() + ($11 || ' minutes')::interval) RETURNING id`,
+        [req.user!.id, d.doctorId, d.hospitalId, slot.scheduleId, d.date, d.time, slot.durationMinutes, fee, discount, due, String(policy.holdMinutes)]
       );
       const id: number = r.rows[0].id;
-      if (due === 0) {
-        // Fully discounted: nothing to pay, issue the token straight away.
-        await issueToken(c, id);
-      }
+      await logEvent(c, id, 'slot_reserved', { holdMinutes: policy.holdMinutes, date: d.date, time: d.time });
+      if (due === 0) await issueToken(c, id); // fully discounted: nothing to pay, confirm straight away
       return id;
     });
-    res.status(201).json({ appointmentId: apptId, amountDue: due, requiresPayment: due > 0 });
+    res.status(201).json({ appointmentId: apptId, amountDue: due, requiresPayment: due > 0, holdMinutes: policy.holdMinutes });
   } catch (e) {
-    if (isUniqueViolation(e, 'uq_slot_active')) throw new HttpError(409, 'Sorry, this slot has just been taken. Please pick another.');
-    if (isUniqueViolation(e, 'uq_patient_time_active')) throw new HttpError(409, 'You already have an appointment at this date and time.');
+    const c = conflictFrom(e);
+    if (c) throw c;
     throw e;
   }
 }));
 
 const APPT_SELECT = `
-  SELECT a.id, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.status, a.fee, a.discount, a.amount_due AS "amountDue",
-         a.hold_until AS "holdUntil", a.doctor_accepted AS "doctorAccepted",
+  SELECT a.id, a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time,
+         to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS "endTime", a.duration_minutes AS "durationMinutes",
+         a.status, a.fee, a.discount, a.amount_due AS "amountDue", a.hold_until AS "holdUntil", a.doctor_accepted AS "doctorAccepted",
+         a.reschedule_count AS "rescheduleCount", a.cancelled_at AS "cancelledAt", a.cancel_reason AS "cancelReason", a.confirmed_at AS "confirmedAt",
+         a.doctor_id AS "doctorId", a.hospital_id AS "hospitalId",
+         EXTRACT(EPOCH FROM (((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') - now()))/3600 AS "hoursToStart",
          du.full_name AS "doctorName", d.specialization, h.name AS "hospitalName", h.location AS "hospitalLocation",
          t.token_number AS "tokenNumber", t.status AS "tokenStatus", t.expires_at AS "expiresAt",
          (SELECT status FROM payments WHERE appointment_id=a.id ORDER BY id DESC LIMIT 1) AS "paymentStatus",
-         r.status AS "refundStatus"
+         r.status AS "refundStatus", r.refund_amount AS "refundAmount"
   FROM appointments a
   JOIN doctors d ON d.user_id=a.doctor_id JOIN users du ON du.id=d.user_id
   JOIN hospitals h ON h.id=a.hospital_id
@@ -113,14 +151,25 @@ const APPT_SELECT = `
   LEFT JOIN refunds r ON r.appointment_id=a.id`;
 
 patientRouter.get('/appointments', wrap(async (req, res) => {
-  const rows = await q(`${APPT_SELECT} WHERE a.patient_id=$1 ORDER BY a.appt_date DESC, a.slot_time DESC`, [req.user!.id]);
-  res.json({ appointments: rows });
+  await releaseExpiredHolds(pool, { patientId: req.user!.id });
+  const policy = await getPolicy();
+  const rows = await q<any>(`${APPT_SELECT} WHERE a.patient_id=$1 ORDER BY a.appt_date DESC, a.slot_time DESC LIMIT 500`, [req.user!.id]);
+  res.json({
+    appointments: rows.map((a) => {
+      const f = bookingFlags(a, policy, a.status === 'confirmed' ? a.amountDue : 0);
+      return { ...a, canCancel: f.canCancel, canReschedule: f.canReschedule };
+    }),
+  });
 }));
 
 patientRouter.get('/appointments/:id', wrap(async (req, res) => {
+  await releaseExpiredHolds(pool, { patientId: req.user!.id });
+  const policy = await getPolicy();
   const a = await q1<any>(`${APPT_SELECT} WHERE a.id=$1 AND a.patient_id=$2`, [req.params.id, req.user!.id]);
   if (!a) throw new HttpError(404, 'Appointment not found');
-  res.json({ appointment: a });
+  const paid = await paidAmount(a.id);
+  const events = await q(`SELECT event, detail, created_at AS "at" FROM appointment_events WHERE appointment_id=$1 ORDER BY id`, [a.id]);
+  res.json({ appointment: { ...a, paidAmount: paid }, flags: bookingFlags(a, policy, paid), events, policy });
 }));
 
 patientRouter.get('/appointments/:id/token', wrap(async (req, res) => {
@@ -131,12 +180,150 @@ patientRouter.get('/appointments/:id/token', wrap(async (req, res) => {
   res.json({ token: t });
 }));
 
-patientRouter.post('/appointments/:id/cancel', wrap(async (req, res) => {
-  const r = await q(
-    `UPDATE appointments SET status='cancelled' WHERE id=$1 AND patient_id=$2 AND status='awaiting_payment' RETURNING id`,
+/** Digital receipt - only exists once a booking was really confirmed (payment verified or fully covered by a plan). */
+patientRouter.get('/appointments/:id/receipt', wrap(async (req, res) => {
+  const a = await q1<any>(
+    `SELECT a.id, a.booking_code, a.status, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time,
+            to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS end_time, a.duration_minutes,
+            a.fee, a.discount, a.amount_due, a.confirmed_at, a.reschedule_count,
+            pu.full_name AS patient_name, p.patient_code, du.full_name AS doctor_name, d.specialization,
+            h.name AS hospital_name, h.address AS hospital_address, h.location AS hospital_location, h.phone AS hospital_phone,
+            t.token_number, t.verification_code, t.status AS token_status, t.expires_at
+     FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id
+     JOIN doctors d ON d.user_id=a.doctor_id JOIN users du ON du.id=d.user_id JOIN hospitals h ON h.id=a.hospital_id
+     LEFT JOIN tokens t ON t.appointment_id=a.id
+     WHERE a.id=$1 AND a.patient_id=$2`,
     [req.params.id, req.user!.id]
   );
-  if (!r[0]) throw new HttpError(409, 'Only unpaid bookings can be cancelled. Paid tokens follow the refund policy.');
+  if (!a) throw new HttpError(404, 'Appointment not found');
+  if (!a.booking_code) throw new HttpError(409, 'A receipt is issued only after your payment has been verified and the booking is confirmed.');
+  const pay = await q1<any>(
+    `SELECT p.amount, p.reference, p.reviewed_at, pm.name AS method FROM payments p LEFT JOIN payment_methods pm ON pm.id=p.method_id
+     WHERE p.appointment_id=$1 AND p.status='approved' ORDER BY p.id DESC LIMIT 1`,
+    [a.id]
+  );
+  const policy = await getPolicy();
+  const qr = a.verification_code ? await QRCode.toDataURL(`SEHATSLOT:${a.verification_code}`, { margin: 1, width: 240, errorCorrectionLevel: 'M' }) : null;
+  res.json({
+    receipt: {
+      receiptNo: `RC-${a.booking_code.replace(/^BK-/, '')}`,
+      bookingCode: a.booking_code,
+      issuedAt: pay?.reviewed_at || a.confirmed_at,
+      bookingStatus: a.status,
+      tokenNumber: a.token_number, tokenStatus: a.token_status, tokenValidUntil: a.expires_at, verificationCode: a.verification_code, qr,
+      patient: { name: a.patient_name, code: a.patient_code },
+      doctor: { name: a.doctor_name, specialization: a.specialization },
+      hospital: { name: a.hospital_name, address: [a.hospital_address, a.hospital_location].filter(Boolean).join(', '), phone: a.hospital_phone },
+      appointment: { date: a.date, time: a.time, endTime: a.end_time, durationMinutes: a.duration_minutes, rescheduled: a.reschedule_count },
+      payment: {
+        fee: a.fee, discount: a.discount, total: a.amount_due, paid: pay?.amount ?? 0,
+        method: pay?.method || (a.amount_due === 0 ? 'Covered by subscription' : null),
+        reference: pay?.reference ? `****${String(pay.reference).slice(-4)}` : null,
+      },
+      policy: {
+        tokenValidityMinutes: policy.tokenValidityMinutes, cancelCutoffHours: policy.cancelCutoffHours, cancelRefundPercent: policy.cancelRefundPercent,
+        rescheduleCutoffHours: policy.rescheduleCutoffHours, maxReschedules: policy.maxReschedules,
+      },
+    },
+  });
+}));
+
+// ---------- Cancellation (policy-based) ----------
+patientRouter.post('/appointments/:id/cancel', wrap(async (req, res) => {
+  const policy = await getPolicy();
+  const reason = validate(z.object({ reason: z.string().trim().max(200).optional().default('') }), req.body ?? {}).reason;
+  const out = await tx(async (c) => {
+    const r = await c.query(
+      `SELECT a.id, a.status, EXTRACT(EPOCH FROM (((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') - now()))/3600 AS hours, a.patient_id
+       FROM appointments a WHERE a.id=$1 AND a.patient_id=$2 FOR UPDATE`,
+      [req.params.id, req.user!.id]
+    );
+    const a = r.rows[0];
+    if (!a) throw new HttpError(404, 'Appointment not found');
+    if (a.status === 'awaiting_payment') {
+      await c.query(`UPDATE appointments SET status='cancelled', cancelled_at=now(), cancel_reason=$2 WHERE id=$1`, [a.id, reason || 'Cancelled by patient before payment']);
+      await logEvent(c, a.id, 'cancelled', { beforePayment: true });
+      return { refundAmount: 0 };
+    }
+    if (a.status === 'pending_verification') throw new HttpError(409, 'Your payment is still being verified. You can cancel once the booking is confirmed.');
+    if (a.status !== 'confirmed') throw new HttpError(409, `This booking is ${a.status.replace('_', ' ')} and cannot be cancelled.`);
+    if (Number(a.hours) < policy.cancelCutoffHours) {
+      throw new HttpError(409, `Cancellation is only possible until ${policy.cancelCutoffHours} hour(s) before the appointment. Please contact support.`);
+    }
+    // The conditional token update is the guard: a token can be cancelled (or used/expired) only once.
+    const tok = await c.query(`UPDATE tokens SET status='cancelled' WHERE appointment_id=$1 AND status='active' RETURNING id`, [a.id]);
+    if (!tok.rows[0]) throw new HttpError(409, 'This token can no longer be cancelled.');
+    const paid = (await c.query(`SELECT COALESCE(SUM(amount),0)::int AS amt FROM payments WHERE appointment_id=$1 AND status='approved'`, [a.id])).rows[0].amt as number;
+    const refundAmount = Math.floor((paid * policy.cancelRefundPercent) / 100);
+    if (refundAmount > 0) {
+      await c.query(
+        `INSERT INTO refunds (appointment_id, patient_id, original_amount, refund_amount, due_by, reason)
+         VALUES ($1,$2,$3,$4, now() + ($5 || ' hours')::interval, 'cancelled') ON CONFLICT (appointment_id) DO NOTHING`,
+        [a.id, req.user!.id, paid, refundAmount, String(REFUND_WINDOW_HOURS)]
+      );
+    }
+    await c.query(`UPDATE appointments SET status='cancelled', cancelled_at=now(), cancel_reason=$2 WHERE id=$1`, [a.id, reason || 'Cancelled by patient']);
+    await logEvent(c, a.id, 'cancelled', { refundAmount, refundPercent: policy.cancelRefundPercent });
+    return { refundAmount };
+  });
+  await audit(req.user!.id, 'booking_cancelled', `appointment ${req.params.id}`);
+  res.json({ ok: true, ...out });
+}));
+
+// ---------- Rescheduling (same doctor and hospital, policy-based) ----------
+patientRouter.post('/appointments/:id/reschedule', wrap(async (req, res) => {
+  const d = validate(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }), req.body);
+  const policy = await getPolicy();
+  const a0 = await q1<any>(`SELECT doctor_id, hospital_id, appt_date::text AS date, to_char(slot_time,'HH24:MI') AS time FROM appointments WHERE id=$1 AND patient_id=$2`, [req.params.id, req.user!.id]);
+  if (!a0) throw new HttpError(404, 'Appointment not found');
+  if (a0.date === d.date && a0.time === d.time) throw new HttpError(400, 'That is your current appointment time. Please choose a different slot.');
+  const today = await karachiToday();
+  if (d.date < today) throw new HttpError(400, 'You cannot move a booking to a past date');
+  if (d.date > addDays(today, policy.bookingWindowDays)) throw new HttpError(400, `Appointments can be booked up to ${policy.bookingWindowDays} days ahead`);
+  await assertBookable(a0.doctor_id, a0.hospital_id, policy);
+
+  const day = await computeAvailability(policy, a0.doctor_id, a0.hospital_id, d.date, Number(req.params.id));
+  const slot = day.slots.find((x) => x.time === d.time);
+  if (!slot) throw new HttpError(400, "This time is not part of the doctor's schedule");
+  if (!slot.available) throw new HttpError(409, SLOT_MESSAGES[slot.state] || 'This slot is not available.');
+
+  try {
+    await tx(async (c) => {
+      const r = await c.query(
+        `SELECT a.id, a.status, a.reschedule_count, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time,
+                EXTRACT(EPOCH FROM (((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') - now()))/3600 AS hours
+         FROM appointments a WHERE a.id=$1 AND a.patient_id=$2 FOR UPDATE`,
+        [req.params.id, req.user!.id]
+      );
+      const a = r.rows[0];
+      if (!a) throw new HttpError(404, 'Appointment not found');
+      if (a.status !== 'confirmed') throw new HttpError(409, 'Only confirmed (paid) bookings can be rescheduled.');
+      if (a.reschedule_count >= policy.maxReschedules) throw new HttpError(409, `This booking was already rescheduled ${a.reschedule_count} time(s), the maximum allowed.`);
+      if (Number(a.hours) < policy.rescheduleCutoffHours) throw new HttpError(409, `Rescheduling closes ${policy.rescheduleCutoffHours} hour(s) before the appointment.`);
+
+      const sch = await c.query('SELECT slot_minutes, max_tokens, is_active FROM schedules WHERE id=$1 FOR UPDATE', [slot.scheduleId]);
+      if (!sch.rows[0]?.is_active || sch.rows[0].slot_minutes !== slot.durationMinutes) throw new HttpError(409, "The doctor's schedule just changed. Please reload and pick a slot again.");
+      if ((await sessionCount(c, slot.scheduleId, d.date, a.id)) >= sch.rows[0].max_tokens) throw new HttpError(409, SLOT_MESSAGES.full);
+
+      await c.query(
+        `UPDATE appointments SET appt_date=$2, slot_time=$3, duration_minutes=$4, schedule_id=$5, reschedule_count=reschedule_count+1 WHERE id=$1`,
+        [a.id, d.date, d.time, slot.durationMinutes, slot.scheduleId]
+      );
+      // Same token, same QR - only its validity window moves with the new start time (still 60-120 minutes after start).
+      const tok = await c.query(
+        `UPDATE tokens t SET expires_at = ((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') + ($2 || ' minutes')::interval
+         FROM appointments a WHERE a.id=t.appointment_id AND t.appointment_id=$1 AND t.status='active' RETURNING t.id`,
+        [a.id, String(policy.tokenValidityMinutes)]
+      );
+      if (!tok.rows[0]) throw new HttpError(409, 'This token is no longer active, so the booking cannot be moved.');
+      await logEvent(c, a.id, 'rescheduled', { from: { date: a.date, time: a.time }, to: { date: d.date, time: d.time } });
+    });
+  } catch (e) {
+    const c = conflictFrom(e);
+    if (c) throw c;
+    throw e;
+  }
+  await audit(req.user!.id, 'booking_rescheduled', `appointment ${req.params.id}`);
   res.json({ ok: true });
 }));
 
@@ -146,16 +333,19 @@ patientRouter.post('/appointments/:id/pay', paymentUpload.single('screenshot'), 
   if (!req.file) throw new HttpError(400, 'Please upload a screenshot of your payment');
   const method = await q1('SELECT id FROM payment_methods WHERE id=$1 AND is_active', [d.methodId]);
   if (!method) throw new HttpError(400, 'Selected payment method is not available');
+  await releaseExpiredHolds(pool, { patientId: req.user!.id }); // a timed-out hold is released, never paid into
   try {
     await tx(async (c) => {
       const a = await c.query(`SELECT id, amount_due, status FROM appointments WHERE id=$1 AND patient_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
       if (!a.rows[0]) throw new HttpError(404, 'Appointment not found');
+      if (a.rows[0].status === 'cancelled') throw new HttpError(409, 'Your slot hold expired and the slot was released. Please book again.');
       if (a.rows[0].status !== 'awaiting_payment') throw new HttpError(409, 'This appointment is not waiting for payment');
       await c.query(
         `INSERT INTO payments (appointment_id, patient_id, method_id, amount, reference, screenshot) VALUES ($1,$2,$3,$4,$5,$6)`,
         [a.rows[0].id, req.user!.id, d.methodId, a.rows[0].amount_due, d.reference, req.file!.filename]
       );
       await c.query(`UPDATE appointments SET status='pending_verification', hold_until=NULL WHERE id=$1`, [a.rows[0].id]);
+      await logEvent(c, a.rows[0].id, 'payment_submitted', { reference: `****${d.reference.slice(-4)}` });
     });
   } catch (e) {
     if (isUniqueViolation(e, 'uq_payment_ref')) throw new HttpError(409, 'This transaction ID has already been used. Please check the reference number.');

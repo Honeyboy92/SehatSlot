@@ -9,6 +9,7 @@ import { HospitalDetails, Hospitals } from './pages/Hospitals';
 import { About, Contact, NotFound, Plans, RefundPolicy } from './pages/Info';
 import { Login, Register } from './pages/AuthPages';
 import { Booking, Payment } from './pages/Booking';
+import { BookingDetails, Receipt } from './pages/BookingDetails';
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
 const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
 const AccountantDashboard = lazy(() => import('./pages/AccountantDashboard'));
@@ -43,6 +44,8 @@ export default function App() {
             <Route path="register" element={<Register />} />
             <Route path="book/:doctorId" element={<Booking />} />
             <Route path="payment/:id" element={<Protected role="patient"><Payment /></Protected>} />
+            <Route path="booking/:id" element={<Protected role="patient"><BookingDetails /></Protected>} />
+            <Route path="booking/:id/receipt" element={<Protected role="patient"><Receipt /></Protected>} />
             <Route path="patient" element={<Protected role="patient"><PatientDashboard /></Protected>} />
             <Route path="doctor" element={<Protected role="doctor"><DoctorDashboard /></Protected>} />
             <Route path="accountant" element={<Protected role="accountant"><AccountantDashboard /></Protected>} />

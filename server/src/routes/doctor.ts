@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { q, q1, tx } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, wrap } from '../util';
+import { allowedHospitalTypes, getPolicy } from '../settings';
 
 export const doctorRouter = Router();
 doctorRouter.use(requireRole('doctor'));
@@ -54,19 +55,28 @@ doctorRouter.put('/profile', profileUpload.single('profilePicture'), wrap(async 
 // ---------- Hospitals ----------
 doctorRouter.get('/hospitals', wrap(async (req, res) => {
   const mine = await q(
-    `SELECT h.id, h.name, h.type, h.location, h.approved FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id WHERE dh.doctor_id=$1 ORDER BY h.name`,
+    `SELECT h.id, h.name, h.type, h.location, h.approved, dh.fee, COALESCE(dh.fee, d.consultation_fee) AS "effectiveFee"
+     FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id JOIN doctors d ON d.user_id=dh.doctor_id WHERE dh.doctor_id=$1 ORDER BY h.name`,
     [req.user!.id]
   );
-  const all = await q(`SELECT id, name, type, location FROM hospitals WHERE is_active AND approved ORDER BY name`);
+  const all = await q(`SELECT id, name, type, location FROM hospitals WHERE is_active AND approved AND type = ANY($1) ORDER BY name`, [allowedHospitalTypes(await getPolicy())]);
   res.json({ mine, all });
 }));
 
 doctorRouter.post('/hospitals/link', wrap(async (req, res) => {
   await requireVerified(req.user!.id);
   const { hospitalId } = validate(z.object({ hospitalId: z.coerce.number().int().positive() }), req.body);
-  const h = await q1('SELECT id FROM hospitals WHERE id=$1 AND is_active AND approved', [hospitalId]);
+  const h = await q1('SELECT id FROM hospitals WHERE id=$1 AND is_active AND approved AND type = ANY($2)', [hospitalId, allowedHospitalTypes(await getPolicy())]);
   if (!h) throw new HttpError(404, 'Hospital not found');
   await q('INSERT INTO doctor_hospitals (doctor_id, hospital_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user!.id, hospitalId]);
+  res.json({ ok: true });
+}));
+
+/** Consultation fee at one hospital. null = use the fee from the profile. Existing bookings keep the fee they were made at. */
+doctorRouter.put('/hospitals/:id/fee', wrap(async (req, res) => {
+  const { fee } = validate(z.object({ fee: z.union([z.coerce.number().int().min(0).max(100000), z.null()]) }), req.body);
+  const r = await q('UPDATE doctor_hospitals SET fee=$3 WHERE doctor_id=$1 AND hospital_id=$2 RETURNING id', [req.user!.id, req.params.id, fee]);
+  if (!r[0]) throw new HttpError(404, 'You are not linked to this hospital');
   res.json({ ok: true });
 }));
 
@@ -89,7 +99,7 @@ doctorRouter.post('/hospitals', hospitalUpload.single('image'), wrap(async (req,
   const d = validate(
     z.object({
       name: z.string().trim().min(3).max(150),
-      type: z.enum(['government', 'private']),
+      type: z.enum(['private', 'clinic', 'government']),
       location: z.string().trim().min(2).max(100),
       address: z.string().trim().max(250).optional().default(''),
       details: z.string().trim().max(1500).optional().default(''),
@@ -97,6 +107,7 @@ doctorRouter.post('/hospitals', hospitalUpload.single('image'), wrap(async (req,
     }),
     req.body
   );
+  if (!allowedHospitalTypes(await getPolicy()).includes(d.type)) throw new HttpError(400, 'SehatSlot currently supports private hospitals and clinics only');
   const h = await tx(async (c) => {
     const r = await c.query(
       `INSERT INTO hospitals (name,type,location,address,image,details,phone,approved,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,FALSE,$8) RETURNING id`,
@@ -108,44 +119,109 @@ doctorRouter.post('/hospitals', hospitalUpload.single('image'), wrap(async (req,
   res.status(201).json({ hospitalId: h.id, message: 'Hospital submitted. It becomes public after founder approval.' });
 }));
 
-// ---------- Schedules ----------
+// ---------- Schedules (fixed slots generated from each doctor's own settings) ----------
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM time');
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+const breakSchema = z.object({ startTime: hhmm, endTime: hhmm, label: z.string().trim().max(40).optional().default('') });
+
 const scheduleSchema = z
   .object({
     hospitalId: z.coerce.number().int().positive(),
     dayOfWeek: z.coerce.number().int().min(0).max(6),
-    startTime: z.string().regex(/^\d{2}:\d{2}$/),
-    endTime: z.string().regex(/^\d{2}:\d{2}$/),
-    slotMinutes: z.coerce.number().int().min(5).max(120),
+    startTime: hhmm,
+    endTime: hhmm,
+    slotMinutes: z.coerce.number().int().min(5).max(120).refine((n) => n % 5 === 0, 'Consultation duration must be a multiple of 5 minutes'),
     maxTokens: z.coerce.number().int().min(1).max(200),
+    breaks: z.array(breakSchema).max(6).optional().default([]),
   })
-  .refine((s) => s.endTime > s.startTime, { message: 'End time must be after start time' });
+  .superRefine((s, ctx) => {
+    const st = toMin(s.startTime), en = toMin(s.endTime);
+    if (en <= st) return ctx.addIssue({ code: 'custom', message: 'End time must be after start time' });
+    const sorted = [...s.breaks].sort((x, y) => x.startTime.localeCompare(y.startTime));
+    sorted.forEach((b, i) => {
+      if (toMin(b.endTime) <= toMin(b.startTime)) ctx.addIssue({ code: 'custom', message: 'Each break must end after it starts' });
+      else if (toMin(b.startTime) < st || toMin(b.endTime) > en) ctx.addIssue({ code: 'custom', message: 'Breaks must fall inside your working hours' });
+      if (i > 0 && toMin(b.startTime) < toMin(sorted[i - 1].endTime)) ctx.addIssue({ code: 'custom', message: 'Breaks cannot overlap each other' });
+    });
+    const n = countSlots(s.startTime, s.endTime, s.slotMinutes, s.breaks);
+    if (n < 1) ctx.addIssue({ code: 'custom', message: 'These hours and duration produce no appointment slots' });
+    else if (s.maxTokens > n) ctx.addIssue({ code: 'custom', message: `Daily patient capacity (${s.maxTokens}) is more than the ${n} slots these hours allow` });
+  });
+
+function countSlots(start: string, end: string, dur: number, breaks: { startTime: string; endTime: string }[]) {
+  let n = 0;
+  for (let m = toMin(start); m + dur <= toMin(end); m += dur) {
+    if (!breaks.some((b) => toMin(b.startTime) < m + dur && toMin(b.endTime) > m)) n++;
+  }
+  return n;
+}
+
+const SCHEDULE_SELECT = `
+  SELECT s.id, s.hospital_id AS "hospitalId", h.name AS "hospitalName", s.day_of_week AS "dayOfWeek", to_char(s.start_time,'HH24:MI') AS "startTime",
+         to_char(s.end_time,'HH24:MI') AS "endTime", s.slot_minutes AS "slotMinutes", s.max_tokens AS "maxTokens",
+         COALESCE((SELECT json_agg(json_build_object('startTime',to_char(b.start_time,'HH24:MI'),'endTime',to_char(b.end_time,'HH24:MI'),'label',b.label) ORDER BY b.start_time)
+                   FROM schedule_breaks b WHERE b.schedule_id=s.id),'[]'::json) AS breaks
+  FROM schedules s JOIN hospitals h ON h.id=s.hospital_id`;
 
 doctorRouter.get('/schedules', wrap(async (req, res) => {
-  res.json({
-    schedules: await q(
-      `SELECT s.id, s.hospital_id AS "hospitalId", h.name AS "hospitalName", s.day_of_week AS "dayOfWeek", to_char(s.start_time,'HH24:MI') AS "startTime",
-              to_char(s.end_time,'HH24:MI') AS "endTime", s.slot_minutes AS "slotMinutes", s.max_tokens AS "maxTokens"
-       FROM schedules s JOIN hospitals h ON h.id=s.hospital_id WHERE s.doctor_id=$1 AND s.is_active ORDER BY s.day_of_week, s.start_time`,
-      [req.user!.id]
-    ),
-  });
+  res.json({ schedules: await q(`${SCHEDULE_SELECT} WHERE s.doctor_id=$1 AND s.is_active ORDER BY s.day_of_week, s.start_time`, [req.user!.id]) });
 }));
+
+async function assertNoScheduleClash(doctorId: number, day: number, start: string, end: string, exceptId?: number) {
+  const overlap = await q1(
+    `SELECT 1 FROM schedules WHERE doctor_id=$1 AND day_of_week=$2 AND is_active AND id <> COALESCE($5,-1) AND start_time < $4::time AND end_time > $3::time`,
+    [doctorId, day, start, end, exceptId ?? null]
+  );
+  if (overlap) throw new HttpError(409, 'This overlaps another schedule on the same day (a doctor cannot be in two places at once)');
+}
 
 doctorRouter.post('/schedules', wrap(async (req, res) => {
   await requireVerified(req.user!.id);
   const d = validate(scheduleSchema, req.body);
-  const linked = await q1('SELECT 1 FROM doctor_hospitals WHERE doctor_id=$1 AND hospital_id=$2', [req.user!.id, d.hospitalId]);
+  const linked = await q1('SELECT 1 FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id WHERE dh.doctor_id=$1 AND dh.hospital_id=$2 AND h.type = ANY($3)', [req.user!.id, d.hospitalId, allowedHospitalTypes(await getPolicy())]);
   if (!linked) throw new HttpError(400, 'Add this hospital to your profile first');
-  const overlap = await q1(
-    `SELECT 1 FROM schedules WHERE doctor_id=$1 AND day_of_week=$2 AND is_active AND start_time < $4::time AND end_time > $3::time`,
-    [req.user!.id, d.dayOfWeek, d.startTime, d.endTime]
+  await assertNoScheduleClash(req.user!.id, d.dayOfWeek, d.startTime, d.endTime);
+  const id = await tx(async (c) => {
+    const r = await c.query(
+      `INSERT INTO schedules (doctor_id, hospital_id, day_of_week, start_time, end_time, slot_minutes, max_tokens) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [req.user!.id, d.hospitalId, d.dayOfWeek, d.startTime, d.endTime, d.slotMinutes, d.maxTokens]
+    );
+    for (const b of d.breaks) await c.query('INSERT INTO schedule_breaks (schedule_id, start_time, end_time, label) VALUES ($1,$2,$3,$4)', [r.rows[0].id, b.startTime, b.endTime, b.label || null]);
+    return r.rows[0].id;
+  });
+  res.status(201).json({ ok: true, id });
+}));
+
+/** Edit hours, duration, breaks and capacity. While patients hold upcoming bookings, only capacity can change. */
+doctorRouter.put('/schedules/:id', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const cur = await q1<any>(`${SCHEDULE_SELECT} WHERE s.id=$1 AND s.doctor_id=$2 AND s.is_active`, [req.params.id, req.user!.id]);
+  if (!cur) throw new HttpError(404, 'Schedule not found');
+  const d = validate(scheduleSchema, { ...req.body, hospitalId: cur.hospitalId, dayOfWeek: cur.dayOfWeek });
+  await assertNoScheduleClash(req.user!.id, cur.dayOfWeek, d.startTime, d.endTime, cur.id);
+
+  const upcoming = await q<{ appt_date: string; n: number }>(
+    `SELECT appt_date::text, COUNT(*)::int AS n FROM appointments
+     WHERE schedule_id=$1 AND appt_date >= (now() AT TIME ZONE 'Asia/Karachi')::date
+       AND status IN ('awaiting_payment','pending_verification','confirmed')
+       AND (status <> 'awaiting_payment' OR hold_until IS NULL OR hold_until > now())
+     GROUP BY appt_date`,
+    [cur.id]
   );
-  if (overlap) throw new HttpError(409, 'This overlaps another schedule on the same day (a doctor cannot be in two places at once)');
-  await q(
-    `INSERT INTO schedules (doctor_id, hospital_id, day_of_week, start_time, end_time, slot_minutes, max_tokens) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-    [req.user!.id, d.hospitalId, d.dayOfWeek, d.startTime, d.endTime, d.slotMinutes, d.maxTokens]
-  );
-  res.status(201).json({ ok: true });
+  if (upcoming.length > 0) {
+    const same = d.startTime === cur.startTime && d.endTime === cur.endTime && d.slotMinutes === cur.slotMinutes &&
+      JSON.stringify(d.breaks.map((b) => [b.startTime, b.endTime])) === JSON.stringify(cur.breaks.map((b: any) => [b.startTime, b.endTime]));
+    if (!same) throw new HttpError(409, 'Patients already have upcoming bookings in this schedule, so its hours, duration and breaks are locked. You can still change the daily capacity, or block specific slots under Time off.');
+    const peak = Math.max(...upcoming.map((u) => u.n));
+    if (d.maxTokens < peak) throw new HttpError(409, `Capacity cannot go below ${peak}: that many patients are already booked on one day.`);
+  }
+  await tx(async (c) => {
+    await c.query('UPDATE schedules SET start_time=$2, end_time=$3, slot_minutes=$4, max_tokens=$5 WHERE id=$1', [cur.id, d.startTime, d.endTime, d.slotMinutes, d.maxTokens]);
+    await c.query('DELETE FROM schedule_breaks WHERE schedule_id=$1', [cur.id]);
+    for (const b of d.breaks) await c.query('INSERT INTO schedule_breaks (schedule_id, start_time, end_time, label) VALUES ($1,$2,$3,$4)', [cur.id, b.startTime, b.endTime, b.label || null]);
+  });
+  res.json({ ok: true });
 }));
 
 doctorRouter.delete('/schedules/:id', wrap(async (req, res) => {
@@ -160,9 +236,61 @@ doctorRouter.delete('/schedules/:id', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- Time off / blocked slots ----------
+doctorRouter.get('/exceptions', wrap(async (req, res) => {
+  res.json({
+    exceptions: await q(
+      `SELECT e.id, e.exc_date::text AS date, to_char(e.start_time,'HH24:MI') AS "startTime", to_char(e.end_time,'HH24:MI') AS "endTime", e.reason,
+              e.hospital_id AS "hospitalId", h.name AS "hospitalName"
+       FROM schedule_exceptions e LEFT JOIN hospitals h ON h.id=e.hospital_id
+       WHERE e.doctor_id=$1 AND e.exc_date >= (now() AT TIME ZONE 'Asia/Karachi')::date ORDER BY e.exc_date, e.start_time NULLS FIRST`,
+      [req.user!.id]
+    ),
+  });
+}));
+
+doctorRouter.post('/exceptions', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const d = validate(
+    z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      hospitalId: z.coerce.number().int().positive().optional().nullable(),
+      startTime: hhmm.optional().nullable(),
+      endTime: hhmm.optional().nullable(),
+      reason: z.string().trim().max(120).optional().default(''),
+    }).refine((x) => (!x.startTime && !x.endTime) || (x.startTime && x.endTime && x.endTime > x.startTime), { message: 'Give both a start and an end time (end after start), or leave both empty to block the whole day' }),
+    req.body
+  );
+  const today = (await q1<{ d: string }>(`SELECT (now() AT TIME ZONE 'Asia/Karachi')::date::text AS d`))!.d;
+  if (d.date < today) throw new HttpError(400, 'Choose today or a future date');
+  if (d.hospitalId && !(await q1('SELECT 1 FROM doctor_hospitals WHERE doctor_id=$1 AND hospital_id=$2', [req.user!.id, d.hospitalId]))) throw new HttpError(400, 'You are not linked to that hospital');
+  // Never block time that already has patients in it.
+  const clash = await q1<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM appointments
+     WHERE doctor_id=$1 AND appt_date=$2 AND ($3::int IS NULL OR hospital_id=$3)
+       AND status IN ('awaiting_payment','pending_verification','confirmed')
+       AND (status <> 'awaiting_payment' OR hold_until IS NULL OR hold_until > now())
+       AND ($4::time IS NULL OR period && tsrange($2::date + $4::time, $2::date + $5::time, '[)'))`,
+    [req.user!.id, d.date, d.hospitalId ?? null, d.startTime ?? null, d.endTime ?? null]
+  );
+  if (clash && clash.n > 0) throw new HttpError(409, `${clash.n} patient(s) already have bookings in that period. Their bookings must be rescheduled or cancelled by them (or by support) before you can block it.`);
+  await q(
+    `INSERT INTO schedule_exceptions (doctor_id, hospital_id, exc_date, start_time, end_time, reason) VALUES ($1,$2,$3,$4,$5,$6)`,
+    [req.user!.id, d.hospitalId ?? null, d.date, d.startTime ?? null, d.endTime ?? null, d.reason || null]
+  );
+  res.status(201).json({ ok: true });
+}));
+
+doctorRouter.delete('/exceptions/:id', wrap(async (req, res) => {
+  const r = await q('DELETE FROM schedule_exceptions WHERE id=$1 AND doctor_id=$2 RETURNING id', [req.params.id, req.user!.id]);
+  if (!r[0]) throw new HttpError(404, 'Not found');
+  res.json({ ok: true });
+}));
+
 // ---------- Appointments ----------
 const DAPPT = `
-  SELECT a.id, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.status, a.doctor_accepted AS "doctorAccepted",
+  SELECT a.id, a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time,
+         to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS "endTime", a.status, a.doctor_accepted AS "doctorAccepted",
          pu.full_name AS "patientName", p.patient_code AS "patientCode", p.age, h.name AS "hospitalName", t.token_number AS "tokenNumber", t.status AS "tokenStatus"
   FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id
   JOIN hospitals h ON h.id=a.hospital_id LEFT JOIN tokens t ON t.appointment_id=a.id`;

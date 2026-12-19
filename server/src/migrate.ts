@@ -1,18 +1,32 @@
 import fs from 'fs';
 import path from 'path';
 import bcrypt from 'bcryptjs';
-import { pool, q, q1 } from './db';
+import { pool, q, q1, tx } from './db';
 import { env } from './env';
 import { DEFAULT_SETTINGS } from './settings';
 
 export async function migrate() {
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-  await pool.query(sql);
+  // One transaction + transaction-level advisory lock: concurrent cold starts apply the schema one at a time
+  // (works with Supabase's transaction pooler, unlike session-level locks).
+  await tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(727001)');
+    await c.query(sql);
+  });
 
   // Default settings (never overwrite values the founder already changed)
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
     await q('INSERT INTO settings (key,value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [k, v]);
   }
+
+  // Copy that still advertised government hospitals: SehatSlot launches with private hospitals and clinics only.
+  await q(
+    `UPDATE settings SET value=$2 WHERE key='hero_subtitle' AND value=$1`,
+    [
+      'SehatSlot makes hospital appointments, doctor availability and token management simple across Karachi — for government and private hospitals.',
+      DEFAULT_SETTINGS.hero_subtitle,
+    ]
+  );
 
   // Default subscription plans (founder can edit prices, discounts and duration)
   const plans = [

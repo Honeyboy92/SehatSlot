@@ -1,14 +1,18 @@
 import { Link } from 'react-router-dom';
 import { Award, Building2, Clock, Scissors, Star } from 'lucide-react';
 import { Avatar, Badge } from './ui';
-import { DAYS_SHORT, fmtTime, rs } from '../lib/format';
+import { DAYS_SHORT, fmtDate, fmtTime, karachiDate, rs } from '../lib/format';
 
 export interface DoctorSummary {
   id: number; fullName: string; profilePicture: string | null; specialization: string; qualifications: string;
   experienceYears: number; isSurgeon: boolean; featured: boolean; bio: string | null; consultationFee: number; doctorCode: string;
-  hospitals: { id: number; name: string; type: 'government' | 'private'; location: string }[];
-  schedules: { hospitalId: number; day: number; start: string; end: number | string; maxTokens: number }[];
+  minFee?: number; maxFee?: number;
+  nextAvailable?: { date: string; time: string; hospitalId: number } | null;
+  availableOnDate?: { available: number; total: number } | null;
+  hospitals: { id: number; name: string; type: HospitalType; location: string; address?: string | null; phone?: string | null; fee?: number }[];
+  schedules: { id?: number; hospitalId: number; day: number; start: string; end: number | string; maxTokens: number; slotMinutes?: number; breaks?: { start: string; end: string }[] }[];
 }
+export type HospitalType = 'government' | 'private' | 'clinic';
 
 /** "Mon, Wed · 9:00 AM - 12:00 PM" grouped by identical time ranges. */
 export function timingSummary(s: DoctorSummary['schedules'], hospitalId?: number) {
@@ -50,8 +54,12 @@ export function DoctorCard({ d }: { d: DoctorSummary }) {
           <div className="flex items-center gap-2 text-ink-500"><Clock className="h-4 w-4" /> Timings not published yet</div>
         )}
       </div>
+      <div className={`mt-4 rounded-lg px-3 py-2 text-xs font-semibold ${d.nextAvailable ? 'bg-sehat-50 text-sehat-800' : 'bg-gray-50 text-ink-500'}`}>
+        {d.nextAvailable ? <>Next available: {nextSlotLabel(d.nextAvailable)}</> : 'No open slots right now'}
+        {d.availableOnDate && <span className="ml-2 font-normal">· {d.availableOnDate.available} slots on selected date</span>}
+      </div>
       <div className="mt-auto flex items-center justify-between gap-3 pt-5">
-        <div><div className="text-xs text-ink-500">Consultation</div><div className="font-display font-bold">{rs(d.consultationFee)}</div></div>
+        <div><div className="text-xs text-ink-500">Consultation</div><div className="font-display font-bold">{feeLabel(d)}</div></div>
         <div className="flex gap-2">
           <Link to={`/doctors/${d.id}`} className="btn-secondary !px-3.5">Profile</Link>
           <Link to={`/book/${d.id}`} className="btn-primary !px-3.5">Book token</Link>
@@ -61,4 +69,16 @@ export function DoctorCard({ d }: { d: DoctorSummary }) {
   );
 }
 
-export const HospitalTypeBadge = ({ type }: { type: 'government' | 'private' }) => <Badge status={type}>{type === 'government' ? 'Government' : 'Private'}</Badge>;
+export const HospitalTypeBadge = ({ type }: { type: HospitalType }) => <Badge status={type}>{type === 'government' ? 'Government' : type === 'clinic' ? 'Clinic' : 'Private'}</Badge>;
+
+export const feeLabel = (d: Pick<DoctorSummary, 'consultationFee' | 'minFee' | 'maxFee'>) => {
+  const a = d.minFee ?? d.consultationFee, b = d.maxFee ?? d.consultationFee;
+  return a === b ? rs(a) : `${rs(a)} – ${b.toLocaleString('en-PK')}`;
+};
+
+export function nextSlotLabel(n?: DoctorSummary['nextAvailable']) {
+  if (!n) return null;
+  const today = karachiDate(0), tomorrow = karachiDate(1);
+  const day = n.date === today ? 'Today' : n.date === tomorrow ? 'Tomorrow' : fmtDate(n.date);
+  return `${day}, ${fmtTime(n.time)}`;
+}

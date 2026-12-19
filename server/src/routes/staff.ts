@@ -5,7 +5,8 @@ import { audit, q, q1, tx } from '../db';
 import { env } from '../env';
 import { requireAuth, requireRole, validate } from '../middleware';
 import { HttpError, normalizeCode, wrap } from '../util';
-import { issueToken, TOKEN_FROM, TOKEN_SELECT } from '../tokens';
+import { issueToken, logEvent, TOKEN_FROM, TOKEN_SELECT } from '../tokens';
+import { getPolicy } from '../settings';
 import { runExpiryJob } from '../jobs';
 
 /** Accountant tools. The founder has access to everything an accountant can do. */
@@ -18,7 +19,7 @@ staffRouter.get('/payments', wrap(async (req, res) => {
   const rows = await q(
     `SELECT p.id, p.amount, p.reference, p.status, p.created_at AS "createdAt", p.review_note AS "reviewNote", p.reviewed_at AS "reviewedAt",
             pm.name AS "method", pu.full_name AS "patientName", pt.patient_code AS "patientCode",
-            a.id AS "appointmentId", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.amount_due AS "amountDue",
+            a.id AS "appointmentId", a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.amount_due AS "amountDue",
             du.full_name AS "doctorName", h.name AS "hospitalName"
      FROM payments p JOIN appointments a ON a.id=p.appointment_id JOIN patients pt ON pt.user_id=p.patient_id JOIN users pu ON pu.id=pt.user_id
      JOIN users du ON du.id=a.doctor_id JOIN hospitals h ON h.id=a.hospital_id LEFT JOIN payment_methods pm ON pm.id=p.method_id
@@ -43,7 +44,9 @@ staffRouter.post('/payments/:id/decision', wrap(async (req, res) => {
       await issueToken(c, apptId);
     } else {
       // Give the patient another chance to submit a correct payment.
-      await c.query(`UPDATE appointments SET status='awaiting_payment', hold_until = now() + interval '30 minutes' WHERE id=$1 AND status='pending_verification'`, [apptId]);
+      const hold = (await getPolicy()).holdMinutes;
+      await c.query(`UPDATE appointments SET status='awaiting_payment', hold_until = now() + ($2 || ' minutes')::interval WHERE id=$1 AND status='pending_verification'`, [apptId, String(hold)]);
+      await logEvent(c, apptId, 'payment_rejected', { note: d.note });
     }
   });
   await audit(req.user!.id, `payment_${d.decision}`, `payment ${req.params.id}`);
@@ -111,6 +114,7 @@ staffRouter.post('/verify/decision', wrap(async (req, res) => {
       if (!row) throw new HttpError(404, 'No token found for this code');
       if (row.status === 'used') throw new HttpError(409, `Already used - this token was verified at ${new Date(row.verified_at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi' })}. Duplicate verification is not allowed.`);
       if (row.status === 'rejected') throw new HttpError(409, 'This token was already rejected.');
+      if (row.status === 'cancelled') throw new HttpError(409, 'This booking was cancelled by the patient. The token is no longer valid.');
       throw new HttpError(409, 'This token has expired and can no longer be used.');
     }
     await c.query(`UPDATE appointments SET status=$2 WHERE id=$1`, [upd.rows[0].appointment_id, d.decision === 'approve' ? 'completed' : 'rejected']);

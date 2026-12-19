@@ -38,7 +38,7 @@ function Navbar() {
     `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-sehat-50 text-sehat-700' : 'text-ink-700 hover:bg-gray-100'}`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur">
+    <header className="print:hidden sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link to="/" aria-label="SehatSlot home"><Logo /></Link>
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
@@ -89,12 +89,12 @@ function Navbar() {
 function Footer() {
   const { config } = useAuth();
   return (
-    <footer className="mt-20 bg-ink-900 text-gray-300">
+    <footer className="print:hidden mt-20 bg-ink-900 text-gray-300">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
         <div className="md:col-span-2">
           <Logo light />
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-gray-400">
-            Making hospital appointments, doctor availability and token management easier across Karachi, for government and private hospitals.
+            Making hospital appointments, doctor availability and token management easier across Karachi, for private hospitals and clinics.
           </p>
         </div>
         <div>

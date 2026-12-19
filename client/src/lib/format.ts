@@ -34,3 +34,11 @@ export const timeLeft = (iso: string) => {
 
 export const imgUrl = (p?: string | null) => p || undefined;
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
+
+export const fmtRange = (a: string, b?: string | null) => (b ? `${fmtTime(a)} – ${fmtTime(b)}` : fmtTime(a));
+
+/** mm:ss until an ISO time (never negative). */
+export const countdown = (iso: string) => {
+  const sec = Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000));
+  return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+};

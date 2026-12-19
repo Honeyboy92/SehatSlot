@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
 import { TokenCard } from '../components/TokenCard';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, useLoad } from '../components/ui';
-import { fmtDate, fmtDateTime, fmtTime, rs, timeLeft } from '../lib/format';
+import { fmtDate, fmtDateTime, fmtRange, rs, timeLeft } from '../lib/format';
 
 type Tab = 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile';
 
@@ -52,28 +52,33 @@ function Appointments({ paid }: { paid: boolean }) {
   const { data, loading, error, reload } = useLoad(() => api.get<{ appointments: any[] }>('/patient/appointments'));
   const [token, setToken] = useState<any | null>(null);
   const [err, setErr] = useState('');
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  const [filter, setFilter] = useState('');
+  const [search, setSearch] = useState('');
 
   const open = async (id: number) => {
     setErr('');
     try { setToken((await api.get<{ token: any }>(`/patient/appointments/${id}/token`)).token); } catch (e: any) { setErr(e.message); }
   };
   const cancel = async (id: number) => {
-    if (!confirm('Cancel this unpaid booking?')) return;
+    if (!confirm('Cancel this unpaid booking and release the slot?')) return;
     try { await api.post(`/patient/appointments/${id}/cancel`); reload(); } catch (e: any) { setErr(e.message); }
   };
 
   if (loading) return <Spinner />;
   if (error) return <Alert>{error}</Alert>;
-  const all = data!.appointments;
+  const needle = search.trim().toLowerCase();
+  const all = data!.appointments.filter((a) =>
+    (!filter || a.status === filter) &&
+    (!needle || [a.doctorName, a.hospitalName, a.bookingCode, a.tokenNumber, a.date].some((v) => String(v || '').toLowerCase().includes(needle)))
+  );
   const upcoming = all.filter((a) => ['awaiting_payment', 'pending_verification', 'confirmed'].includes(a.status));
   const previous = all.filter((a) => !upcoming.includes(a));
 
   const Row = ({ a }: { a: any }) => (
     <tr>
-      <td className="td"><div className="font-semibold">{a.doctorName}</div><div className="text-xs text-ink-500">{a.specialization}</div></td>
+      <td className="td"><div className="font-semibold">{a.doctorName}</div><div className="text-xs text-ink-500">{a.specialization}</div>{a.bookingCode && <div className="mt-1 font-mono text-xs text-sehat-700">{a.bookingCode}</div>}</td>
       <td className="td"><div>{a.hospitalName}</div><div className="text-xs text-ink-500">{a.hospitalLocation}</div></td>
-      <td className="td whitespace-nowrap">{fmtDate(a.date)}<div className="text-xs text-ink-500">{fmtTime(a.time)}</div></td>
+      <td className="td whitespace-nowrap">{fmtDate(a.date)}<div className="text-xs text-ink-500">{fmtRange(a.time, a.endTime)}</div></td>
       <td className="td"><Badge status={a.status} />{a.refundStatus && <div className="mt-1 text-xs text-ink-500">Refund {a.refundStatus}</div>}</td>
       <td className="td text-xs">
         {a.tokenNumber ? (<><div className="font-mono">{a.tokenNumber}</div><div className={a.tokenStatus === 'active' ? 'text-sehat-700' : 'text-ink-500'}>{a.tokenStatus === 'active' ? `Expires ${fmtDateTime(a.expiresAt)}` : `Token ${a.tokenStatus}`}</div></>) : '-'}
@@ -82,26 +87,34 @@ function Appointments({ paid }: { paid: boolean }) {
         <div className="flex flex-wrap gap-2">
           {a.status === 'awaiting_payment' && <><Link to={`/payment/${a.id}`} className="btn-primary !px-3 !py-1.5">Pay {rs(a.amountDue)}</Link><Button variant="ghost" className="!px-3 !py-1.5" onClick={() => cancel(a.id)}>Cancel</Button></>}
           {a.tokenNumber && <Button variant="secondary" className="!px-3 !py-1.5" onClick={() => open(a.id)}><QrCode className="h-4 w-4" /> View token</Button>}
+          <Link to={`/booking/${a.id}`} className="btn-secondary !px-3 !py-1.5">{a.canReschedule || a.canCancel ? 'Manage' : 'Details'}</Link>
+          {a.bookingCode && <Link to={`/booking/${a.id}/receipt`} className="btn-ghost !px-3 !py-1.5"><FileText className="h-4 w-4" /> Receipt</Link>}
         </div>
       </td>
     </tr>
   );
 
   const head = ['Doctor', 'Hospital', 'When', 'Status', 'Token', ''];
-  void today;
   return (
     <div className="space-y-6">
       {paid && <Alert kind="success">Payment submitted. An accountant will verify it shortly, and your QR token will appear here.</Alert>}
       {err && <Alert>{err}</Alert>}
+      <div className="card grid gap-3 p-4 sm:grid-cols-3">
+        <input className="input sm:col-span-2" placeholder="Search by doctor, hospital, booking ID or token" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search bookings" />
+        <Select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by status">
+          <option value="">All statuses</option>
+          {['awaiting_payment', 'pending_verification', 'confirmed', 'completed', 'cancelled', 'expired'].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}
+        </Select>
+      </div>
       <section className="card">
         <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Upcoming</h2></div>
         {upcoming.length === 0 ? <Empty icon={<CalendarCheck className="h-8 w-8" />} title="No upcoming appointments" hint="Find a doctor and book your first token." /> : <Table head={head}>{upcoming.map((a) => <Row key={a.id} a={a} />)}</Table>}
       </section>
       <section className="card">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Previous</h2></div>
+        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Booking history</h2></div>
         {previous.length === 0 ? <Empty title="No previous appointments" /> : <Table head={head}>{previous.map((a) => <Row key={a.id} a={a} />)}</Table>}
       </section>
-      {token && <Modal title="Your appointment token" onClose={() => setToken(null)}><TokenCard token={token} />{token.tokenStatus === 'expired' && <div className="mt-4"><Alert kind="info">This token has expired and cannot be used. You are eligible for a 50% refund - see the Refunds tab.</Alert></div>}</Modal>}
+      {token && <Modal title="Your appointment token" onClose={() => setToken(null)}><TokenCard token={token} />{token.tokenStatus === 'expired' && <div className="mt-4"><Alert kind="info">This token has expired and cannot be used. If the policy refund applies you will find it in the Refunds tab.</Alert></div>}</Modal>}
     </div>
   );
 }

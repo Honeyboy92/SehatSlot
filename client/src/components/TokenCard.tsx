@@ -1,16 +1,16 @@
 import { Download } from 'lucide-react';
-import { fmtDate, fmtDateTime, fmtTime } from '../lib/format';
+import { fmtDate, fmtDateTime, fmtRange, fmtTime } from '../lib/format';
 import { Badge } from './ui';
 
 export interface TokenData {
   tokenNumber: string; verificationCode: string; tokenStatus: string; expiresAt: string; qr: string;
   patientName: string; patientCode: string; doctorName: string; specialization?: string; hospitalName: string;
-  date: string; time: string;
+  date: string; time: string; endTime?: string; bookingCode?: string;
 }
 
 /** Renders the token to a PNG so it can be saved or shown at the hospital without internet. */
 async function downloadPng(t: TokenData) {
-  const W = 720, H = 1060;
+  const W = 720, H = 1120;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;
@@ -27,7 +27,7 @@ async function downloadPng(t: TokenData) {
   g.fillStyle = '#5b6b62'; g.font = '600 22px sans-serif'; g.fillText(`Token ${t.tokenNumber}`, W / 2, 705);
   const rows: [string, string][] = [
     ['Patient', `${t.patientName} (${t.patientCode})`], ['Doctor', t.doctorName], ['Hospital', t.hospitalName],
-    ['Appointment', `${fmtDate(t.date)}, ${fmtTime(t.time)}`], ['Expires', fmtDateTime(t.expiresAt)],
+    ...(t.bookingCode ? [['Booking ID', t.bookingCode] as [string, string]] : []), ['Appointment', `${fmtDate(t.date)}, ${fmtTime(t.time)}`], ['Valid until', fmtDateTime(t.expiresAt)],
   ];
   g.textAlign = 'left'; let y = 770;
   for (const [k, v] of rows) {
@@ -36,7 +36,7 @@ async function downloadPng(t: TokenData) {
     y += 52;
   }
   g.textAlign = 'center'; g.fillStyle = '#a3afa8'; g.font = '20px sans-serif';
-  g.fillText('Valid for one verification only. Show at the hospital reception.', W / 2, H - 36);
+  g.fillText('Valid for one verification only. Show at the hospital reception.', W / 2, H - 28);
   const a = document.createElement('a');
   a.href = c.toDataURL('image/png');
   a.download = `sehatslot-${t.tokenNumber}.png`;
@@ -64,8 +64,9 @@ export function TokenCard({ token }: { token: TokenData }) {
           ['Patient', `${token.patientName} · ${token.patientCode}`],
           ['Doctor', token.doctorName],
           ['Hospital', token.hospitalName],
-          ['Appointment', `${fmtDate(token.date)} · ${fmtTime(token.time)}`],
-          ['Expires', fmtDateTime(token.expiresAt)],
+          ...(token.bookingCode ? [['Booking ID', token.bookingCode]] : []),
+          ['Appointment', `${fmtDate(token.date)} · ${fmtRange(token.time, token.endTime)}`],
+          ['Valid until', fmtDateTime(token.expiresAt)],
         ] as [string, string][]).map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4 py-2.5">
             <dt className="text-ink-500">{k}</dt>

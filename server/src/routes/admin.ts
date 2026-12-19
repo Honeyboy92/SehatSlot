@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit, q, q1, tx } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, isUniqueViolation, wrap } from '../util';
-import { getSettings, setSetting } from '../settings';
+import { getSettings, setSetting, TOKEN_MAX_MINUTES, TOKEN_MIN_MINUTES } from '../settings';
 
 /** Founder / super-admin: complete control. */
 export const adminRouter = Router();
@@ -137,7 +137,7 @@ adminRouter.post('/doctors/:id/hospitals', wrap(async (req, res) => {
 // ---------- Hospitals ----------
 const hospitalSchema = z.object({
   name: z.string().trim().min(3).max(150),
-  type: z.enum(['government', 'private']),
+  type: z.enum(['private', 'clinic', 'government']),
   location: z.string().trim().min(2).max(100),
   address: z.string().trim().max(250).optional().default(''),
   details: z.string().trim().max(1500).optional().default(''),
@@ -249,7 +249,8 @@ adminRouter.delete('/payment-methods/:id', wrap(async (req, res) => {
 
 // ---------- Settings / website content / AI ----------
 const EDITABLE = [
-  'ai_enabled', 'token_grace_minutes', 'unpaid_hold_minutes', 'hero_title', 'hero_subtitle', 'about_mission',
+  'ai_enabled', 'token_grace_minutes', 'unpaid_hold_minutes', 'booking_window_days', 'booking_lead_minutes', 'cancel_cutoff_hours',
+  'cancel_refund_percent', 'reschedule_cutoff_hours', 'max_reschedules', 'allow_government_hospitals', 'hero_title', 'hero_subtitle', 'about_mission',
   'contact_email', 'contact_phone', 'contact_address',
 ] as const;
 
@@ -262,8 +263,15 @@ adminRouter.put('/settings', wrap(async (req, res) => {
   const d = validate(
     z.object({
       ai_enabled: z.boolean().optional(),
-      token_grace_minutes: z.number().int().min(0).max(1440).optional(),
-      unpaid_hold_minutes: z.number().int().min(5).max(1440).optional(),
+      token_grace_minutes: z.number().int().min(TOKEN_MIN_MINUTES, 'Token validity must be at least 60 minutes').max(TOKEN_MAX_MINUTES, 'Token validity can be at most 120 minutes').optional(),
+      unpaid_hold_minutes: z.number().int().min(5).max(180).optional(),
+      booking_window_days: z.number().int().min(1).max(90).optional(),
+      booking_lead_minutes: z.number().int().min(0).max(1440).optional(),
+      cancel_cutoff_hours: z.number().int().min(0).max(168).optional(),
+      cancel_refund_percent: z.number().int().min(0).max(100).optional(),
+      reschedule_cutoff_hours: z.number().int().min(0).max(168).optional(),
+      max_reschedules: z.number().int().min(0).max(10).optional(),
+      allow_government_hospitals: z.boolean().optional(),
       hero_title: z.string().trim().min(3).max(150).optional(),
       hero_subtitle: z.string().trim().min(3).max(400).optional(),
       about_mission: z.string().trim().min(3).max(1500).optional(),
@@ -294,12 +302,12 @@ adminRouter.post('/me/photo', profileUpload.single('photo'), wrap(async (req, re
 adminRouter.get('/bookings', wrap(async (req, res) => {
   const { status = '', search = '' } = req.query as Record<string, string>;
   const rows = await q(
-    `SELECT a.id, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.status, a.amount_due AS "amountDue",
+    `SELECT a.id, a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.duration_minutes AS "durationMinutes", a.status, a.amount_due AS "amountDue",
             pu.full_name AS "patientName", p.patient_code AS "patientCode", du.full_name AS "doctorName", h.name AS "hospitalName",
             t.token_number AS "tokenNumber", t.verification_code AS "verificationCode", t.status AS "tokenStatus", t.expires_at AS "expiresAt"
      FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id JOIN users du ON du.id=a.doctor_id
      JOIN hospitals h ON h.id=a.hospital_id LEFT JOIN tokens t ON t.appointment_id=a.id
-     WHERE ($1='' OR a.status=$1) AND ($2='' OR pu.full_name ILIKE '%'||$2||'%' OR p.patient_code ILIKE '%'||$2||'%' OR t.token_number ILIKE '%'||$2||'%' OR du.full_name ILIKE '%'||$2||'%')
+     WHERE ($1='' OR a.status=$1) AND ($2='' OR pu.full_name ILIKE '%'||$2||'%' OR a.booking_code ILIKE '%'||$2||'%' OR p.patient_code ILIKE '%'||$2||'%' OR t.token_number ILIKE '%'||$2||'%' OR du.full_name ILIKE '%'||$2||'%')
      ORDER BY a.id DESC LIMIT 300`,
     [status, search.trim()]
   );

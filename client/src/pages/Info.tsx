@@ -28,7 +28,7 @@ export function About() {
             {[
               { i: Clock, t: 'Less waiting', d: 'Secure a time with your doctor instead of queuing for hours.' },
               { i: ShieldCheck, t: 'Verified tokens', d: 'Every token has a QR and a one-time verification code.' },
-              { i: Heart, t: 'For everyone', d: 'Government and private hospitals, in one place.' },
+              { i: Heart, t: 'For everyone', d: 'Private hospitals and clinics, in one place.' },
             ].map((x) => (
               <div key={x.t} className="card p-5">
                 <x.i className="h-6 w-6 text-sehat-600" />
