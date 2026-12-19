@@ -28,7 +28,7 @@ export function Hospitals() {
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
         <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No hospitals found" hint="Try a different name or area." /></div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {data!.hospitals.map((h) => (
             <Link key={h.id} to={`/hospitals/${h.id}`} className="card group overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
               {h.image ? <img src={h.image} alt={h.name} className="h-40 w-full object-cover" /> : <div className="flex h-40 items-center justify-center bg-gradient-to-br from-sehat-50 to-sehat-100 text-sehat-500"><Building2 className="h-12 w-12" /></div>}
@@ -66,7 +66,7 @@ export function HospitalDetails() {
       </div>
       <h2 className="mb-5 mt-10 text-2xl font-extrabold">Doctors at this hospital</h2>
       {data.doctors.length === 0 ? <div className="card"><Empty title="No verified doctors yet" hint="Doctors appear here once they are verified and linked to this hospital." /></div> : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
       )}
     </Container>
   );

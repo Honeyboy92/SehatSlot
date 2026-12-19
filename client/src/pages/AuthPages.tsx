@@ -95,9 +95,31 @@ export function Register() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [doctorDone, setDoctorDone] = useState<{ message: string; code: string } | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [info, setInfo] = useState('');
 
   if (!loading && user && !doctorDone) return <Navigate to={dashboardPath(user.role)} replace />;
   const set = (k: string) => (e: React.ChangeEvent<any>) => setF({ ...f, [k]: e.target.value });
+
+  const finish = async (r: any) => {
+    if (r.user) { await refresh(); nav('/patient'); }
+    else setDoctorDone({ message: r.message, code: r.doctorCode });
+  };
+
+  const verify = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(''); setInfo('');
+    try { finish(await api.post('/auth/register/verify', { email: pendingEmail, code })); }
+    catch (x: any) { setErr(x.message); }
+    finally { setBusy(false); }
+  };
+
+  const resend = async () => {
+    setErr(''); setInfo('');
+    try { await api.post('/auth/register/resend', { email: pendingEmail }); setInfo('A new code has been sent.'); }
+    catch (x: any) { setErr(x.message); }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -105,17 +127,32 @@ export function Register() {
     if ((f.password || '').length < 8) return setErr('Password must be at least 8 characters');
     setBusy(true);
     try {
-      if (kind === 'patient') {
-        await api.post('/auth/register/patient', toForm({ ...f, profilePicture: pic }));
-        await refresh();
-        nav('/patient');
-      } else {
-        const r = await api.post<{ message: string; doctorCode: string }>('/auth/register/doctor', toForm({ ...f, profilePicture: pic }));
-        setDoctorDone({ message: r.message, code: r.doctorCode });
-      }
+      const r: any = await api.post(kind === 'patient' ? '/auth/register/patient' : '/auth/register/doctor', toForm({ ...f, profilePicture: pic }));
+      if (r.verificationRequired) { setPendingEmail(r.email); setCode(''); setInfo(''); return; }
+      finish(r);
     } catch (x: any) { setErr(x.message); }
     finally { setBusy(false); }
   };
+
+  if (pendingEmail && !doctorDone) {
+    return (
+      <Shell title="Check your email" subtitle={`We sent a 6-digit code to ${pendingEmail}. It expires in 10 minutes.`}>
+        <form onSubmit={verify} className="space-y-4">
+          {err && <Alert>{err}</Alert>}
+          {info && <Alert kind="success">{info}</Alert>}
+          <Field label="Verification code">
+            <Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))} className="text-center font-mono text-2xl tracking-[0.5em]" />
+          </Field>
+          <Button className="w-full" loading={busy} disabled={code.length !== 6}>Verify and create account</Button>
+          <div className="flex justify-between text-sm">
+            <button type="button" onClick={resend} className="font-semibold text-sehat-700 hover:underline">Resend code</button>
+            <button type="button" onClick={() => { setPendingEmail(null); setErr(''); }} className="text-ink-500 hover:underline">Change email</button>
+          </div>
+        </form>
+      </Shell>
+    );
+  }
 
   if (doctorDone) {
     return (

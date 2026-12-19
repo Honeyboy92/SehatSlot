@@ -228,3 +228,13 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_appt_patient ON appointments(patient_id);
 CREATE INDEX IF NOT EXISTS idx_appt_doctor ON appointments(doctor_id, appt_date);
 CREATE INDEX IF NOT EXISTS idx_tokens_status ON tokens(status, expires_at);
+
+CREATE TABLE IF NOT EXISTS email_verifications (
+  email      TEXT PRIMARY KEY,
+  code_hash  TEXT NOT NULL,
+  payload    JSONB NOT NULL,
+  attempts   INT NOT NULL DEFAULT 0,
+  sent_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+ALTER TABLE email_verifications ENABLE ROW LEVEL SECURITY;

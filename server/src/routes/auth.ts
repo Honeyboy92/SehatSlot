@@ -10,6 +10,7 @@ import {
   COOKIE_NAME, imageUpload, requireAuth, setSessionCookie, signSession, uploadedPath, validate,
 } from '../middleware';
 import { HttpError, isUniqueViolation, newPublicId, wrap } from '../util';
+import { mailEnabled, sendVerificationCode } from '../mailer';
 
 export const authRouter = Router();
 
@@ -53,16 +54,18 @@ async function createUniqueId(prefix: string, table: 'patients' | 'doctors', col
   throw new HttpError(500, 'Could not generate a unique ID, please retry');
 }
 
-authRouter.post('/register/patient', authLimiter, profileUpload.single('profilePicture'), wrap(async (req, res) => {
-  const d = validate(patientSchema, req.body);
-  const hash = await bcrypt.hash(d.password, 12);
+type Pending =
+  | { role: 'patient'; fullName: string; email: string; hash: string; picture: string | null; age: number }
+  | { role: 'doctor'; fullName: string; email: string; hash: string; picture: string | null; specialization: string; qualifications: string; affiliation: string; experienceYears: number };
+
+async function createPatientAccount(d: Extract<Pending, { role: 'patient' }>) {
   let user: any;
   let patientCode = '';
   try {
     await tx(async (c) => {
       const r = await c.query(
         `INSERT INTO users (role, full_name, email, password_hash, profile_picture) VALUES ('patient',$1,$2,$3,$4) RETURNING *`,
-        [d.fullName, d.email, hash, uploadedPath('profiles', req.file)]
+        [d.fullName, d.email, d.hash, d.picture]
       );
       user = r.rows[0];
       for (let i = 0; i < 8; i++) {
@@ -83,19 +86,16 @@ authRouter.post('/register/patient', authLimiter, profileUpload.single('profileP
     if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
     throw e;
   }
-  setSessionCookie(res, signSession({ id: user.id, role: 'patient', fullName: user.full_name, email: user.email }));
-  res.status(201).json({ user: { ...publicUser(user), patientCode } });
-}));
+  return { user, patientCode };
+}
 
-authRouter.post('/register/doctor', authLimiter, profileUpload.single('profilePicture'), wrap(async (req, res) => {
-  const d = validate(doctorSchema, req.body);
-  const hash = await bcrypt.hash(d.password, 12);
+async function createDoctorAccount(d: Extract<Pending, { role: 'doctor' }>) {
   let doctorCode = '';
   try {
     await tx(async (c) => {
       const r = await c.query(
         `INSERT INTO users (role, full_name, email, password_hash, profile_picture) VALUES ('doctor',$1,$2,$3,$4) RETURNING id`,
-        [d.fullName, d.email, hash, uploadedPath('profiles', req.file)]
+        [d.fullName, d.email, d.hash, d.picture]
       );
       for (let i = 0; i < 8; i++) {
         doctorCode = newPublicId('SP-D');
@@ -119,8 +119,97 @@ authRouter.post('/register/doctor', authLimiter, profileUpload.single('profilePi
     if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
     throw e;
   }
+  return doctorCode;
+}
+
+const DOCTOR_DONE_MESSAGE = 'Registration received. The SehatSlot team will verify your credentials before your profile appears publicly. You can log in meanwhile.';
+
+async function finishRegistration(res: any, d: Pending) {
+  if (d.role === 'patient') {
+    const { user, patientCode } = await createPatientAccount(d);
+    setSessionCookie(res, signSession({ id: user.id, role: 'patient', fullName: user.full_name, email: user.email }));
+    return res.status(201).json({ user: { ...publicUser(user), patientCode } });
+  }
   // Doctors are NOT logged in automatically and are hidden publicly until the founder verifies them.
-  res.status(201).json({ message: 'Registration received. The SehatSlot team will verify your credentials before your profile appears publicly. You can log in meanwhile.', doctorCode });
+  const doctorCode = await createDoctorAccount(d);
+  return res.status(201).json({ message: DOCTOR_DONE_MESSAGE, doctorCode });
+}
+
+// ---- Email verification (6-digit code, 10 minutes, 5 attempts) ----
+const CODE_TTL_MIN = 10;
+const MAX_ATTEMPTS = 5;
+const RESEND_COOLDOWN_S = 60;
+const hashCode = (email: string, code: string) => crypto.createHmac('sha256', env.jwtSecret).update(`${email}:${code}`).digest('hex');
+
+async function startVerification(res: any, d: Pending) {
+  if (await q1('SELECT 1 FROM users WHERE email=$1', [d.email])) throw new HttpError(409, 'An account with this email already exists');
+  const existing = await q1<any>('SELECT sent_at FROM email_verifications WHERE email=$1', [d.email]);
+  if (existing && Date.now() - new Date(existing.sent_at).getTime() < RESEND_COOLDOWN_S * 1000) {
+    throw new HttpError(429, 'A code was just sent. Please wait a minute before requesting another.');
+  }
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  await q(
+    `INSERT INTO email_verifications (email, code_hash, payload, attempts, sent_at, expires_at)
+     VALUES ($1,$2,$3,0,now(), now() + ($4 || ' minutes')::interval)
+     ON CONFLICT (email) DO UPDATE SET code_hash=EXCLUDED.code_hash, payload=EXCLUDED.payload, attempts=0, sent_at=now(), expires_at=EXCLUDED.expires_at`,
+    [d.email, hashCode(d.email, code), JSON.stringify(d), String(CODE_TTL_MIN)]
+  );
+  try {
+    await sendVerificationCode(d.email, d.fullName, code);
+  } catch (e) {
+    console.error('verification email failed', e);
+    await q('DELETE FROM email_verifications WHERE email=$1', [d.email]);
+    throw new HttpError(502, 'We could not send the verification email. Please check the address and try again.');
+  }
+  res.status(202).json({ verificationRequired: true, email: d.email, expiresInMinutes: CODE_TTL_MIN });
+}
+
+authRouter.post('/register/patient', authLimiter, profileUpload.single('profilePicture'), wrap(async (req, res) => {
+  const v = validate(patientSchema, req.body);
+  const d: Pending = { role: 'patient', fullName: v.fullName, email: v.email, hash: await bcrypt.hash(v.password, 12), picture: uploadedPath('profiles', req.file), age: v.age };
+  if (mailEnabled) return startVerification(res, d);
+  return finishRegistration(res, d);
+}));
+
+authRouter.post('/register/doctor', authLimiter, profileUpload.single('profilePicture'), wrap(async (req, res) => {
+  const v = validate(doctorSchema, req.body);
+  const d: Pending = {
+    role: 'doctor', fullName: v.fullName, email: v.email, hash: await bcrypt.hash(v.password, 12), picture: uploadedPath('profiles', req.file),
+    specialization: v.specialization, qualifications: v.qualifications, affiliation: v.affiliation, experienceYears: v.experienceYears,
+  };
+  if (mailEnabled) return startVerification(res, d);
+  return finishRegistration(res, d);
+}));
+
+authRouter.post('/register/verify', authLimiter, wrap(async (req, res) => {
+  const { email, code } = validate(z.object({ email: z.string().trim().toLowerCase().email(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), req.body);
+  const row = await q1<any>('SELECT * FROM email_verifications WHERE email=$1', [email]);
+  if (!row) throw new HttpError(400, 'No pending registration for this email. Please sign up again.');
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    await q('DELETE FROM email_verifications WHERE email=$1', [email]);
+    throw new HttpError(400, 'This code has expired. Please sign up again to get a new one.');
+  }
+  if (row.attempts >= MAX_ATTEMPTS) {
+    await q('DELETE FROM email_verifications WHERE email=$1', [email]);
+    throw new HttpError(429, 'Too many wrong attempts. Please sign up again.');
+  }
+  const a = Buffer.from(hashCode(email, code));
+  const b = Buffer.from(row.code_hash);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    await q('UPDATE email_verifications SET attempts = attempts + 1 WHERE email=$1', [email]);
+    throw new HttpError(400, 'Incorrect code. Please check your email and try again.');
+  }
+  // consume atomically so a code can only be used once
+  const used = await q1('DELETE FROM email_verifications WHERE email=$1 RETURNING email', [email]);
+  if (!used) throw new HttpError(400, 'This code was already used.');
+  return finishRegistration(res, row.payload as Pending);
+}));
+
+authRouter.post('/register/resend', authLimiter, wrap(async (req, res) => {
+  const { email } = validate(z.object({ email: z.string().trim().toLowerCase().email() }), req.body);
+  const row = await q1<any>('SELECT * FROM email_verifications WHERE email=$1', [email]);
+  if (!row) throw new HttpError(400, 'No pending registration for this email. Please sign up again.');
+  return startVerification(res, row.payload as Pending);
 }));
 
 authRouter.post('/login', authLimiter, wrap(async (req, res) => {

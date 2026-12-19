@@ -39,6 +39,53 @@ function faqAnswer(msg: string, f: { planText: string; grace: string }): string 
   return 'I can help with booking appointments, payments, QR token verification, refunds and subscription plans. What would you like to know?';
 }
 
+type Turn = { role: 'user' | 'assistant'; content: string };
+
+async function askModel(system: string, history: Turn[], message: string): Promise<string> {
+  const turns: Turn[] = [...history, { role: 'user', content: message }];
+  const signal = AbortSignal.timeout(20000);
+  let text: string | undefined;
+
+  if (env.groqKey) {
+    // Groq is OpenAI-compatible and has a free tier.
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.groqKey}` },
+      body: JSON.stringify({ model: env.groqModel, max_tokens: 400, temperature: 0.3, messages: [{ role: 'system', content: system }, ...turns] }),
+      signal,
+    });
+    if (!r.ok) throw new Error(`Groq returned ${r.status}`);
+    const data: any = await r.json();
+    text = data.choices?.[0]?.message?.content;
+  } else if (env.geminiKey) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
+        generationConfig: { maxOutputTokens: 400, temperature: 0.3 },
+      }),
+      signal,
+    });
+    if (!r.ok) throw new Error(`Gemini returned ${r.status}`);
+    const data: any = await r.json();
+    text = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join('');
+  } else {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.anthropicKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: env.assistantModel, max_tokens: 400, system, messages: turns }),
+      signal,
+    });
+    if (!r.ok) throw new Error(`AI provider returned ${r.status}`);
+    const data: any = await r.json();
+    text = data.content?.find((b: any) => b.type === 'text')?.text;
+  }
+  if (!text?.trim()) throw new Error('empty reply');
+  return text.trim();
+}
+
 assistantRouter.post('/', limiter, wrap(async (req, res) => {
   const s = await getSettings();
   if (s.ai_enabled !== 'true') throw new HttpError(503, 'The assistant is currently switched off.');
@@ -52,7 +99,7 @@ assistantRouter.post('/', limiter, wrap(async (req, res) => {
   if (MEDICAL.test(d.message)) return res.json({ reply: MEDICAL_REPLY });
 
   const facts = await platformFacts();
-  if (!env.anthropicKey) return res.json({ reply: faqAnswer(d.message, facts) });
+  if (!env.groqKey && !env.geminiKey && !env.anthropicKey) return res.json({ reply: faqAnswer(d.message, facts) });
 
   const system = `You are the SehatSlot website assistant for a hospital appointment and token platform in Karachi, Pakistan.
 You ONLY help with using the platform: finding doctors/hospitals, booking tokens, payment steps (JazzCash, EasyPaisa, NayaPay, bank transfer with screenshot upload verified by an accountant), QR/verification-code token checking at the hospital, refunds (${REFUND_PERCENT}% refund when a token expires unfulfilled, processed in 24-48 hours), and subscription plans.
@@ -61,21 +108,7 @@ NEVER diagnose, interpret symptoms, suggest medicines or doses. If asked, polite
 If you are unsure, say so and point to the Contact Us page. Keep answers under 120 words. Do not invent features.`;
 
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': env.anthropicKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: env.assistantModel,
-        max_tokens: 400,
-        system,
-        messages: [...d.history, { role: 'user', content: d.message }],
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!r.ok) throw new Error(`AI provider returned ${r.status}`);
-    const data: any = await r.json();
-    const text = data.content?.find((b: any) => b.type === 'text')?.text;
-    if (!text) throw new Error('empty reply');
+    const text = await askModel(system, d.history, d.message);
     res.json({ reply: text });
   } catch (e) {
     console.error('assistant error', e);

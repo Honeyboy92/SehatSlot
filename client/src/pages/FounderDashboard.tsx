@@ -62,7 +62,7 @@ function Overview({ stats }: { stats: ReturnType<typeof useLoad<any>> }) {
   const { totals: t, daily, bySpecialization } = stats.data;
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Patients" value={t.patients} icon={<Users className="h-5 w-5" />} />
         <StatCard label="Verified doctors" value={t.doctors} icon={<Stethoscope className="h-5 w-5" />} tone="blue" />
         <StatCard label="Hospitals" value={t.hospitals} icon={<Building2 className="h-5 w-5" />} tone="blue" />
@@ -75,7 +75,7 @@ function Overview({ stats }: { stats: ReturnType<typeof useLoad<any>> }) {
       {(t.pendingDoctors > 0 || t.pendingHospitals > 0 || t.paymentsPending > 0 || t.refundsPending > 0) && (
         <Alert kind="info">Needs attention: {[t.pendingDoctors && `${t.pendingDoctors} doctor(s) to verify`, t.pendingHospitals && `${t.pendingHospitals} hospital(s) to approve`, t.paymentsPending && `${t.paymentsPending} payment(s) to review`, t.refundsPending && `${t.refundsPending} refund(s) pending`].filter(Boolean).join(' · ')}</Alert>
       )}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="card p-5 lg:col-span-2">
           <h2 className="mb-4 font-bold">Bookings, last 14 days</h2>
           <div className="h-64" role="img" aria-label="Bar chart of bookings per day">
@@ -307,7 +307,7 @@ function Plans() {
   const { data, loading, error, reload } = useLoad(() => api.get<{ plans: any[] }>('/admin/plans'));
   if (loading) return <Spinner />;
   if (error) return <Alert>{error}</Alert>;
-  return <div className="grid gap-5 lg:grid-cols-3">{data!.plans.map((p) => <PlanCard key={p.id} p={p} onSaved={reload} />)}</div>;
+  return <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">{data!.plans.map((p) => <PlanCard key={p.id} p={p} onSaved={reload} />)}</div>;
 }
 
 function PlanCard({ p, onSaved }: { p: any; onSaved: () => void }) {
@@ -414,14 +414,14 @@ function Content() {
           <div><div className="font-bold">AI assistant</div><div className="text-sm text-ink-500">Helps visitors with booking, tokens, plans and navigation. Never gives medical advice.</div></div>
           <label className="relative inline-flex cursor-pointer items-center"><input type="checkbox" className="peer sr-only" checked={v.ai_enabled === 'true'} onChange={(e) => setF({ ...v, ai_enabled: String(e.target.checked) })} aria-label="AI assistant on or off" /><div className="h-7 w-12 rounded-full bg-gray-300 transition peer-checked:bg-sehat-600 peer-focus-visible:ring-2 peer-focus-visible:ring-sehat-300 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" /></label>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Token valid for (minutes after appointment time)" hint="Applies to newly issued tokens"><Input type="number" min={0} max={1440} value={v.token_grace_minutes} onChange={set('token_grace_minutes')} /></Field>
           <Field label="Unpaid booking hold (minutes)"><Input type="number" min={5} max={1440} value={v.unpaid_hold_minutes} onChange={set('unpaid_hold_minutes')} /></Field>
         </div>
         <Field label="Home page title"><Input value={v.hero_title} onChange={set('hero_title')} /></Field>
         <Field label="Home page subtitle"><Textarea value={v.hero_subtitle} onChange={set('hero_subtitle')} /></Field>
         <Field label="About page mission text"><Textarea value={v.about_mission} onChange={set('about_mission')} /></Field>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Contact email"><Input type="email" value={v.contact_email} onChange={set('contact_email')} /></Field>
           <Field label="Contact phone"><Input value={v.contact_phone} onChange={set('contact_phone')} /></Field>
           <Field label="Address"><Input value={v.contact_address} onChange={set('contact_address')} /></Field>
@@ -431,7 +431,7 @@ function Content() {
         </Field>
         <Button loading={busy}>Save settings</Button>
       </form>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="card"><div className="border-b border-gray-100 p-5"><h2 className="font-bold">Contact messages</h2></div>
           {msgs.loading ? <Spinner /> : msgs.data!.messages.length === 0 ? <Empty title="No messages" /> : <ul className="max-h-96 divide-y divide-gray-50 overflow-y-auto">{msgs.data!.messages.map((m) => <li key={m.id} className="p-4 text-sm"><div className="font-semibold">{m.name} <span className="font-normal text-ink-500">· {m.email}</span></div><p className="mt-1 whitespace-pre-line text-ink-700">{m.message}</p><div className="mt-1 text-xs text-ink-300">{fmtDateTime(m.createdAt)}</div></li>)}</ul>}
         </div>

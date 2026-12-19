@@ -59,12 +59,12 @@ export function Booking() {
   return (
     <Container className="py-10">
       <h1 className="mb-6 text-3xl font-extrabold">Book an appointment token</h1>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <section className="card p-6">
             <h2 className="mb-3 font-bold">1. Choose hospital</h2>
             {d.hospitals.length === 0 ? <Empty title="This doctor has no hospital yet" /> : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {d.hospitals.map((h) => (
                   <button key={h.id} onClick={() => setHospitalId(h.id)} className={`rounded-xl border p-4 text-left transition ${hospitalId === h.id ? 'border-sehat-500 bg-sehat-50 ring-2 ring-sehat-200' : 'border-gray-200 hover:border-sehat-300'}`}>
                     <div className="flex items-center justify-between gap-2"><span className="font-semibold">{h.name}</span><HospitalTypeBadge type={h.type} /></div>
@@ -185,12 +185,12 @@ export function Payment() {
     <Container className="max-w-5xl py-10">
       <h1 className="mb-1 text-3xl font-extrabold">Complete your payment</h1>
       {a.holdUntil && <p className="mb-6 text-sm text-amber-700">Your slot is held — {timeLeft(a.holdUntil)}. Unpaid bookings are released automatically.</p>}
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <form onSubmit={submit} className="card space-y-5 p-6 lg:col-span-3">
           <div>
             <h2 className="mb-3 font-bold">1. Choose a payment method</h2>
             {methods.data?.methods.length === 0 ? <Alert kind="info">No payment methods are available right now. Please contact support.</Alert> : (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {methods.data?.methods.map((x) => (
                   <button type="button" key={x.id} onClick={() => setMethodId(x.id)} aria-pressed={methodId === x.id} className={`rounded-xl border px-4 py-3 text-left font-semibold transition ${methodId === x.id ? 'border-sehat-500 bg-sehat-50 ring-2 ring-sehat-200' : 'border-gray-200 hover:border-sehat-300'}`}>{x.name}</button>
                 ))}

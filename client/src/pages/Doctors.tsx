@@ -67,7 +67,7 @@ export function FindDoctors() {
       ) : (
         <>
           <p className="mb-4 text-sm text-ink-500">{list.data!.doctors.length} doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         </>
       )}
     </Container>
@@ -83,7 +83,7 @@ export function DoctorDetails() {
 
   return (
     <Container className="py-10">
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <div className="card flex flex-col gap-5 p-6 sm:flex-row">
             <Avatar src={d.profilePicture} name={d.fullName} size={112} />

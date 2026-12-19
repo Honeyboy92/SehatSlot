@@ -98,7 +98,7 @@ function Schedule() {
   const remove = async (id: number) => { setErr(''); try { await api.del(`/doctor/schedules/${id}`); sched.reload(); } catch (x: any) { setErr(x.message); } };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <form onSubmit={add} className="card space-y-4 p-6">
         <h2 className="text-lg font-bold">Add availability</h2>
         {mine.length === 0 && !hosp.loading && <Alert kind="info">Add a hospital first (Hospitals tab).</Alert>}
@@ -138,7 +138,7 @@ function Hospitals() {
   if (loading) return <Spinner />;
   const free = data!.all.filter((h) => !data!.mine.some((m) => m.id === h.id));
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="card space-y-4 p-6">
         <h2 className="text-lg font-bold">Add hospital</h2>
         <Field label="Choose an existing hospital"><Select value={sel} onChange={(e) => setSel(e.target.value)}><option value="">Select…</option>{free.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.location})</option>)}</Select></Field>
@@ -258,7 +258,7 @@ function PrescriptionModal({ initial, onClose }: { initial: { patientCode?: stri
                   <fieldset key={i} className="space-y-3 rounded-xl border border-gray-200 p-4">
                     <div className="flex items-center justify-between"><legend className="text-sm font-bold">Medicine {i + 1}</legend>{items.length > 1 && <button type="button" className="text-red-600" aria-label="Remove medicine" onClick={() => setItems(items.filter((_, x) => x !== i))}><Trash2 className="h-4 w-4" /></button>}</div>
                     <Input required placeholder="Medicine name" value={it.medicine} onChange={(e) => setItem(i, 'medicine', e.target.value)} aria-label="Medicine name" />
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <Input required placeholder="Dosage (e.g. 1 tablet twice daily)" value={it.dosage} onChange={(e) => setItem(i, 'dosage', e.target.value)} aria-label="Dosage" />
                       <Input required placeholder="Duration (e.g. 5 days)" value={it.duration} onChange={(e) => setItem(i, 'duration', e.target.value)} aria-label="Duration" />
                     </div>
@@ -290,7 +290,7 @@ function ProfileForm({ p, onSaved }: { p: any; onSaved: () => void }) {
   return (
     <form onSubmit={submit} className="card max-w-2xl space-y-4 p-6">
       {msg && <Alert kind="success">{msg}</Alert>}{err && <Alert>{err}</Alert>}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Full name"><Input required value={f.fullName} onChange={set('fullName')} /></Field>
         <Field label="Specialization"><Input required value={f.specialization} onChange={set('specialization')} /></Field>
         <Field label="Qualifications"><Input required value={f.qualifications} onChange={set('qualifications')} /></Field>

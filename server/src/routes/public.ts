@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { mailEnabled, sendMail } from '../mailer';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { q, q1 } from '../db';
@@ -14,6 +15,7 @@ publicRouter.get('/config', wrap(async (_req, res) => {
   const s = await getSettings();
   res.json({
     aiEnabled: s.ai_enabled === 'true',
+    emailVerification: mailEnabled,
     googleClientId: env.googleClientId || null,
     refundPercent: REFUND_PERCENT,
     refundWindowHours: REFUND_WINDOW_HOURS,
@@ -183,5 +185,18 @@ publicRouter.post('/contact', contactLimiter, wrap(async (req, res) => {
     req.body
   );
   await q('INSERT INTO contact_messages (name,email,message) VALUES ($1,$2,$3)', [d.name, d.email, d.message]);
+  // Forward to the founder's inbox. The message is already saved, so a mail failure must not lose it.
+  if (mailEnabled && env.contactInbox) {
+    try {
+      await sendMail({
+        to: env.contactInbox,
+        replyTo: d.email,
+        subject: `SehatSlot contact: ${d.name}`,
+        text: `New message from the SehatSlot contact form\n\nName: ${d.name}\nEmail: ${d.email}\n\n${d.message}\n`,
+      });
+    } catch (e) {
+      console.error('contact email failed', e);
+    }
+  }
   res.status(201).json({ ok: true });
 }));

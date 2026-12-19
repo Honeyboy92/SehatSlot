@@ -61,7 +61,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
       )}
       {view && (
         <Modal title="Review payment" onClose={() => setView(null)} wide>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <a href={`/api/files/payments/${view.id}/screenshot`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
               <img src={`/api/files/payments/${view.id}/screenshot`} alt="Payment screenshot" className="max-h-96 w-full object-contain" />
             </a>
@@ -174,7 +174,7 @@ export function VerifyPanel({ onChange }: { onChange?: () => void }) {
   const info = token ? STATE_INFO[token.state] : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div className="card p-6">
         <h2 className="text-lg font-bold">Verify a token</h2>
         <div className="my-4 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
@@ -310,7 +310,7 @@ export function ReportsPanel() {
       </div>
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[['Appointment revenue', s.appointmentRevenue], ['Subscription revenue', s.subscriptionRevenue], ['Refunds paid', -s.refundsPaid], ['Net revenue', net]].map(([k, v]) => (
               <div key={k as string} className="card p-5"><div className="text-sm text-ink-500">{k}</div><div className={`font-display text-2xl font-bold ${(v as number) < 0 ? 'text-red-600' : ''}`}>{rs(v as number)}</div></div>
             ))}

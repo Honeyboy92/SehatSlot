@@ -16,6 +16,7 @@ export interface User {
 
 export interface SiteConfig {
   aiEnabled: boolean;
+  emailVerification?: boolean;
   googleClientId: string | null;
   refundPercent: number;
   refundWindowHours: number;

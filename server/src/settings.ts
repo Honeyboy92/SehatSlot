@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
     'SehatSlot makes hospital appointments, doctor availability and token management simple across Karachi — for government and private hospitals.',
   about_mission:
     "SehatSlot exists to make hospital appointments, doctor availability and token management easier in Karachi. Patients should spend their time getting care, not standing in queues.",
-  contact_email: 'support@sehatslot.pk',
+  contact_email: 'raomuneebabbas@gmail.com',
   contact_phone: '',
   contact_address: 'Karachi, Pakistan',
   founder_photo: '',

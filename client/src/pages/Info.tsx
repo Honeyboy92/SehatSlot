@@ -24,7 +24,7 @@ export function About() {
             <h2 className="flex items-center gap-2 text-2xl font-extrabold"><Target className="h-6 w-6 text-sehat-600" /> Our mission</h2>
             <p className="mt-3 text-lg leading-relaxed text-ink-700">{config?.content.aboutMission}</p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {[
               { i: Clock, t: 'Less waiting', d: 'Secure a time with your doctor instead of queuing for hours.' },
               { i: ShieldCheck, t: 'Verified tokens', d: 'Every token has a QR and a one-time verification code.' },
@@ -135,11 +135,11 @@ export function Contact() {
   return (
     <Container className="py-12">
       <PageHeader title="Contact us" subtitle="Questions about bookings, payments or refunds? We're here to help." />
-      <div className="grid gap-8 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
         <form onSubmit={submit} className="card space-y-4 p-6 lg:col-span-3">
           {done && <Alert kind="success">Thank you. Your message has been received and we will reply by email.</Alert>}
           {err && <Alert>{err}</Alert>}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Your name"><Input required minLength={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
             <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           </div>

@@ -172,7 +172,7 @@ function Prescriptions() {
   if (error) return <Alert>{error}</Alert>;
   if (data!.prescriptions.length === 0) return <div className="card"><Empty icon={<FileText className="h-8 w-8" />} title="No prescriptions yet" hint="Prescriptions written by your doctor appear here." /></div>;
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {data!.prescriptions.map((rx) => (
         <article key={rx.id} className="card p-5">
           <div className="flex items-start justify-between gap-3">
@@ -212,7 +212,7 @@ function Subscription({ initialPlan, onChange }: { initialPlan: string | null; o
         ) : <p className="mt-2 text-sm text-ink-500">You don't have an active subscription.</p>}
         {pending && <div className="mt-4"><Alert kind="info">Your {pending.plan} payment is waiting for verification.</Alert></div>}
       </div>
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         {plans.data!.plans.map((p) => (
           <div key={p.id} className="card flex flex-col p-6">
             <h3 className="text-lg font-bold">{p.name}</h3>

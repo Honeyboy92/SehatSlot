@@ -82,24 +82,24 @@ export default function Home() {
       <Container className="py-6">
         <SectionHead title="Best doctors" to="/doctors" />
         {best.loading ? <Spinner /> : best.data?.doctors.length ? (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{best.data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{best.data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         ) : <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="Doctors are being verified" hint="Verified doctors appear here as soon as they are approved." /></div>}
       </Container>
 
       <Container className="py-10">
         <SectionHead title="Best surgeons" to="/doctors?surgeon=true" />
         {surgeons.loading ? <Spinner /> : surgeons.data?.doctors.length ? (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{surgeons.data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{surgeons.data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         ) : <div className="card"><Empty title="No surgeons listed yet" hint="Doctors who are surgeons appear here once verified." /></div>}
       </Container>
 
       <Container className="py-10">
         <SectionHead title="Hospitals" to="/hospitals" />
         {hospitals.loading ? <Spinner /> : hospitals.data?.hospitals.length ? (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {hospitals.data.hospitals.slice(0, 6).map((h) => (
-              <Link key={h.id} to={`/hospitals/${h.id}`} className="card flex gap-4 p-4 transition hover:shadow-lg">
-                {h.image ? <img src={h.image} alt="" className="h-20 w-20 rounded-xl object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-xl bg-sehat-50 text-sehat-600"><Building2 className="h-8 w-8" /></div>}
+              <Link key={h.id} to={`/hospitals/${h.id}`} className="card flex min-w-0 gap-4 p-4 transition hover:shadow-lg">
+                {h.image ? <img src={h.image} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" /> : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-sehat-50 text-sehat-600"><Building2 className="h-8 w-8" /></div>}
                 <div className="min-w-0">
                   <h3 className="truncate font-bold">{h.name}</h3>
                   <p className="text-sm text-ink-500">{h.location}</p>
