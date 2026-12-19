@@ -34,7 +34,7 @@ export async function migrate() {
       console.warn('! No founder account exists. Set FOUNDER_EMAIL and FOUNDER_PASSWORD (10+ chars) in server/.env and run migrate again.');
     } else {
       const hash = await bcrypt.hash(env.founderPassword, 12);
-      await q('INSERT INTO users (role, full_name, email, password_hash) VALUES ($1,$2,$3,$4)', [
+      await q('INSERT INTO users (role, full_name, email, password_hash) VALUES ($1,$2,$3,$4) ON CONFLICT (email) DO NOTHING', [
         'founder',
         env.founderName,
         env.founderEmail.toLowerCase(),
