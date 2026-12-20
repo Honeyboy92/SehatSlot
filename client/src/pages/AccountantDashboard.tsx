@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { BarChart3, CreditCard, Crown, RotateCcw, ScanLine } from 'lucide-react';
+import { Radio, BarChart3, CreditCard, Crown, RotateCcw, ScanLine } from 'lucide-react';
 import { api } from '../lib/api';
 import { Container } from '../components/Layout';
 import { PageHeader, StatCard, Tabs, useLoad } from '../components/ui';
 import { PaymentsPanel, RefundsPanel, ReportsPanel, SubscriptionsPanel, VerifyPanel } from '../components/StaffPanels';
+import { LiveQueuesPanel } from '../components/QueuePanels';
 import { rs } from '../lib/format';
 
-type Tab = 'verify' | 'payments' | 'subscriptions' | 'refunds' | 'reports';
+type Tab = 'queues' | 'verify' | 'payments' | 'subscriptions' | 'refunds' | 'reports';
 
 export default function AccountantDashboard() {
   const [tab, setTab] = useState<Tab>('verify');
@@ -23,6 +24,7 @@ export default function AccountantDashboard() {
         <StatCard label="Net revenue" value={s ? rs(s.appointmentRevenue + s.subscriptionRevenue - s.refundsPaid) : '-'} icon={<BarChart3 className="h-5 w-5" />} />
       </div>
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+        { id: 'queues', label: 'Live queues', icon: <Radio className="h-4 w-4" /> },
         { id: 'verify', label: 'Verify token', icon: <ScanLine className="h-4 w-4" /> },
         { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" />, count: s?.paymentsPending },
         { id: 'subscriptions', label: 'Subscriptions', icon: <Crown className="h-4 w-4" /> },
@@ -30,6 +32,7 @@ export default function AccountantDashboard() {
         { id: 'reports', label: 'Reports', icon: <BarChart3 className="h-4 w-4" /> },
       ]} />
       <div className="mt-5">
+        {tab === 'queues' && <LiveQueuesPanel />}
         {tab === 'verify' && <VerifyPanel onChange={reload} />}
         {tab === 'payments' && <PaymentsPanel onChange={reload} />}
         {tab === 'subscriptions' && <SubscriptionsPanel onChange={reload} />}

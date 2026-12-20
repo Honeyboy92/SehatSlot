@@ -7,12 +7,15 @@ import { TokenCard } from '../components/TokenCard';
 import { SlotPicker } from '../components/SlotPicker';
 import { HoldTimer } from './Booking';
 import { Alert, Badge, Button, Field, Modal, Spinner, Textarea, useLoad } from '../components/ui';
+import { QueueTracker, Tracker } from '../components/QueueTracker';
+import { usePoll } from '../lib/poll';
 import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
 
 const EVENT_LABEL: Record<string, string> = {
   slot_reserved: 'Slot reserved while you pay', payment_submitted: 'Payment submitted for verification', payment_rejected: 'Payment was not accepted — slot held again',
   hold_expired: 'Payment hold expired — slot released', confirmed: 'Booking confirmed, token issued', rescheduled: 'Appointment rescheduled', cancelled: 'Booking cancelled',
-  token_expired: 'Token expired unused', refund_created: 'Refund created', completed: 'Appointment completed',
+  token_expired: 'Token expired unused', consultation_started: 'Consultation started', consultation_completed: 'Consultation completed', queue_skipped: 'Marked absent when called', queue_recalled: 'Called back into the queue',
+  queue_delay: 'Doctor reported a delay', queue_break: 'Doctor took a break', queue_resumed: 'Doctor is available again', queue_paused: 'Queue paused by the doctor', queue_closed: 'Queue closed by the doctor', refund_created: 'Refund created', completed: 'Appointment completed',
 };
 
 function eventDetail(e: any) {
@@ -20,6 +23,9 @@ function eventDetail(e: any) {
   if (e.event === 'rescheduled' && d.from && d.to) return `${fmtDate(d.from.date)} ${fmtTime(d.from.time)} → ${fmtDate(d.to.date)} ${fmtTime(d.to.time)}`;
   if (e.event === 'cancelled' && d.refundAmount) return `Refund ${rs(d.refundAmount)} (${d.refundPercent}%)`;
   if (e.event === 'confirmed' && d.tokenNumber) return `Token ${d.tokenNumber}`;
+  if (e.event === 'queue_delay') return d.minutes ? `About ${d.minutes} minutes late${d.note ? ` — ${d.note}` : ''}` : '';
+  if (e.event === 'queue_break') return `${d.minutes} minutes${d.note ? ` — ${d.note}` : ''}`;
+  if ((e.event === 'queue_paused' || e.event === 'queue_closed') && d.note) return d.note;
   return '';
 }
 
@@ -30,6 +36,8 @@ export function BookingDetails() {
   const a = data?.appointment;
   const tokenQ = useLoad(() => (a?.tokenNumber ? api.get<{ token: any }>(`/patient/appointments/${id}/token`) : Promise.resolve(null)), [id, a?.tokenNumber, a?.tokenStatus, a?.date, a?.time]);
   const [modal, setModal] = useState<'cancel' | 'reschedule' | null>(null);
+  const showQueue = ['confirmed', 'completed'].includes(a?.status);
+  const live = usePoll(() => (showQueue ? api.get<{ tracker: Tracker }>(`/patient/appointments/${id}/queue`) : Promise.resolve(null)), 5000, [id, showQueue, a?.date, a?.time]);
 
   // While the payment is being reviewed, check for the decision every 8 seconds.
   useEffect(() => {
@@ -69,6 +77,8 @@ export function BookingDetails() {
           <div className="flex gap-2"><Link to={`/payment/${a.id}`} className="btn-primary">Pay now</Link><Button variant="ghost" onClick={() => setModal('cancel')}>Cancel</Button></div>
         </div>
       )}
+
+      {showQueue && live.data?.tracker && <div className="mb-6"><QueueTracker t={live.data.tracker} fetchedAt={live.fetchedAt} /></div>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">

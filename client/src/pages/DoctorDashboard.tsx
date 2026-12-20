@@ -1,12 +1,13 @@
 import { FormEvent, useState } from 'react';
-import { CalendarClock, Check, ClipboardList, Hospital, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Radio, CalendarClock, Check, ClipboardList, Hospital, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
+import { QueueConsole } from '../components/QueuePanels';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
-type Tab = 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile';
+type Tab = 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile';
 
 export default function DoctorDashboard() {
   const [tab, setTab] = useState<Tab>('appointments');
@@ -28,6 +29,7 @@ export default function DoctorDashboard() {
         </div>
       )}
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+        { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
         { id: 'appointments', label: 'Appointments', icon: <ClipboardList className="h-4 w-4" /> },
         { id: 'schedule', label: 'Schedule', icon: <CalendarClock className="h-4 w-4" /> },
         { id: 'hospitals', label: 'Hospitals', icon: <Hospital className="h-4 w-4" /> },
@@ -35,6 +37,7 @@ export default function DoctorDashboard() {
         { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
       ]} />
       <div className="mt-5">
+        {tab === 'queue' && <QueueConsole />}
         {tab === 'appointments' && <Appointments />}
         {tab === 'schedule' && <Schedule />}
         {tab === 'hospitals' && <Hospitals />}

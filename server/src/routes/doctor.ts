@@ -4,6 +4,7 @@ import { q, q1, tx } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, wrap } from '../util';
 import { allowedHospitalTypes, getPolicy } from '../settings';
+import { consultAction, karachiDay, loadQueue, sessionAction, stretchLiveTokens } from '../queue';
 
 export const doctorRouter = Router();
 doctorRouter.use(requireRole('doctor'));
@@ -389,4 +390,47 @@ doctorRouter.get('/prescriptions', wrap(async (req, res) => {
     [req.user!.id]
   );
   res.json({ prescriptions: rows });
+}));
+
+// ---------- Live queue (derived from real appointments; see queue.ts) ----------
+doctorRouter.get('/queue', wrap(async (req, res) => {
+  const date = await karachiDay();
+  await stretchLiveTokens();
+  const hospitals = await q<any>(
+    `SELECT h.id, h.name,
+            (EXISTS (SELECT 1 FROM appointments a WHERE a.doctor_id=dh.doctor_id AND a.hospital_id=h.id AND a.appt_date=$2 AND a.status IN ('confirmed','completed'))
+             OR EXISTS (SELECT 1 FROM queue_sessions s WHERE s.doctor_id=dh.doctor_id AND s.hospital_id=h.id AND s.queue_date=$2)
+             OR EXISTS (SELECT 1 FROM schedules sc WHERE sc.doctor_id=dh.doctor_id AND sc.hospital_id=h.id AND sc.is_active AND sc.day_of_week=EXTRACT(DOW FROM $2::date)::int)) AS "activeToday"
+     FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id WHERE dh.doctor_id=$1 AND h.approved AND h.is_active ORDER BY h.name`,
+    [req.user!.id, date]
+  );
+  const wanted = Number(req.query.hospitalId);
+  const hospital = hospitals.find((h) => h.id === wanted) ?? hospitals.find((h) => h.activeToday) ?? hospitals[0];
+  if (!hospital) return res.json({ date, hospitals: [], hospitalId: null, summary: null, entries: [] });
+  const data = await loadQueue(req.user!.id, hospital.id, date);
+  const summary = data?.summary ?? {
+    doctorId: req.user!.id, hospitalId: hospital.id, hospitalName: hospital.name, date, state: 'not_started', breakUntil: null, breakOverdue: false, delayMinutes: 0, note: null,
+    startedAt: null, nowServing: null, lastCompleted: null, completed: 0, waiting: 0, skipped: 0, total: 0, paceRatio: 1, avgConsultMinutes: null, clearsAt: null, version: 0, serverTime: new Date().toISOString(),
+  };
+  res.json({ date, hospitals, hospitalId: hospital.id, summary, entries: data?.entries ?? [] });
+}));
+
+doctorRouter.post('/queue/session', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const d = validate(z.object({
+    hospitalId: z.coerce.number().int().positive(),
+    action: z.enum(['open', 'break', 'resume', 'pause', 'close', 'delay']),
+    minutes: z.coerce.number().int().min(0).max(480).optional(),
+    note: z.string().trim().max(160).optional(),
+  }), req.body);
+  const date = await karachiDay();
+  await tx((c) => sessionAction(c, req.user!.id, d.hospitalId, date, d));
+  res.json({ ok: true });
+}));
+
+doctorRouter.post('/queue/appointments/:id/:action', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const action = validate(z.enum(['start', 'complete', 'skip', 'recall']), req.params.action);
+  await tx((c) => consultAction(c, req.user!.id, Number(req.params.id), action));
+  res.json({ ok: true });
 }));

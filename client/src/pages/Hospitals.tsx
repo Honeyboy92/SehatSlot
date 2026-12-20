@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Building2, MapPin, Phone, Search } from 'lucide-react';
+import { Building2, MapPin, Phone, Radio, Search } from 'lucide-react';
 import { api, qs } from '../lib/api';
 import { Container } from '../components/Layout';
 import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/DoctorCard';
@@ -63,6 +63,7 @@ export function HospitalDetails() {
             <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4 text-sehat-500" /> {[h.address, h.location].filter(Boolean).join(', ')}</span>
             {h.phone && <span className="flex items-center gap-1.5"><Phone className="h-4 w-4 text-sehat-500" /> {h.phone}</span>}
           </div>
+          <Link to={`/hospitals/${h.id}/queue`} className="btn-secondary mt-4"><Radio className="h-4 w-4" /> Live queue board</Link>
           {h.details && <p className="mt-4 max-w-3xl whitespace-pre-line leading-relaxed text-ink-700">{h.details}</p>}
         </div>
       </div>

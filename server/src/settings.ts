@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   cancel_refund_percent: '50',    // refund given for a cancellation made inside the policy window
   reschedule_cutoff_hours: '6',   // paid bookings can be moved until this many hours before the slot
   max_reschedules: '2',           // how many times one booking can be moved
+  queue_arrival_buffer_minutes: '15', // patients are told to leave home this long before their estimated turn
   allow_government_hospitals: 'false', // SehatSlot starts with private hospitals and clinics only
   hero_title: 'Skip the queue. Book your hospital token online.',
   hero_subtitle:
@@ -51,6 +52,7 @@ export interface Policy {
   maxReschedules: number;
   tokenValidityMinutes: number;
   allowGovernment: boolean;
+  queueArrivalBufferMinutes: number;
 }
 
 export function policyFrom(s: Record<string, string>): Policy {
@@ -65,6 +67,7 @@ export function policyFrom(s: Record<string, string>): Policy {
     maxReschedules: n('max_reschedules', 2),
     tokenValidityMinutes: clampTokenMinutes(n('token_grace_minutes', 60)),
     allowGovernment: s.allow_government_hospitals === 'true',
+    queueArrivalBufferMinutes: n('queue_arrival_buffer_minutes', 15),
   };
 }
 

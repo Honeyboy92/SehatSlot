@@ -446,6 +446,138 @@ r = await new Client().get('/public/hospitals');
 check('founder can enable government hospitals later', r.data.hospitals.some((h) => h.id === gov.data.id));
 await founder.put('/admin/settings', { allow_government_hospitals: false });
 
+
+console.log('V3: virtual queue');
+const docQ = new Client();
+await docQ.form('POST', '/auth/register/doctor', { fullName: `Dr Queue ${run}`, email: `docq-${run}@test.pk`, password: 'DoctorPass123', specialization: 'ENT', qualifications: 'MBBS', affiliation: 'Clinic', experienceYears: 9 });
+r = await docQ.post('/auth/login', { email: `docq-${run}@test.pk`, password: 'DoctorPass123' });
+const docQId = r.data.user.id;
+await founder.post(`/admin/doctors/${docQId}/verify`, { approve: true });
+await docQ.post('/doctor/hospitals/link', { hospitalId });
+for (let day = 0; day < 7; day++) await docQ.post('/doctor/schedules', { hospitalId, dayOfWeek: day, startTime: '09:00', endTime: '13:00', slotMinutes: 20, maxTokens: 12, breaks: [] });
+const qp = [];
+for (let i = 0; i < 4; i++) {
+  const c = new Client();
+  await c.form('POST', '/auth/register/patient', { fullName: `Queue Pt ${i} ${run}`, email: `qp${i}-${run}@test.pk`, password: 'PatientPass123', age: 25 + i });
+  qp.push(c);
+}
+const qAppt = [];
+for (let i = 0; i < 4; i++) {
+  r = await qp[i].post('/patient/appointments', { doctorId: docQId, hospitalId, date: ymd(2), time: ['09:00', '09:20', '09:40', '10:00'][i] });
+  qAppt.push(r.data.appointmentId);
+  await qp[i].form('POST', `/patient/appointments/${r.data.appointmentId}/pay`, { methodId, reference: `QTX${run}${i}` }, { name: 'screenshot', bytes: PNG });
+  const pend = (await accountant.get('/staff/payments?status=pending')).data.payments.find((x) => x.appointmentId === r.data.appointmentId);
+  await accountant.post(`/staff/payments/${pend.id}/decision`, { decision: 'approve' });
+}
+r = await qp[0].get(`/patient/appointments/${qAppt[0]}/queue`);
+check('future booking: live tracking not yet available', r.status === 200 && r.data.tracker.live === false && r.data.tracker.reason === 'future');
+// Move the confirmed bookings to today so the queue is live (same rows, real records)
+sql(`update appointments set appt_date=(now() at time zone 'Asia/Karachi')::date where id in (${qAppt.join(',')})`);
+// Use early-morning slots (already past) so the waiting-time maths depends only on the queue, never on the time of day the test runs
+['00:05', '00:25', '00:45', '01:05'].forEach((t, i) => sql(`update appointments set slot_time='${t}' where id=${qAppt[i]}`));
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`);
+let tr = r.data.tracker;
+check('tracker is live with token number, 3 patients ahead, nobody serving', tr.live && /^ST-\d{7}$/.test(tr.tokenNumber) && tr.ahead === 3 && tr.nowServing === null && tr.completed === 0 && tr.waiting === 4 && tr.waitMinutes >= 58 && tr.waitMinutes <= 62 && !!tr.estStart && !!tr.leaveBy, JSON.stringify(tr));
+r = await qp[0].get(`/patient/appointments/${qAppt[3]}/queue`);
+check("a patient cannot read another patient's queue position", r.status === 404);
+r = await qp[1].get('/patient/queue');
+check('patient queue list returns only own live entry', r.data.items.length === 1 && r.data.items[0].appointmentId === qAppt[1] && r.data.items[0].ahead === 1);
+r = await qp[0].post(`/doctor/queue/appointments/${qAppt[0]}/start`, {});
+check('patient cannot run the doctor console', r.status === 403);
+r = await doctor.post(`/doctor/queue/appointments/${qAppt[0]}/start`, {});
+check("another doctor cannot call someone else's patient", r.status === 404);
+r = await docQ.get('/doctor/queue?hospitalId=' + hospitalId);
+check('doctor console lists today\'s 4 patients in slot order', r.data.entries.length === 4 && r.data.entries.map((e) => e.time).join() === '00:05,00:25,00:45,01:05' && r.data.summary.waiting === 4 && r.data.entries.every((e) => e.patientName), JSON.stringify(r.data.summary));
+const wait3before = tr.waitMinutes;
+
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[0]}/start`, {});
+check('doctor starts consultation (queue opens automatically)', r.status === 200, JSON.stringify(r.data));
+check('token becomes used when the patient is seen', sql(`select status from tokens where appointment_id=${qAppt[0]}`) === 'used');
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[1]}/start`, {});
+check('only one consultation at a time', r.status === 409, JSON.stringify(r.data));
+try { sql(`update appointments set queue_status='in_consultation' where id=${qAppt[2]}`); check('database also forbids two simultaneous consultations', false); } catch (e) { check('database also forbids two simultaneous consultations', /uq_one_consult_per_doctor/.test(String(e.stderr || e))); }
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`); tr = r.data.tracker;
+check('patient sees now-serving token and the in-consultation patient counted ahead', tr.nowServing === `ST-${String(qAppt[0]).padStart(7, '0')}` && tr.ahead === 3 && tr.waiting === 3, JSON.stringify(tr));
+r = await qp[0].get(`/patient/appointments/${qAppt[0]}/queue`);
+check('patient in consultation sees that status', r.data.tracker.myStatus === 'in_consultation');
+
+sql(`update appointments set consult_started_at = now() - interval '12 minutes' where id=${qAppt[0]}`);
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[0]}/complete`, {});
+check('doctor completes consultation', r.status === 200);
+check('appointment marked completed with real timestamps', sql(`select status||queue_status||(consult_ended_at is not null) from appointments where id=${qAppt[0]}`) === 'completeddonetrue');
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`); tr = r.data.tracker;
+check('completed count and patients-ahead update immediately', tr.completed === 1 && tr.ahead === 2 && tr.waiting === 3 && tr.lastCompleted === `ST-${String(qAppt[0]).padStart(7, '0')}` && tr.nowServing === null, JSON.stringify(tr));
+check('average consultation time comes from the real 12 minutes', tr.avgConsultMinutes >= 11.9 && tr.avgConsultMinutes <= 12.5, String(tr.avgConsultMinutes));
+const waitAfterDone = tr.waitMinutes;
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[0]}/complete`, {});
+check('cannot complete twice', r.status === 409);
+
+// Delay and break change everybody's wait
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'delay', minutes: 90, note: 'Emergency surgery' });
+check('doctor reports a delay', r.status === 200, JSON.stringify(r.data));
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`); tr = r.data.tracker;
+check('delay raises the estimated wait and is visible to patients', tr.delayMinutes === 90 && tr.note === 'Emergency surgery' && tr.waitMinutes > waitAfterDone, `${waitAfterDone} -> ${tr.waitMinutes}`);
+await docQ.post('/doctor/queue/session', { hospitalId, action: 'delay', minutes: 0 });
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'break', minutes: 45, note: 'Lunch' });
+check('doctor starts a 45 minute break', r.status === 200);
+r = await qp[1].get(`/patient/appointments/${qAppt[1]}/queue`); tr = r.data.tracker;
+const waitOnBreak = tr.waitMinutes;
+check('break adds its full length to the wait (≈20 + 45 minutes for the 2nd patient)', tr.state === 'on_break' && !!tr.breakUntil && tr.waitMinutes >= 44 && tr.waitMinutes <= 70, JSON.stringify(tr));
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[1]}/start`, {});
+check('cannot call a patient during a break', r.status === 409, JSON.stringify(r.data));
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'resume' });
+r = await qp[1].get(`/patient/appointments/${qAppt[1]}/queue`);
+check('resuming brings the estimate back down', r.data.tracker.state === 'open' && r.data.tracker.waitMinutes < waitOnBreak - 30, `${waitOnBreak} -> ${r.data.tracker.waitMinutes}`);
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'pause' });
+r = await qp[2].get(`/patient/appointments/${qAppt[2]}/queue`);
+check('paused queue shows no false estimate', r.data.tracker.state === 'paused' && r.data.tracker.waitMinutes === null && r.data.tracker.estStart === null);
+await docQ.post('/doctor/queue/session', { hospitalId, action: 'resume' });
+
+// Skip / recall and the timeline
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[1]}/skip`, {});
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`);
+check('skipped (absent) patient no longer counts ahead', r.data.tracker.ahead === 1 && r.data.tracker.waiting === 2, JSON.stringify(r.data.tracker));
+r = await docQ.post(`/doctor/queue/appointments/${qAppt[1]}/recall`, {});
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`);
+check('recalled patient is back in the queue', r.data.tracker.ahead === 2);
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}`);
+const evs = r.data.events.map((e) => e.event);
+check('patients are told about doctor delay/break in their timeline', evs.includes('queue_delay') && evs.includes('queue_break') && evs.includes('queue_paused'), evs.join());
+
+// token validity stays within policy while the queue is live (needs a slot that started in the last hour, so only run after 00:40 Karachi time)
+if (Number(sql(`select extract(hour from now() at time zone 'Asia/Karachi')*60 + extract(minute from now() at time zone 'Asia/Karachi')`)) >= 40) {
+  sql(`update appointments set slot_time=((now() at time zone 'Asia/Karachi') - interval '30 minutes')::time where id=${qAppt[3]}`);
+  sql(`update tokens set expires_at = now() + interval '2 minutes' where appointment_id=${qAppt[3]}`);
+  await docQ.get('/doctor/queue?hospitalId=' + hospitalId);
+  check("live queue stretches a waiting patient's token to at most slot start + 2 hours", sql(`select (t.expires_at > now() + interval '80 minutes') and (t.expires_at <= ((a.appt_date + a.slot_time) at time zone 'Asia/Karachi') + interval '120 minutes') from tokens t join appointments a on a.id=t.appointment_id where a.id=${qAppt[3]}`) === 't');
+  sql(`update appointments set slot_time='01:05' where id=${qAppt[3]}`);
+} else console.log('  (token stretch check skipped: too early in the day)');
+
+// Public hospital board + staff view
+r = await new Client().get(`/public/hospitals/${hospitalId}/queue`);
+const board = r.data.doctors?.find((d) => d.doctorId === docQId);
+check('public board shows token numbers only (no patient names)', r.status === 200 && !!board && board.completed === 1 && board.waiting === 3 && !JSON.stringify(r.data).includes('Queue Pt'), JSON.stringify(board));
+r = await accountant.get('/staff/queues');
+check('accountant/hospital staff see the same live numbers', r.data.queues.some((x) => x.doctorId === docQId && x.completed === 1 && x.waiting === 3));
+r = await patient.get('/staff/queues');
+check('patients cannot use the staff queue API', r.status === 403);
+
+// finish everyone, close the queue
+for (const i of [1, 2, 3]) {
+  r = await docQ.post(`/doctor/queue/appointments/${qAppt[i]}/start`, {});
+  if (r.status !== 200) check(`start patient ${i}`, false, JSON.stringify(r.data));
+  await docQ.post(`/doctor/queue/appointments/${qAppt[i]}/complete`, {});
+}
+r = await qp[3].get(`/patient/appointments/${qAppt[3]}/queue`);
+check('everyone seen: tracker shows done and 4 completed', r.data.tracker.myStatus === 'done' && r.data.tracker.completed === 4 && r.data.tracker.waiting === 0);
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'close', note: 'Done for today' });
+check('doctor closes the queue', r.status === 200);
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'break', minutes: 10 });
+check('cannot start a break on a closed queue', r.status === 409);
+r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'break', minutes: 2 });
+check('break length validated (5-180)', r.status === 400);
+check('no refund was created for anyone who was seen', sql(`select count(*) from refunds where appointment_id in (${qAppt.join(',')})`) === '0');
+
 console.log('Admin & AI');
 r = await founder.get('/admin/stats');
 check('founder analytics load', r.status === 200 && r.data.totals.bookings >= 2);

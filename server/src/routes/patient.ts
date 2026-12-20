@@ -8,6 +8,7 @@ import { HttpError, isExclusionViolation, isUniqueViolation, wrap } from '../uti
 import { computeAvailability, addDays } from '../slots';
 import { issueToken, logEvent, tokenForAppointment } from '../tokens';
 import { getPolicy } from '../settings';
+import { karachiDay, stretchLiveTokens, trackerFor } from '../queue';
 import { assertBookable, bookingFlags, karachiToday, paidAmount, releaseExpiredHolds } from '../booking';
 import { REFUND_WINDOW_HOURS } from '../jobs';
 
@@ -136,7 +137,7 @@ patientRouter.post('/appointments', wrap(async (req, res) => {
 const APPT_SELECT = `
   SELECT a.id, a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time,
          to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS "endTime", a.duration_minutes AS "durationMinutes",
-         a.status, a.fee, a.discount, a.amount_due AS "amountDue", a.hold_until AS "holdUntil", a.doctor_accepted AS "doctorAccepted",
+         a.status, a.queue_status AS "queueStatus", a.fee, a.discount, a.amount_due AS "amountDue", a.hold_until AS "holdUntil", a.doctor_accepted AS "doctorAccepted",
          a.reschedule_count AS "rescheduleCount", a.cancelled_at AS "cancelledAt", a.cancel_reason AS "cancelReason", a.confirmed_at AS "confirmedAt",
          a.doctor_id AS "doctorId", a.hospital_id AS "hospitalId",
          EXTRACT(EPOCH FROM (((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') - now()))/3600 AS "hoursToStart",
@@ -453,4 +454,28 @@ patientRouter.post('/subscriptions', paymentUpload.single('screenshot'), wrap(as
   );
   await audit(req.user!.id, 'subscription_requested', `plan ${plan.id}`);
   res.status(201).json({ ok: true });
+}));
+
+// ---------- Live queue tracking ----------
+const QUEUE_APPT = `
+  SELECT a.id, a.doctor_id AS "doctorId", a.hospital_id AS "hospitalId", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.status,
+         du.full_name AS "doctorName", h.name AS "hospitalName", t.token_number AS "tokenNumber"
+  FROM appointments a JOIN doctors d ON d.user_id=a.doctor_id JOIN users du ON du.id=d.user_id JOIN hospitals h ON h.id=a.hospital_id
+  LEFT JOIN tokens t ON t.appointment_id=a.id`;
+
+patientRouter.get('/queue', wrap(async (req, res) => {
+  const today = await karachiDay();
+  await stretchLiveTokens();
+  const buffer = (await getPolicy()).queueArrivalBufferMinutes;
+  const rows = await q<any>(`${QUEUE_APPT} WHERE a.patient_id=$1 AND a.appt_date=$2 AND a.status IN ('confirmed','completed') ORDER BY a.slot_time`, [req.user!.id, today]);
+  const upcoming = await q1<any>(`SELECT COUNT(*)::int AS n FROM appointments WHERE patient_id=$1 AND appt_date > $2 AND status='confirmed'`, [req.user!.id, today]);
+  res.json({ today, items: await Promise.all(rows.map((a) => trackerFor(a, today, buffer))), upcomingLater: upcoming?.n ?? 0 });
+}));
+
+patientRouter.get('/appointments/:id/queue', wrap(async (req, res) => {
+  const a = await q1<any>(`${QUEUE_APPT} WHERE a.id=$1 AND a.patient_id=$2`, [req.params.id, req.user!.id]);
+  if (!a) throw new HttpError(404, 'Appointment not found');
+  const today = await karachiDay();
+  await stretchLiveTokens();
+  res.json({ tracker: await trackerFor(a, today, (await getPolicy()).queueArrivalBufferMinutes) });
 }));

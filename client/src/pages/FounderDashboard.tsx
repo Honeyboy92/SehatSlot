@@ -1,16 +1,17 @@
 import { FormEvent, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  Activity, BarChart3, Building2, CalendarCheck, CreditCard, Crown, FileText, Plus, RotateCcw, ScanLine, Settings, Stethoscope, Users, Wallet,
+  Activity, BarChart3, Building2, Radio, CalendarCheck, CreditCard, Crown, FileText, Plus, RotateCcw, ScanLine, Settings, Stethoscope, Users, Wallet,
 } from 'lucide-react';
 import { api, qs, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
+import { LiveQueuesPanel } from '../components/QueuePanels';
 import { PaymentsPanel, RefundsPanel, ReportsPanel, SubscriptionsPanel, VerifyPanel } from '../components/StaffPanels';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtTime, rs } from '../lib/format';
 
-type Tab = 'overview' | 'doctors' | 'users' | 'hospitals' | 'bookings' | 'payments' | 'subscriptions' | 'refunds' | 'verify' | 'reports' | 'plans' | 'methods' | 'content';
+type Tab = 'queues' | 'overview' | 'doctors' | 'users' | 'hospitals' | 'bookings' | 'payments' | 'subscriptions' | 'refunds' | 'verify' | 'reports' | 'plans' | 'methods' | 'content';
 
 const PIE = ['#1d7f4e', '#4fb87c', '#82d2a2', '#2f6fb5', '#7c5cbf', '#d99a2b', '#c0504d', '#5b6b62'];
 
@@ -27,6 +28,7 @@ export default function FounderDashboard() {
         { id: 'doctors', label: 'Doctors', icon: <Stethoscope className="h-4 w-4" />, count: t?.pendingDoctors },
         { id: 'users', label: 'Users', icon: <Users className="h-4 w-4" /> },
         { id: 'hospitals', label: 'Hospitals', icon: <Building2 className="h-4 w-4" />, count: t?.pendingHospitals },
+        { id: 'queues', label: 'Live queues', icon: <Radio className="h-4 w-4" /> },
         { id: 'bookings', label: 'Bookings & tokens', icon: <CalendarCheck className="h-4 w-4" /> },
         { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" />, count: t?.paymentsPending },
         { id: 'subscriptions', label: 'Subscriptions', icon: <Crown className="h-4 w-4" /> },
@@ -42,6 +44,7 @@ export default function FounderDashboard() {
         {tab === 'doctors' && <Doctors onChange={stats.reload} />}
         {tab === 'users' && <UsersPanel />}
         {tab === 'hospitals' && <HospitalsPanel onChange={stats.reload} />}
+        {tab === 'queues' && <LiveQueuesPanel />}
         {tab === 'bookings' && <Bookings />}
         {tab === 'payments' && <PaymentsPanel onChange={stats.reload} />}
         {tab === 'subscriptions' && <SubscriptionsPanel onChange={stats.reload} />}
@@ -400,7 +403,7 @@ function Content() {
         ai_enabled: v.ai_enabled === 'true', token_grace_minutes: Number(v.token_grace_minutes), unpaid_hold_minutes: Number(v.unpaid_hold_minutes),
         booking_window_days: Number(v.booking_window_days), booking_lead_minutes: Number(v.booking_lead_minutes), cancel_cutoff_hours: Number(v.cancel_cutoff_hours),
         cancel_refund_percent: Number(v.cancel_refund_percent), reschedule_cutoff_hours: Number(v.reschedule_cutoff_hours), max_reschedules: Number(v.max_reschedules),
-        allow_government_hospitals: v.allow_government_hospitals === 'true',
+        allow_government_hospitals: v.allow_government_hospitals === 'true', queue_arrival_buffer_minutes: Number(v.queue_arrival_buffer_minutes),
         hero_title: v.hero_title, hero_subtitle: v.hero_subtitle, about_mission: v.about_mission, contact_email: v.contact_email, contact_phone: v.contact_phone, contact_address: v.contact_address,
       });
       if (photo) { await api.post('/admin/founder-photo', toForm({ photo })); setPhoto(null); }
@@ -429,6 +432,7 @@ function Content() {
             <Field label="Refund on cancellation (%)"><Input type="number" min={0} max={100} value={v.cancel_refund_percent} onChange={set('cancel_refund_percent')} /></Field>
             <Field label="Reschedule until (hours before)"><Input type="number" min={0} max={168} value={v.reschedule_cutoff_hours} onChange={set('reschedule_cutoff_hours')} /></Field>
             <Field label="Max reschedules per booking"><Input type="number" min={0} max={10} value={v.max_reschedules} onChange={set('max_reschedules')} /></Field>
+            <Field label="Queue: leave-home buffer (minutes)" hint="Patients are told to leave this long before their estimated turn"><Input type="number" min={0} max={180} value={v.queue_arrival_buffer_minutes} onChange={set('queue_arrival_buffer_minutes')} /></Field>
           </div>
         </div>
         <div className="flex items-center justify-between rounded-xl bg-gray-50 p-4">

@@ -7,6 +7,7 @@ import { requireAuth, requireRole, validate } from '../middleware';
 import { HttpError, normalizeCode, wrap } from '../util';
 import { issueToken, logEvent, TOKEN_FROM, TOKEN_SELECT } from '../tokens';
 import { getPolicy } from '../settings';
+import { karachiDay, loadQueues, stretchLiveTokens } from '../queue';
 import { runExpiryJob } from '../jobs';
 
 /** Accountant tools. The founder has access to everything an accountant can do. */
@@ -117,7 +118,7 @@ staffRouter.post('/verify/decision', wrap(async (req, res) => {
       if (row.status === 'cancelled') throw new HttpError(409, 'This booking was cancelled by the patient. The token is no longer valid.');
       throw new HttpError(409, 'This token has expired and can no longer be used.');
     }
-    await c.query(`UPDATE appointments SET status=$2 WHERE id=$1`, [upd.rows[0].appointment_id, d.decision === 'approve' ? 'completed' : 'rejected']);
+    await c.query(`UPDATE appointments SET status=$2, arrived_at=CASE WHEN $2='completed' THEN COALESCE(arrived_at, now()) ELSE arrived_at END WHERE id=$1`, [upd.rows[0].appointment_id, d.decision === 'approve' ? 'completed' : 'rejected']);
   });
   await audit(req.user!.id, `token_${d.decision}`, `${code} ${d.note}`.trim());
   res.json({ ok: true });
@@ -209,3 +210,15 @@ async function sendScreenshot(table: 'payments' | 'subscriptions', req: any, res
 }
 filesRouter.get('/payments/:id/screenshot', wrap((req, res) => sendScreenshot('payments', req, res)));
 filesRouter.get('/subscriptions/:id/screenshot', wrap((req, res) => sendScreenshot('subscriptions', req, res)));
+
+// ---------- Live queues across all hospitals (hospital-side view of the same data patients see) ----------
+staffRouter.get('/queues', wrap(async (_req, res) => {
+  const date = await karachiDay();
+  await stretchLiveTokens();
+  const all = await loadQueues({ date });
+  const queues = [...all.values()].map(({ summary, entries }) => ({
+    ...summary,
+    upNext: entries.filter((e) => e.queueStatus === 'waiting').slice(0, 3).map((e) => ({ tokenNumber: e.tokenNumber, time: e.time, waitMinutes: e.waitMinutes })),
+  })).sort((a, b) => a.hospitalName.localeCompare(b.hospitalName) || a.doctorName.localeCompare(b.doctorName));
+  res.json({ date, queues });
+}));

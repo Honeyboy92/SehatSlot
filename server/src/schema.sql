@@ -339,3 +339,34 @@ CREATE TABLE IF NOT EXISTS appointment_events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_appt ON appointment_events(appointment_id);
 ALTER TABLE appointment_events ENABLE ROW LEVEL SECURITY;
+
+-- v3: virtual queue (live state is derived from these real records; nothing is stored as a "fake" number)
+CREATE TABLE IF NOT EXISTS queue_sessions (
+  id            SERIAL PRIMARY KEY,
+  doctor_id     INT NOT NULL REFERENCES doctors(user_id) ON DELETE CASCADE,
+  hospital_id   INT NOT NULL REFERENCES hospitals(id),
+  queue_date    DATE NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','on_break','paused','closed')),
+  break_until   TIMESTAMPTZ,
+  delay_minutes INT NOT NULL DEFAULT 0 CHECK (delay_minutes BETWEEN 0 AND 480),
+  note          TEXT,
+  started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ended_at      TIMESTAMPTZ,
+  version       INT NOT NULL DEFAULT 1,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (doctor_id, hospital_id, queue_date)
+);
+ALTER TABLE queue_sessions ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS queue_status TEXT NOT NULL DEFAULT 'waiting';
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS arrived_at TIMESTAMPTZ;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS consult_started_at TIMESTAMPTZ;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS consult_ended_at TIMESTAMPTZ;
+DO $$ BEGIN
+  ALTER TABLE appointments ADD CONSTRAINT appointments_queue_status_check CHECK (queue_status IN ('waiting','in_consultation','done','skipped'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+-- A doctor can only be consulting one patient at a time (enforced by the database, not just the API)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_one_consult_per_doctor ON appointments (doctor_id) WHERE queue_status = 'in_consultation';
+CREATE INDEX IF NOT EXISTS idx_appt_queue ON appointments (doctor_id, hospital_id, appt_date) WHERE status IN ('confirmed','completed');
+-- Legacy rows: anything already verified at reception before queues existed counts as arrived
+UPDATE appointments a SET arrived_at = t.verified_at FROM tokens t WHERE t.appointment_id=a.id AND t.status='used' AND a.arrived_at IS NULL;

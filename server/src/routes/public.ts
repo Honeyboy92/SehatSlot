@@ -9,6 +9,7 @@ import { addDays, buildDay, computeAvailability, loadDoctorData, nextAvailable }
 import { validate } from '../middleware';
 import { HttpError, wrap } from '../util';
 import { REFUND_PERCENT, REFUND_WINDOW_HOURS } from '../jobs';
+import { karachiDay, loadQueues } from '../queue';
 
 export const publicRouter = Router();
 
@@ -251,4 +252,19 @@ publicRouter.post('/contact', contactLimiter, wrap(async (req, res) => {
     }
   }
   res.status(201).json({ ok: true });
+}));
+
+// ---------- Public hospital queue board (token numbers only - no patient data) ----------
+publicRouter.get('/hospitals/:id/queue', wrap(async (req, res) => {
+  const h = await q1<any>(`SELECT id, name, type, location FROM hospitals WHERE id=$1 AND is_active AND approved AND type = ANY($2)`, [req.params.id, allowedHospitalTypes(await getPolicy())]);
+  if (!h) throw new HttpError(404, 'Hospital not found');
+  const date = await karachiDay();
+  const all = await loadQueues({ date, hospitalId: h.id });
+  const doctors = [...all.values()].map(({ summary: s, entries }) => ({
+    doctorId: s.doctorId, doctorName: s.doctorName, specialization: s.specialization, state: s.state, breakUntil: s.breakUntil, delayMinutes: s.delayMinutes,
+    nowServing: s.nowServing?.tokenNumber ?? null, lastCompleted: s.lastCompleted, completed: s.completed, waiting: s.waiting, avgConsultMinutes: s.avgConsultMinutes,
+    nextTokens: entries.filter((e) => e.queueStatus === 'waiting').slice(0, 5).map((e) => ({ tokenNumber: e.tokenNumber, time: e.time })),
+    newPatientWaitMinutes: s.clearsAt ? Math.max(0, Math.ceil((new Date(s.clearsAt).getTime() - new Date(s.serverTime).getTime()) / 60000)) : null,
+  })).sort((a, b) => a.doctorName.localeCompare(b.doctorName));
+  res.json({ hospital: h, date, doctors, serverTime: new Date().toISOString() });
 }));

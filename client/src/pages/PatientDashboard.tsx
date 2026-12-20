@@ -1,14 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarCheck, CreditCard, Crown, Download, FileText, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
+import { Radio, CalendarCheck, CreditCard, Crown, Download, FileText, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
 import { TokenCard } from '../components/TokenCard';
+import { QueueStatusBadge, QueueTracker, Tracker } from '../components/QueueTracker';
+import { usePoll } from '../lib/poll';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, useLoad } from '../components/ui';
-import { fmtDate, fmtDateTime, fmtRange, rs, timeLeft } from '../lib/format';
+import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs, timeLeft } from '../lib/format';
 
-type Tab = 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile';
+type Tab = 'queue' | 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile';
 
 export default function PatientDashboard() {
   const [sp, setSp] = useSearchParams();
@@ -29,6 +31,7 @@ export default function PatientDashboard() {
         </div>
       )}
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+        { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
         { id: 'appointments', label: 'Appointments', icon: <CalendarCheck className="h-4 w-4" /> },
         { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" /> },
         { id: 'refunds', label: 'Refunds', icon: <RotateCcw className="h-4 w-4" /> },
@@ -37,6 +40,7 @@ export default function PatientDashboard() {
         { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
       ]} />
       <div className="mt-5">
+        {tab === 'queue' && <LiveQueue />}
         {tab === 'appointments' && <Appointments paid={sp.get('paid') === '1'} />}
         {tab === 'payments' && <Payments />}
         {tab === 'refunds' && <Refunds />}
@@ -45,6 +49,26 @@ export default function PatientDashboard() {
         {tab === 'profile' && p && <ProfileForm p={p} onSaved={profile.reload} />}
       </div>
     </Container>
+  );
+}
+
+function LiveQueue() {
+  const live = usePoll(() => api.get<{ today: string; items: Tracker[]; upcomingLater: number }>('/patient/queue'), 5000);
+  if (live.loading) return <Spinner />;
+  if (live.error && !live.data) return <Alert>{live.error}</Alert>;
+  const items = live.data!.items;
+  return (
+    <div className="space-y-5">
+      {items.length === 0 ? (
+        <div className="card"><Empty icon={<Radio className="h-8 w-8" />} title="No appointments in the queue today" hint={live.data!.upcomingLater > 0 ? 'Your upcoming bookings will appear here on their appointment day, with live waiting times.' : 'Book an appointment and track your place in line from home on the day.'} /></div>
+      ) : items.map((t) => (
+        <div key={t.appointmentId} className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{t.hospitalName} · {fmtTime(t.time)}</span><Link to={`/booking/${t.appointmentId}`} className="font-semibold text-sehat-700 underline">Booking details</Link></div>
+          <QueueTracker t={t} fetchedAt={live.fetchedAt} />
+        </div>
+      ))}
+      <p className="text-center text-xs text-ink-500">This page refreshes by itself every few seconds while it is open.</p>
+    </div>
   );
 }
 
@@ -79,7 +103,7 @@ function Appointments({ paid }: { paid: boolean }) {
       <td className="td"><div className="font-semibold">{a.doctorName}</div><div className="text-xs text-ink-500">{a.specialization}</div>{a.bookingCode && <div className="mt-1 font-mono text-xs text-sehat-700">{a.bookingCode}</div>}</td>
       <td className="td"><div>{a.hospitalName}</div><div className="text-xs text-ink-500">{a.hospitalLocation}</div></td>
       <td className="td whitespace-nowrap">{fmtDate(a.date)}<div className="text-xs text-ink-500">{fmtRange(a.time, a.endTime)}</div></td>
-      <td className="td"><Badge status={a.status} />{a.refundStatus && <div className="mt-1 text-xs text-ink-500">Refund {a.refundStatus}</div>}</td>
+      <td className="td"><Badge status={a.status} />{['confirmed', 'completed'].includes(a.status) && a.date === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) && <div className="mt-1"><QueueStatusBadge s={a.queueStatus} /></div>}{a.refundStatus && <div className="mt-1 text-xs text-ink-500">Refund {a.refundStatus}</div>}</td>
       <td className="td text-xs">
         {a.tokenNumber ? (<><div className="font-mono">{a.tokenNumber}</div><div className={a.tokenStatus === 'active' ? 'text-sehat-700' : 'text-ink-500'}>{a.tokenStatus === 'active' ? `Expires ${fmtDateTime(a.expiresAt)}` : `Token ${a.tokenStatus}`}</div></>) : '-'}
       </td>

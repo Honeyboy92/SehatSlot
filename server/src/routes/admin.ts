@@ -250,7 +250,7 @@ adminRouter.delete('/payment-methods/:id', wrap(async (req, res) => {
 // ---------- Settings / website content / AI ----------
 const EDITABLE = [
   'ai_enabled', 'token_grace_minutes', 'unpaid_hold_minutes', 'booking_window_days', 'booking_lead_minutes', 'cancel_cutoff_hours',
-  'cancel_refund_percent', 'reschedule_cutoff_hours', 'max_reschedules', 'allow_government_hospitals', 'hero_title', 'hero_subtitle', 'about_mission',
+  'cancel_refund_percent', 'reschedule_cutoff_hours', 'max_reschedules', 'allow_government_hospitals', 'queue_arrival_buffer_minutes', 'hero_title', 'hero_subtitle', 'about_mission',
   'contact_email', 'contact_phone', 'contact_address',
 ] as const;
 
@@ -272,6 +272,7 @@ adminRouter.put('/settings', wrap(async (req, res) => {
       reschedule_cutoff_hours: z.number().int().min(0).max(168).optional(),
       max_reschedules: z.number().int().min(0).max(10).optional(),
       allow_government_hospitals: z.boolean().optional(),
+      queue_arrival_buffer_minutes: z.number().int().min(0).max(180).optional(),
       hero_title: z.string().trim().min(3).max(150).optional(),
       hero_subtitle: z.string().trim().min(3).max(400).optional(),
       about_mission: z.string().trim().min(3).max(1500).optional(),

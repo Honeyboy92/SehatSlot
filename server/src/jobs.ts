@@ -1,6 +1,7 @@
 import { q, tx } from './db';
 import { releaseExpiredHolds } from './booking';
 import { logEvent } from './tokens';
+import { stretchLiveTokens } from './queue';
 
 export const REFUND_PERCENT = 50; // business rule: expired, unfulfilled tokens are eligible for exactly 50%
 export const REFUND_WINDOW_HOURS = 48; // refunds are processed within 24-48 hours
@@ -12,6 +13,8 @@ export const REFUND_WINDOW_HOURS = 48; // refunds are processed within 24-48 hou
  */
 export async function runExpiryJob() {
   await releaseExpiredHolds();
+
+  await stretchLiveTokens();
 
   await tx(async (c) => {
     const expired = await c.query(

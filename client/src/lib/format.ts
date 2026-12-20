@@ -42,3 +42,15 @@ export const countdown = (iso: string) => {
   const sec = Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000));
   return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 };
+
+export const fmtWait = (min: number | null | undefined) => {
+  if (min == null) return '—';
+  if (min <= 0) return 'Any moment now';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+};
+
+/** Clock time (e.g. 10:15 AM) of an ISO instant in Karachi. */
+export const fmtClock = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '—';

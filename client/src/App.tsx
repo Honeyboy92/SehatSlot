@@ -10,6 +10,7 @@ import { About, Contact, NotFound, Plans, RefundPolicy } from './pages/Info';
 import { Login, Register } from './pages/AuthPages';
 import { Booking, Payment } from './pages/Booking';
 import { BookingDetails, Receipt } from './pages/BookingDetails';
+const QueueBoard = lazy(() => import('./pages/QueueBoard'));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
 const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
 const AccountantDashboard = lazy(() => import('./pages/AccountantDashboard'));
@@ -37,6 +38,7 @@ export default function App() {
             <Route path="doctors/:id" element={<DoctorDetails />} />
             <Route path="hospitals" element={<Hospitals />} />
             <Route path="hospitals/:id" element={<HospitalDetails />} />
+            <Route path="hospitals/:id/queue" element={<QueueBoard />} />
             <Route path="plans" element={<Plans />} />
             <Route path="refund-policy" element={<RefundPolicy />} />
             <Route path="contact" element={<Contact />} />
