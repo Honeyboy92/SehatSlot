@@ -29,6 +29,13 @@ export interface QEntry {
   endTime: string;
   durationMinutes: number;
   queueStatus: QStatus;
+  source: 'online' | 'walk_in';
+  age: number | null;
+  gender: string | null;
+  phone: string | null;
+  arrivalMethod: string | null;
+  deferredUntil: string | null;
+  delayReason: string | null;
   arrivedAt: string | null;
   consultStartedAt: string | null;
   consultEndedAt: string | null;
@@ -84,7 +91,8 @@ export async function loadQueues(f: Filter, db: { query: PoolClient['query'] } =
     db.query(
       `SELECT a.id, a.patient_id, pu.full_name AS patient_name, p.patient_code, a.booking_code, a.doctor_id, a.hospital_id,
               to_char(a.slot_time,'HH24:MI') AS time, to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS end_time,
-              a.duration_minutes, a.queue_status, a.arrived_at, a.consult_started_at, a.consult_ended_at,
+              a.duration_minutes, a.queue_status, a.arrived_at, a.consult_started_at, a.consult_ended_at, a.source, a.arrival_method, a.delay_reason, p.age, p.gender, p.phone,
+              (EXTRACT(EPOCH FROM a.delayed_until)*1000)::float8 AS delayed_ms,
               (EXTRACT(EPOCH FROM ((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi'))*1000)::float8 AS slot_ms,
               (EXTRACT(EPOCH FROM a.consult_started_at)*1000)::float8 AS started_ms, (EXTRACT(EPOCH FROM a.consult_ended_at)*1000)::float8 AS ended_ms,
               t.token_number, t.status AS token_status, t.expires_at,
@@ -146,7 +154,10 @@ function simulate(date: string, now: number, s: any | undefined, rows: any[]): Q
   const expected = (r: any) => r.duration_minutes * paceRatio * 60000;
 
   const inC = rows.find((r) => r.queue_status === 'in_consultation');
-  const waiting = rows.filter((r) => r.queue_status === 'waiting');
+  // A doctor can explicitly defer one patient; they wait behind everyone else until the deferral time passes.
+  const isDeferred = (r: any) => (r.delayed_ms ?? 0) > now;
+  const waitingAll = rows.filter((r) => r.queue_status === 'waiting');
+  const waiting = [...waitingAll.filter((r) => !isDeferred(r)), ...waitingAll.filter(isDeferred).sort((a, b) => a.delayed_ms - b.delayed_ms)];
   const live = state === 'open' || state === 'on_break' || state === 'not_started';
 
   const est = new Map<number, number>();
@@ -158,7 +169,7 @@ function simulate(date: string, now: number, s: any | undefined, rows: any[]): Q
   let clears: number | null = null;
   if (live) {
     for (const r of waiting) {
-      const start = Math.max(cursor, r.slot_ms + delay * 60000);
+      const start = Math.max(cursor, r.slot_ms + delay * 60000, isDeferred(r) ? r.delayed_ms : 0);
       est.set(r.id, start);
       cursor = start + expected(r);
     }
@@ -170,6 +181,8 @@ function simulate(date: string, now: number, s: any | undefined, rows: any[]): Q
   const entries: QEntry[] = rows.map((r) => {
     const e = est.get(r.id);
     return {
+      source: r.source, age: r.age ?? null, gender: r.gender ?? null, phone: r.phone ?? null, arrivalMethod: r.arrival_method ?? null,
+      deferredUntil: isDeferred(r) ? new Date(r.delayed_ms).toISOString() : null, delayReason: isDeferred(r) ? r.delay_reason ?? null : null,
       id: r.id, patientId: r.patient_id, patientName: r.patient_name, patientCode: r.patient_code, bookingCode: r.booking_code,
       tokenNumber: r.token_number, tokenStatus: r.token_status, tokenValidUntil: r.expires_at ? new Date(r.expires_at).toISOString() : null,
       time: r.time, endTime: r.end_time, durationMinutes: r.duration_minutes, queueStatus: r.queue_status,
@@ -297,9 +310,11 @@ export async function sessionAction(c: PoolClient, doctorId: number, hospitalId:
 
 export type ConsultAction = 'start' | 'complete' | 'skip' | 'recall';
 
-export async function consultAction(c: PoolClient, doctorId: number, appointmentId: number, action: ConsultAction) {
+export interface ActionCtx { role: 'doctor' | 'receptionist'; reason?: string }
+
+export async function consultAction(c: PoolClient, doctorId: number, appointmentId: number, action: ConsultAction, ctx: ActionCtx = { role: 'doctor' }) {
   const r = await c.query(
-    `SELECT a.id, a.status, a.queue_status, a.hospital_id, a.appt_date::text AS date, a.patient_id,
+    `SELECT a.id, a.status, a.queue_status, a.hospital_id, a.appt_date::text AS date, a.patient_id, a.slot_time,
             (a.appt_date = (now() AT TIME ZONE 'Asia/Karachi')::date) AS is_today
      FROM appointments a WHERE a.id=$1 AND a.doctor_id=$2 FOR UPDATE`,
     [appointmentId, doctorId]
@@ -318,26 +333,34 @@ export async function consultAction(c: PoolClient, doctorId: number, appointment
     if (s.status === 'on_break') await c.query(`UPDATE queue_sessions SET status='open', break_until=NULL WHERE id=$1`, [s.id]);
     if (s.delay_minutes) await c.query(`UPDATE queue_sessions SET delay_minutes=0 WHERE id=$1`, [s.id]); // the doctor is seeing patients again: the announced delay is over
     try {
-      await c.query(`UPDATE appointments SET queue_status='in_consultation', consult_started_at=now(), consult_ended_at=NULL, arrived_at=COALESCE(arrived_at, now()) WHERE id=$1`, [a.id]);
+      await c.query(`UPDATE appointments SET queue_status='in_consultation', consult_started_at=now(), consult_ended_at=NULL, delayed_until=NULL, delay_reason=NULL,
+                       arrival_method=CASE WHEN arrived_at IS NULL THEN 'doctor' ELSE arrival_method END, arrived_by=CASE WHEN arrived_at IS NULL THEN $2 ELSE arrived_by END,
+                       arrived_at=COALESCE(arrived_at, now()) WHERE id=$1`, [a.id, doctorId]);
     } catch (e: any) {
       if (e?.code === '23505') throw new HttpError(409, 'Finish the current consultation first - only one patient can be in consultation at a time.');
       throw e;
     }
     // Being seen counts as the token being used, so it can never expire and trigger a refund afterwards.
     await c.query(`UPDATE tokens SET status='used', verified_by=COALESCE(verified_by,$2), verified_at=COALESCE(verified_at, now()) WHERE appointment_id=$1 AND status='active'`, [a.id, doctorId]);
-    await logEvent(c, a.id, 'consultation_started');
+    // Calling someone while an earlier waiting patient is still in the queue is allowed, but it is recorded - never silent.
+    const earlier = await c.query(
+      `SELECT 1 FROM appointments WHERE doctor_id=$1 AND hospital_id=$2 AND appt_date=$3 AND id<>$4 AND queue_status='waiting' AND status IN ('confirmed','completed')
+         AND (slot_time, id) < ($5::time, $4) AND (delayed_until IS NULL OR delayed_until <= now()) LIMIT 1`,
+      [doctorId, a.hospital_id, a.date, a.id, a.slot_time]
+    );
+    await logEvent(c, a.id, 'consultation_started', earlier.rows[0] ? { outOfOrder: true } : undefined);
   } else if (action === 'complete') {
     if (a.queue_status !== 'in_consultation') throw new HttpError(409, 'This patient is not in consultation');
     await c.query(`UPDATE appointments SET queue_status='done', consult_ended_at=now(), status='completed' WHERE id=$1`, [a.id]);
     await logEvent(c, a.id, 'consultation_completed');
   } else if (action === 'skip') {
     if (a.queue_status !== 'waiting') throw new HttpError(409, 'Only a waiting patient can be skipped');
-    await c.query(`UPDATE appointments SET queue_status='skipped' WHERE id=$1`, [a.id]);
-    await logEvent(c, a.id, 'queue_skipped');
+    await c.query(`UPDATE appointments SET queue_status='skipped', delayed_until=NULL WHERE id=$1`, [a.id]);
+    await logEvent(c, a.id, 'queue_skipped', { by: ctx.role, reason: ctx.reason || null });
   } else {
     if (a.queue_status !== 'skipped') throw new HttpError(409, 'Only a skipped patient can be recalled');
     await c.query(`UPDATE appointments SET queue_status='waiting' WHERE id=$1`, [a.id]);
-    await logEvent(c, a.id, 'queue_recalled');
+    await logEvent(c, a.id, 'queue_recalled', { by: ctx.role });
   }
   if (s) await touch(c, s.id);
   else {

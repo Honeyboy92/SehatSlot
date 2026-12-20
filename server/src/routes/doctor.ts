@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { q, q1, tx } from '../db';
+import { audit, q, q1, tx } from '../db';
+import { logEvent } from '../tokens';
+import { mailEnabled, sendMail } from '../mailer';
+import { REFUND_WINDOW_HOURS } from '../jobs';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, wrap } from '../util';
 import { allowedHospitalTypes, getPolicy } from '../settings';
@@ -433,4 +436,136 @@ doctorRouter.post('/queue/appointments/:id/:action', wrap(async (req, res) => {
   const action = validate(z.enum(['start', 'complete', 'skip', 'recall']), req.params.action);
   await tx((c) => consultAction(c, req.user!.id, Number(req.params.id), action));
   res.json({ ok: true });
+}));
+
+// ---------- Daily dashboard ("Today" tab) ----------
+const dateParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+doctorRouter.get('/day', wrap(async (req, res) => {
+  const today = await karachiDay();
+  const date = req.query.date ? validate(dateParam, req.query.date) : today;
+  const rows = await q<any>(
+    `SELECT a.id, a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time,
+            to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS "endTime", a.duration_minutes AS "durationMinutes",
+            a.status, a.queue_status AS "queueStatus", a.source, a.arrived_at AS "arrivedAt", a.arrival_method AS "arrivalMethod",
+            a.delayed_until AS "delayedUntil", a.delay_reason AS "delayReason", a.cancel_reason AS "cancelReason", a.cancelled_by AS "cancelledBy",
+            a.consult_started_at AS "consultStartedAt", a.consult_ended_at AS "consultEndedAt", a.hospital_id AS "hospitalId", h.name AS "hospitalName",
+            pu.full_name AS "patientName", p.patient_code AS "patientCode", p.age, p.gender, p.phone,
+            t.token_number AS "tokenNumber", t.status AS "tokenStatus"
+     FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id JOIN hospitals h ON h.id=a.hospital_id
+     LEFT JOIN tokens t ON t.appointment_id=a.id
+     WHERE a.doctor_id=$1 AND a.appt_date=$2 AND a.status IN ('confirmed','completed','cancelled')
+       AND ($3::int IS NULL OR a.hospital_id=$3)
+     ORDER BY a.slot_time, a.id`,
+    [req.user!.id, date, req.query.hospitalId ? Number(req.query.hospitalId) : null]
+  );
+  const schedules = await q(
+    `SELECT s.id, s.hospital_id AS "hospitalId", h.name AS "hospitalName", to_char(s.start_time,'HH24:MI') AS start, to_char(s.end_time,'HH24:MI') AS "end",
+            s.slot_minutes AS "slotMinutes", s.max_tokens AS "maxTokens",
+            COALESCE((SELECT json_agg(json_build_object('start', to_char(b.start_time,'HH24:MI'), 'end', to_char(b.end_time,'HH24:MI')) ORDER BY b.start_time) FROM schedule_breaks b WHERE b.schedule_id=s.id), '[]') AS breaks
+     FROM schedules s JOIN hospitals h ON h.id=s.hospital_id
+     WHERE s.doctor_id=$1 AND s.is_active AND s.day_of_week=EXTRACT(DOW FROM $2::date)::int AND ($3::int IS NULL OR s.hospital_id=$3) ORDER BY s.start_time`,
+    [req.user!.id, date, req.query.hospitalId ? Number(req.query.hospitalId) : null]
+  );
+  const exceptions = await q(
+    `SELECT id, hospital_id AS "hospitalId", to_char(start_time,'HH24:MI') AS start, to_char(end_time,'HH24:MI') AS "end", reason FROM schedule_exceptions WHERE doctor_id=$1 AND exc_date=$2`,
+    [req.user!.id, date]
+  );
+  const stats = {
+    total: rows.filter((r) => r.status !== 'cancelled').length,
+    completed: rows.filter((r) => r.status === 'completed' && r.queueStatus === 'done').length,
+    cancelled: rows.filter((r) => r.status === 'cancelled').length,
+    inConsultation: rows.filter((r) => r.queueStatus === 'in_consultation').length,
+    waiting: rows.filter((r) => r.status === 'confirmed' && r.queueStatus === 'waiting').length,
+    arrived: rows.filter((r) => r.status === 'confirmed' && r.arrivedAt && ['waiting', 'skipped'].includes(r.queueStatus)).length,
+    delayed: rows.filter((r) => r.delayedUntil && new Date(r.delayedUntil) > new Date()).length,
+    walkIns: rows.filter((r) => r.source === 'walk_in').length,
+  };
+  res.json({ date, today, appointments: rows, schedules, exceptions, stats });
+}));
+
+doctorRouter.get('/appointments/:id/detail', wrap(async (req, res) => {
+  const a = await q1<any>(
+    `SELECT a.id, a.patient_id AS "patientId", a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.status,
+            a.source, a.fee, a.arrived_at AS "arrivedAt", a.arrival_method AS "arrivalMethod", a.delay_reason AS "delayReason", a.cancel_reason AS "cancelReason",
+            pu.full_name AS "patientName", p.patient_code AS "patientCode", p.age, p.gender, p.phone, h.name AS "hospitalName", t.token_number AS "tokenNumber"
+     FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id JOIN hospitals h ON h.id=a.hospital_id
+     LEFT JOIN tokens t ON t.appointment_id=a.id WHERE a.id=$1 AND a.doctor_id=$2`,
+    [req.params.id, req.user!.id]
+  );
+  if (!a) throw new HttpError(404, 'Appointment not found');
+  const [events, previous, prescriptions] = await Promise.all([
+    q(`SELECT event, detail, created_at AS "at" FROM appointment_events WHERE appointment_id=$1 ORDER BY id`, [a.id]),
+    q(`SELECT id, appt_date::text AS date, to_char(slot_time,'HH24:MI') AS time, status FROM appointments
+       WHERE doctor_id=$1 AND patient_id=$2 AND id<>$3 AND status IN ('completed','confirmed','expired') ORDER BY appt_date DESC, slot_time DESC LIMIT 10`, [req.user!.id, a.patientId, a.id]),
+    q(`SELECT id, created_at AS "at", diagnosis_notes AS "diagnosis" FROM prescriptions WHERE doctor_id=$1 AND patient_id=$2 ORDER BY created_at DESC LIMIT 5`, [req.user!.id, a.patientId]),
+  ]);
+  res.json({ appointment: a, events, previous, prescriptions });
+}));
+
+/** Pushes one waiting patient back by N minutes (patient stays in the queue; the ETA of everyone is recomputed). 0 clears it. */
+doctorRouter.post('/appointments/:id/delay', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const d = validate(z.object({ minutes: z.coerce.number().int().min(0).max(120), reason: z.string().trim().max(160).optional().default('') }), req.body);
+  await tx(async (c) => {
+    const r = await c.query(
+      `SELECT id, status, queue_status, (appt_date = (now() AT TIME ZONE 'Asia/Karachi')::date) AS is_today FROM appointments WHERE id=$1 AND doctor_id=$2 FOR UPDATE`,
+      [req.params.id, req.user!.id]
+    );
+    const a = r.rows[0];
+    if (!a) throw new HttpError(404, 'Appointment not found');
+    if (a.status !== 'confirmed' || !['waiting', 'skipped'].includes(a.queue_status)) throw new HttpError(409, 'Only a waiting patient can be delayed');
+    if (!a.is_today) throw new HttpError(409, 'Delays apply on the appointment day');
+    if (d.minutes === 0) {
+      await c.query(`UPDATE appointments SET delayed_until=NULL, delay_reason=NULL WHERE id=$1`, [a.id]);
+      await logEvent(c, a.id, 'appointment_delay_cleared');
+    } else {
+      await c.query(`UPDATE appointments SET delayed_until = now() + ($2 || ' minutes')::interval, delay_reason=$3 WHERE id=$1`, [a.id, String(d.minutes), d.reason || null]);
+      await logEvent(c, a.id, 'appointment_delayed', { minutes: d.minutes, reason: d.reason || null });
+    }
+    await c.query(`UPDATE queue_sessions SET version=version+1 WHERE doctor_id=$1 AND hospital_id=(SELECT hospital_id FROM appointments WHERE id=$2) AND queue_date=(SELECT appt_date FROM appointments WHERE id=$2)`, [req.user!.id, a.id]);
+  });
+  res.json({ ok: true });
+}));
+
+/** Doctor-initiated cancellation: the patient did nothing wrong, so the full amount paid is refunded. */
+doctorRouter.post('/appointments/:id/cancel', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const d = validate(z.object({ reason: z.string().trim().min(3, 'Please give a reason the patient will see').max(200) }), req.body);
+  const info = await tx(async (c) => {
+    const r = await c.query(
+      `SELECT a.id, a.patient_id, a.status, a.queue_status, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.source, a.hospital_id,
+              (a.appt_date >= (now() AT TIME ZONE 'Asia/Karachi')::date) AS ok_date
+       FROM appointments a WHERE a.id=$1 AND a.doctor_id=$2 FOR UPDATE`,
+      [req.params.id, req.user!.id]
+    );
+    const a = r.rows[0];
+    if (!a) throw new HttpError(404, 'Appointment not found');
+    if (a.status !== 'confirmed') throw new HttpError(409, `This booking is ${String(a.status).replace('_', ' ')} and cannot be cancelled.`);
+    if (!['waiting', 'skipped'].includes(a.queue_status)) throw new HttpError(409, 'A consultation that has started cannot be cancelled.');
+    if (!a.ok_date) throw new HttpError(409, 'Past appointments cannot be cancelled.');
+    await c.query(`UPDATE tokens SET status='cancelled' WHERE appointment_id=$1 AND status IN ('active','used')`, [a.id]);
+    await c.query(`UPDATE appointments SET status='cancelled', cancelled_at=now(), cancel_reason=$2, cancelled_by='doctor', delayed_until=NULL WHERE id=$1`, [a.id, d.reason]);
+    const paid = (await c.query(`SELECT COALESCE(SUM(amount),0)::int AS amt FROM payments WHERE appointment_id=$1 AND status='approved'`, [a.id])).rows[0].amt as number;
+    if (paid > 0) {
+      await c.query(
+        `INSERT INTO refunds (appointment_id, patient_id, original_amount, refund_amount, due_by, reason)
+         VALUES ($1,$2,$3,$3, now() + ($4 || ' hours')::interval, 'doctor_cancelled') ON CONFLICT (appointment_id) DO NOTHING`,
+        [a.id, a.patient_id, paid, String(REFUND_WINDOW_HOURS)]
+      );
+    }
+    await logEvent(c, a.id, 'cancelled', { by: 'doctor', reason: d.reason, refundAmount: paid });
+    await c.query(`UPDATE queue_sessions SET version=version+1 WHERE doctor_id=$1 AND hospital_id=$2 AND queue_date=$3`, [req.user!.id, a.hospital_id, a.date]);
+    const u = await c.query(`SELECT u.email, u.full_name FROM users u WHERE u.id=$1 AND NOT u.is_walk_in`, [a.patient_id]);
+    return { refundAmount: paid, email: u.rows[0]?.email as string | undefined, name: u.rows[0]?.full_name as string | undefined, date: a.date, time: a.time };
+  });
+  await audit(req.user!.id, 'doctor_cancelled_appointment', `appointment ${req.params.id}`);
+  if (info.email && mailEnabled) {
+    sendMail({
+      to: info.email,
+      subject: 'Your SehatSlot appointment was cancelled by the doctor',
+      text: `Hello ${info.name},\n\nYour appointment on ${info.date} at ${info.time} was cancelled by the doctor.\nReason: ${d.reason}\n${info.refundAmount > 0 ? `A full refund of Rs ${info.refundAmount} will be processed within 24-48 hours.\n` : ''}\nYou can book a new slot any time on SehatSlot.`,
+    }).catch(() => undefined);
+  }
+  res.json({ ok: true, refundAmount: info.refundAmount });
 }));

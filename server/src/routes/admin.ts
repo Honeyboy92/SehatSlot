@@ -53,7 +53,7 @@ adminRouter.get('/users', wrap(async (req, res) => {
     `SELECT u.id, u.role, u.full_name AS "fullName", u.email, u.is_active AS "isActive", u.created_at AS "createdAt",
             p.patient_code AS "patientCode", d.doctor_code AS "doctorCode", d.verified
      FROM users u LEFT JOIN patients p ON p.user_id=u.id LEFT JOIN doctors d ON d.user_id=u.id
-     WHERE ($1='' OR u.role::text=$1) AND ($2='' OR u.full_name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR p.patient_code ILIKE '%'||$2||'%' OR d.doctor_code ILIKE '%'||$2||'%')
+     WHERE NOT u.is_walk_in AND ($1='' OR u.role::text=$1) AND ($2='' OR u.full_name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR p.patient_code ILIKE '%'||$2||'%' OR d.doctor_code ILIKE '%'||$2||'%')
      ORDER BY u.created_at DESC LIMIT 300`,
     [role, search.trim()]
   );
@@ -86,9 +86,59 @@ adminRouter.post('/accountants', wrap(async (req, res) => {
 
 adminRouter.post('/users/:id/reset-password', wrap(async (req, res) => {
   const { password } = validate(z.object({ password: z.string().min(10).max(128) }), req.body);
-  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role IN ('accountant','doctor','patient') RETURNING id`, [await bcrypt.hash(password, 12), req.params.id]);
+  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role IN ('accountant','doctor','patient','receptionist') AND NOT is_walk_in RETURNING id`, [await bcrypt.hash(password, 12), req.params.id]);
   if (!r[0]) throw new HttpError(404, 'User not found');
   await audit(req.user!.id, 'password_reset', `user ${req.params.id}`);
+  res.json({ ok: true });
+}));
+
+// ---------- Receptionists (each one is tied to specific hospitals) ----------
+const hospitalIdsSchema = z.array(z.coerce.number().int().positive()).min(1, 'Assign at least one hospital').max(50);
+
+async function setReceptionHospitals(c: any, userId: number, ids: number[]) {
+  const ok = await c.query(`SELECT id FROM hospitals WHERE id = ANY($1)`, [ids]);
+  if (ok.rows.length !== new Set(ids).size) throw new HttpError(400, 'One or more hospitals do not exist');
+  await c.query('DELETE FROM receptionist_hospitals WHERE user_id=$1', [userId]);
+  await c.query('INSERT INTO receptionist_hospitals (user_id, hospital_id) SELECT $1, UNNEST($2::int[])', [userId, [...new Set(ids)]]);
+}
+
+adminRouter.get('/receptionists', wrap(async (_req, res) => {
+  const rows = await q(
+    `SELECT u.id, u.full_name AS "fullName", u.email, u.is_active AS "isActive", u.created_at AS "createdAt",
+            COALESCE((SELECT json_agg(json_build_object('id', h.id, 'name', h.name) ORDER BY h.name) FROM receptionist_hospitals rh JOIN hospitals h ON h.id=rh.hospital_id WHERE rh.user_id=u.id), '[]') AS hospitals
+     FROM users u WHERE u.role::text='receptionist' ORDER BY u.created_at DESC`
+  );
+  res.json({ receptionists: rows });
+}));
+
+adminRouter.post('/receptionists', wrap(async (req, res) => {
+  const d = validate(
+    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128), hospitalIds: hospitalIdsSchema }),
+    req.body
+  );
+  try {
+    const hash = await bcrypt.hash(d.password, 12);
+    const id = await tx(async (c) => {
+      const r = await c.query(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('receptionist',$1,$2,$3) RETURNING id`, [d.fullName, d.email, hash]);
+      await setReceptionHospitals(c, r.rows[0].id, d.hospitalIds);
+      return r.rows[0].id as number;
+    });
+    await audit(req.user!.id, 'receptionist_created', d.email);
+    res.status(201).json({ id });
+  } catch (e) {
+    if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
+    throw e;
+  }
+}));
+
+adminRouter.put('/receptionists/:id/hospitals', wrap(async (req, res) => {
+  const { hospitalIds } = validate(z.object({ hospitalIds: hospitalIdsSchema }), req.body);
+  await tx(async (c) => {
+    const u = await c.query(`SELECT 1 FROM users WHERE id=$1 AND role::text='receptionist'`, [req.params.id]);
+    if (!u.rows[0]) throw new HttpError(404, 'Receptionist not found');
+    await setReceptionHospitals(c, Number(req.params.id), hospitalIds);
+  });
+  await audit(req.user!.id, 'receptionist_hospitals_updated', `user ${req.params.id}`);
   res.json({ ok: true });
 }));
 

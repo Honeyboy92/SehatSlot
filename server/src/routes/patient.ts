@@ -4,12 +4,12 @@ import { PoolClient } from 'pg';
 import QRCode from 'qrcode';
 import { pool, q, q1, tx, audit } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
-import { HttpError, isExclusionViolation, isUniqueViolation, wrap } from '../util';
+import { HttpError, isUniqueViolation, wrap } from '../util';
 import { computeAvailability, addDays } from '../slots';
 import { issueToken, logEvent, tokenForAppointment } from '../tokens';
 import { getPolicy } from '../settings';
 import { karachiDay, stretchLiveTokens, trackerFor } from '../queue';
-import { assertBookable, bookingFlags, karachiToday, paidAmount, releaseExpiredHolds } from '../booking';
+import { assertBookable, bookingFlags, conflictFrom, karachiToday, paidAmount, releaseExpiredHolds, SLOT_MESSAGES, sessionCount } from '../booking';
 import { REFUND_WINDOW_HOURS } from '../jobs';
 
 export const patientRouter = Router();
@@ -62,33 +62,6 @@ const bookSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^\d{2}:\d{2}$/),
 });
-
-const SLOT_MESSAGES: Record<string, string> = {
-  booked: 'Sorry, this slot has just been taken. Please pick another time.',
-  held: 'This slot is currently being held by another patient who is paying. Please pick another time, or try again in a few minutes.',
-  past: 'This time has passed or starts too soon to be booked. Please pick a later slot.',
-  full: "The doctor's patient limit for this session has been reached. Please choose another day.",
-  blocked: 'The doctor is not available at this time. Please pick another slot.',
-};
-
-/** Translates database-level overlap/uniqueness failures into friendly conflicts. */
-function conflictFrom(e: any): HttpError | null {
-  if (isExclusionViolation(e, 'ex_doctor_no_overlap') || isUniqueViolation(e, 'uq_slot_active')) return new HttpError(409, 'Sorry, this slot has just been taken or overlaps another appointment. Please pick another time.');
-  if (isExclusionViolation(e, 'ex_patient_no_overlap') || isUniqueViolation(e, 'uq_patient_time_active')) return new HttpError(409, 'You already have an appointment that overlaps this time.');
-  return null;
-}
-
-/** Counts active bookings in one schedule session on a date. Call while holding the schedule row lock. */
-async function sessionCount(c: PoolClient, scheduleId: number, date: string, excludeId?: number) {
-  const r = await c.query(
-    `SELECT COUNT(*)::int AS n FROM appointments
-     WHERE schedule_id=$1 AND appt_date=$2 AND id <> COALESCE($3,-1)
-       AND status IN ('awaiting_payment','pending_verification','confirmed','completed')
-       AND (status <> 'awaiting_payment' OR hold_until IS NULL OR hold_until > now())`,
-    [scheduleId, date, excludeId ?? null]
-  );
-  return r.rows[0].n as number;
-}
 
 patientRouter.post('/appointments', wrap(async (req, res) => {
   const d = validate(bookSchema, req.body);
@@ -375,7 +348,7 @@ patientRouter.get('/payments', wrap(async (req, res) => {
 // ---------- Refunds ----------
 patientRouter.get('/refunds', wrap(async (req, res) => {
   const rows = await q(
-    `SELECT r.id, r.original_amount AS "originalAmount", r.refund_amount AS "refundAmount", r.status, r.due_by AS "dueBy",
+    `SELECT r.id, r.appointment_id AS "appointmentId", r.reason, r.original_amount AS "originalAmount", r.refund_amount AS "refundAmount", r.status, r.due_by AS "dueBy",
             r.processed_at AS "processedAt", r.refund_reference AS "refundReference", r.note, r.created_at AS "createdAt",
             a.appt_date::text AS date, du.full_name AS "doctorName", t.token_number AS "tokenNumber"
      FROM refunds r JOIN appointments a ON a.id=r.appointment_id JOIN users du ON du.id=a.doctor_id

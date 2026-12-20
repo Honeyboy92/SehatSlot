@@ -1,7 +1,7 @@
 import { PoolClient } from 'pg';
 import { pool, q, q1 } from './db';
 import { Policy, allowedHospitalTypes } from './settings';
-import { HttpError } from './util';
+import { HttpError, isExclusionViolation, isUniqueViolation } from './util';
 import { logEvent } from './tokens';
 
 type Db = { query: PoolClient['query'] };
@@ -86,3 +86,31 @@ export const paidAmount = async (appointmentId: number) =>
   (await q1<{ amt: number }>(`SELECT COALESCE(SUM(amount),0)::int AS amt FROM payments WHERE appointment_id=$1 AND status='approved'`, [appointmentId]))!.amt;
 
 void q;
+
+export const SLOT_MESSAGES: Record<string, string> = {
+  booked: 'Sorry, this slot has just been taken. Please pick another time.',
+  held: 'This slot is currently being held by another patient who is paying. Please pick another time, or try again in a few minutes.',
+  past: 'This time has passed or starts too soon to be booked. Please pick a later slot.',
+  full: "The doctor's patient limit for this session has been reached. Please choose another day.",
+  blocked: 'The doctor is not available at this time. Please pick another slot.',
+};
+
+/** Translates database-level overlap/uniqueness failures into friendly conflicts. */
+export function conflictFrom(e: any): HttpError | null {
+  if (isExclusionViolation(e, 'ex_doctor_no_overlap') || isUniqueViolation(e, 'uq_slot_active')) return new HttpError(409, 'Sorry, this slot has just been taken or overlaps another appointment. Please pick another time.');
+  if (isExclusionViolation(e, 'ex_patient_no_overlap') || isUniqueViolation(e, 'uq_patient_time_active')) return new HttpError(409, 'You already have an appointment that overlaps this time.');
+  return null;
+}
+
+/** Counts active bookings in one schedule session on a date. Call while holding the schedule row lock. */
+export async function sessionCount(c: PoolClient, scheduleId: number, date: string, excludeId?: number) {
+  const r = await c.query(
+    `SELECT COUNT(*)::int AS n FROM appointments
+     WHERE schedule_id=$1 AND appt_date=$2 AND id <> COALESCE($3,-1)
+       AND status IN ('awaiting_payment','pending_verification','confirmed','completed')
+       AND (status <> 'awaiting_payment' OR hold_until IS NULL OR hold_until > now())`,
+    [scheduleId, date, excludeId ?? null]
+  );
+  return r.rows[0].n as number;
+}
+

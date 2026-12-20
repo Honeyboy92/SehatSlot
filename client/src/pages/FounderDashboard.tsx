@@ -145,6 +145,8 @@ function UsersPanel() {
   const [role, setRole] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addingRec, setAddingRec] = useState(false);
+  const [editRec, setEditRec] = useState<any | null>(null);
   const [reset, setReset] = useState<any | null>(null);
   const { data, loading, error, reload } = useLoad(() => api.get<{ users: any[] }>(`/admin/users${qs({ role, search })}`), [role, search]);
   const [err, setErr] = useState('');
@@ -154,8 +156,8 @@ function UsersPanel() {
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 p-5">
         <h2 className="mr-auto text-lg font-bold">All users</h2>
         <Input className="!w-56" placeholder="Search name, email or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search users" />
-        <Select className="!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="patient">Patients</option><option value="doctor">Doctors</option><option value="accountant">Accountants</option><option value="founder">Founder</option></Select>
-        <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add accountant</Button>
+        <Select className="!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="patient">Patients</option><option value="doctor">Doctors</option><option value="accountant">Accountants</option><option value="receptionist">Receptionists</option><option value="founder">Founder</option></Select>
+        <div className="flex gap-2"><Button variant="secondary" onClick={() => setAddingRec(true)}><Plus className="h-4 w-4" /> Add receptionist</Button><Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add accountant</Button></div>
       </div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.users.length === 0 ? <Empty title="No users found" /> : (
@@ -169,15 +171,57 @@ function UsersPanel() {
               <td className="td"><Badge status={u.isActive ? 'active' : 'rejected'}>{u.isActive ? 'Active' : 'Deactivated'}</Badge></td>
               <td className="td"><div className="flex gap-2">
                 {u.id !== me?.id && <Button variant={u.isActive ? 'secondary' : 'primary'} className="!px-3 !py-1.5" onClick={() => toggle(u)}>{u.isActive ? 'Deactivate' : 'Activate'}</Button>}
+                {u.role === 'receptionist' && <Button variant="ghost" className="!px-3 !py-1.5" onClick={() => setEditRec(u)}>Hospitals</Button>}
                 {u.role !== 'founder' && <Button variant="ghost" className="!px-3 !py-1.5" onClick={() => setReset(u)}>Reset password</Button>}
               </div></td>
             </tr>
           ))}
         </Table>
       )}
+      {addingRec && <ReceptionistModal onClose={() => setAddingRec(false)} onDone={() => { setAddingRec(false); reload(); }} />}
+      {editRec && <ReceptionistModal edit={editRec} onClose={() => setEditRec(null)} onDone={() => { setEditRec(null); reload(); }} />}
       {adding && <AccountantModal onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       {reset && <ResetModal u={reset} onClose={() => setReset(null)} />}
     </div>
+  );
+}
+
+function ReceptionistModal({ edit, onClose, onDone }: { edit?: any; onClose: () => void; onDone: () => void }) {
+  const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/admin/hospitals'));
+  const current = useLoad(() => (edit ? api.get<{ receptionists: any[] }>('/admin/receptionists') : Promise.resolve(null)), [edit?.id]);
+  const [f, setF] = useState({ fullName: '', email: '', password: '' });
+  const [ids, setIds] = useState<number[] | null>(edit ? null : []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const selected = ids ?? (current.data?.receptionists.find((r) => r.id === edit?.id)?.hospitals.map((h: any) => h.id) ?? []);
+  const toggle = (id: number) => setIds(selected.includes(id) ? selected.filter((x: number) => x !== id) : [...selected, id]);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try {
+      if (edit) await api.put(`/admin/receptionists/${edit.id}/hospitals`, { hospitalIds: selected });
+      else await api.post('/admin/receptionists', { ...f, hospitalIds: selected });
+      onDone();
+    } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={edit ? `Hospitals for ${edit.fullName}` : 'Create receptionist account'} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        {!edit && (<>
+          <Field label="Full name"><Input required minLength={2} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+          <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Temporary password" hint="At least 10 characters. Share it securely."><Input required type="password" minLength={10} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        </>)}
+        <Field label="Hospitals this receptionist can manage" hint="They can only see and act on these hospitals.">
+          <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-gray-200 p-2">
+            {(hospitals.data?.hospitals || []).map((h: any) => (
+              <label key={h.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-gray-50"><input type="checkbox" checked={selected.includes(h.id)} onChange={() => toggle(h.id)} /> {h.name}<span className="text-xs text-ink-500">{h.location}</span></label>
+            ))}
+          </div>
+        </Field>
+        <Button className="w-full" loading={busy} disabled={selected.length === 0}>{edit ? 'Save hospitals' : 'Create receptionist'}</Button>
+      </form>
+    </Modal>
   );
 }
 

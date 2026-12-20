@@ -14,7 +14,7 @@ import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
 const EVENT_LABEL: Record<string, string> = {
   slot_reserved: 'Slot reserved while you pay', payment_submitted: 'Payment submitted for verification', payment_rejected: 'Payment was not accepted — slot held again',
   hold_expired: 'Payment hold expired — slot released', confirmed: 'Booking confirmed, token issued', rescheduled: 'Appointment rescheduled', cancelled: 'Booking cancelled',
-  token_expired: 'Token expired unused', consultation_started: 'Consultation started', consultation_completed: 'Consultation completed', queue_skipped: 'Marked absent when called', queue_recalled: 'Called back into the queue',
+  token_expired: 'Token expired unused', consultation_started: 'Consultation started', consultation_completed: 'Consultation completed', queue_skipped: 'Marked absent when called', arrived: 'Arrived at the hospital', appointment_delayed: 'Doctor moved your turn back', appointment_delay_cleared: 'Delay cleared', token_extended: 'Token validity extended', token_reissued: 'Token code re-issued', walk_in_registered: 'Registered at the front desk', queue_recalled: 'Called back into the queue',
   queue_delay: 'Doctor reported a delay', queue_break: 'Doctor took a break', queue_resumed: 'Doctor is available again', queue_paused: 'Queue paused by the doctor', queue_closed: 'Queue closed by the doctor', refund_created: 'Refund created', completed: 'Appointment completed',
 };
 

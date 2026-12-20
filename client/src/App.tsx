@@ -14,6 +14,7 @@ const QueueBoard = lazy(() => import('./pages/QueueBoard'));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
 const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
 const AccountantDashboard = lazy(() => import('./pages/AccountantDashboard'));
+const ReceptionDashboard = lazy(() => import('./pages/ReceptionDashboard'));
 const FounderDashboard = lazy(() => import('./pages/FounderDashboard'));
 
 function Protected({ role, children }: { role: Role; children: ReactNode }) {
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="booking/:id/receipt" element={<Protected role="patient"><Receipt /></Protected>} />
             <Route path="patient" element={<Protected role="patient"><PatientDashboard /></Protected>} />
             <Route path="doctor" element={<Protected role="doctor"><DoctorDashboard /></Protected>} />
+            <Route path="reception" element={<Protected role="receptionist"><ReceptionDashboard /></Protected>} />
             <Route path="accountant" element={<Protected role="accountant"><AccountantDashboard /></Protected>} />
             <Route path="founder" element={<Protected role="founder"><FounderDashboard /></Protected>} />
             <Route path="*" element={<NotFound />} />

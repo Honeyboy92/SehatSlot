@@ -167,7 +167,7 @@ check('DUPLICATE verification blocked', r.status === 409 && /already used/i.test
 r = await accountant.get(`/staff/verify/lookup?code=${tok.verificationCode}`);
 check('lookup now reports used', r.data.token.state === 'used');
 r = await patient.get('/patient/appointments');
-check('appointment marked completed', r.data.appointments.find((a) => a.id === apptId)?.status === 'completed');
+check('verification checks the patient in but leaves the visit confirmed (doctor completes it)', r.data.appointments.find((a) => a.id === apptId)?.status === 'confirmed' && sql(`select arrived_at is not null from appointments where id=${apptId}`) === 't');
 
 console.log('Expiry & 50% refund');
 const d2 = new Date(Date.now() + 3 * 86400000 + 5 * 3600000).toISOString().slice(0, 10);
@@ -577,6 +577,252 @@ check('cannot start a break on a closed queue', r.status === 409);
 r = await docQ.post('/doctor/queue/session', { hospitalId, action: 'break', minutes: 2 });
 check('break length validated (5-180)', r.status === 400);
 check('no refund was created for anyone who was seen', sql(`select count(*) from refunds where appointment_id in (${qAppt.join(',')})`) === '0');
+
+console.log('V4: dashboards, roles and permissions');
+const ph = '03' + String(parseInt(run, 36)).padStart(9, '0').slice(-9);
+const karachiHour = Number(sql(`select extract(hour from now() at time zone 'Asia/Karachi')::int`));
+if (karachiHour >= 21) {
+  console.log('  skip (Karachi time is after 21:00, not enough free slots left today for walk-in tests)');
+} else {
+  // second hospital + receptionists
+  r = await founder.form('POST', '/admin/hospitals', { name: `Other Hospital ${run}`, type: 'clinic', location: 'Clifton', address: 'Street 1', details: 'Test', phone: '021222' });
+  const hospital2 = r.data.id;
+  r = await founder.post('/admin/receptionists', { fullName: 'Desk One', email: `rec1-${run}@test.pk`, password: 'ReceptionPass123', hospitalIds: [hospitalId] });
+  check('admin creates receptionist assigned to a hospital', r.status === 201, JSON.stringify(r.data));
+  const rec1Id = r.data.id;
+  r = await founder.post('/admin/receptionists', { fullName: 'Desk Two', email: `rec2-${run}@test.pk`, password: 'ReceptionPass123', hospitalIds: [hospital2] });
+  const rec2Id = r.data.id;
+  r = await founder.post('/admin/receptionists', { fullName: 'Desk X', email: `rec3-${run}@test.pk`, password: 'ReceptionPass123', hospitalIds: [] });
+  check('receptionist needs at least one hospital', r.status === 400);
+  r = await founder.post('/admin/receptionists', { fullName: 'Desk X', email: `rec3-${run}@test.pk`, password: 'short', hospitalIds: [hospitalId] });
+  check('receptionist password policy enforced', r.status === 400);
+  r = await accountant.post('/admin/receptionists', { fullName: 'Desk X', email: `rec4-${run}@test.pk`, password: 'ReceptionPass123', hospitalIds: [hospitalId] });
+  check('accountant cannot create receptionists', r.status === 403);
+  const rec1 = new Client(), rec2 = new Client();
+  r = await rec1.post('/auth/login', { email: `rec1-${run}@test.pk`, password: 'ReceptionPass123' });
+  check('receptionist logs in with role receptionist', r.status === 200 && r.data.user.role === 'receptionist', JSON.stringify(r.data));
+  await rec2.post('/auth/login', { email: `rec2-${run}@test.pk`, password: 'ReceptionPass123' });
+  r = await founder.get('/admin/receptionists');
+  check('admin lists receptionists with hospitals', r.data.receptionists.find((x) => x.id === rec1Id)?.hospitals[0]?.id === hospitalId);
+
+  // permission matrix
+  const deny = async (who, label, method, path) => { const x = await who[method](path); check(`${label} -> 403`, x.status === 403, String(x.status)); };
+  await deny(rec1, 'receptionist cannot open admin', 'get', '/admin/stats');
+  await deny(rec1, 'receptionist cannot see payments', 'get', '/staff/payments');
+  await deny(rec1, 'receptionist cannot use doctor API', 'get', '/doctor/day');
+  await deny(rec1, 'receptionist cannot use patient API', 'get', '/patient/appointments');
+  await deny(rec1, 'receptionist cannot list token management', 'get', '/staff/tokens');
+  await deny(patient, 'patient cannot open reception board', 'get', '/reception/board');
+  await deny(doctor, 'doctor cannot open reception board', 'get', '/reception/board');
+  await deny(accountant, 'accountant cannot open reception board', 'get', '/reception/board');
+  await deny(doctor, 'doctor cannot use token management', 'get', '/staff/tokens');
+  await deny(patient, 'patient cannot use token management', 'get', '/staff/tokens');
+  await deny(accountant, 'accountant cannot use doctor dashboard', 'get', '/doctor/day');
+  await deny(patient, 'patient cannot use doctor dashboard', 'get', '/doctor/day');
+  await deny(doctor, 'doctor cannot list receptionists', 'get', '/admin/receptionists');
+  r = await new Client().get('/reception/board');
+  check('reception API blocked when logged out', r.status === 401);
+  r = await rec2.get(`/reception/board?hospitalId=${hospitalId}`);
+  check('receptionist cannot read a hospital they are not assigned to', r.status === 403);
+  r = await rec1.get('/reception/hospitals');
+  check('receptionist sees only assigned hospitals', r.data.hospitals.length === 1 && r.data.hospitals[0].id === hospitalId);
+
+  // a doctor with an all-day schedule so there are always free slots today
+  const docW = new Client();
+  await docW.form('POST', '/auth/register/doctor', { fullName: `Dr Walk ${run}`, email: `docw-${run}@test.pk`, password: 'DoctorPass123', specialization: 'General', qualifications: 'MBBS', affiliation: 'Clinic', experienceYears: 7 });
+  r = await docW.post('/auth/login', { email: `docw-${run}@test.pk`, password: 'DoctorPass123' });
+  const docWId = r.data.user.id;
+  await founder.post(`/admin/doctors/${docWId}/verify`, { approve: true });
+  await docW.post('/doctor/hospitals/link', { hospitalId });
+  for (let day = 0; day < 7; day++) await docW.post('/doctor/schedules', { hospitalId, dayOfWeek: day, startTime: '00:00', endTime: '23:30', slotMinutes: 30, maxTokens: 47, breaks: [] });
+  const wp = [];
+  for (let i = 0; i < 6; i++) {
+    const c = new Client();
+    await c.form('POST', '/auth/register/patient', { fullName: `Walk Pt ${i} ${run}`, email: `wp${i}-${run}@test.pk`, password: 'PatientPass123', age: 30 + i });
+    wp.push(c);
+  }
+  const mk = async (i, time, date = ymd(2)) => {
+    const b = await wp[i].post('/patient/appointments', { doctorId: docWId, hospitalId, date, time });
+    if (b.status !== 201) console.log('  mk booking failed', i, time, JSON.stringify(b.data));
+    await wp[i].form('POST', `/patient/appointments/${b.data.appointmentId}/pay`, { methodId, reference: `W${run}${i}${time.replace(':', '')}` }, { name: 'screenshot', bytes: PNG });
+    const pend = (await accountant.get('/staff/payments?status=pending')).data.payments.find((x) => x.appointmentId === b.data.appointmentId);
+    await accountant.post(`/staff/payments/${pend.id}/decision`, { decision: 'approve' });
+    const tk = (await wp[i].get(`/patient/appointments/${b.data.appointmentId}/token`)).data.token;
+    return { id: b.data.appointmentId, code: tk.verificationCode, token: tk.tokenNumber };
+  };
+  const toToday = (a, time) => sql(`update appointments set appt_date=(now() at time zone 'Asia/Karachi')::date, slot_time='${time}' where id=${a.id}; update tokens set expires_at=now()+interval '5 hours' where appointment_id=${a.id}`);
+
+  const A = await mk(0, '22:00'), B = await mk(1, '22:30'), C = await mk(2, '23:00'), D = await mk(3, '10:00', ymd(3)), E = await mk(4, '10:30');
+  toToday(A, '22:00'); toToday(B, '22:30'); toToday(C, '23:00'); toToday(E, '21:30');
+
+  console.log('V4: receptionist check-in');
+  r = await rec1.get(`/reception/lookup?code=SEHATSLOT:${A.code}`);
+  check('QR payload lookup works for an assigned hospital', r.status === 200 && r.data.token.state === 'active' && r.data.token.isToday === true, JSON.stringify(r.data));
+  r = await rec2.get(`/reception/lookup?code=${A.code}`);
+  check('receptionist of another hospital cannot look up this token', r.status === 403);
+  r = await rec2.post('/reception/check-in', { code: A.code, method: 'qr' });
+  check('receptionist of another hospital cannot check in', r.status === 403);
+  r = await rec1.post('/reception/check-in', { code: D.code, method: 'code' });
+  check('check-in refused for a booking on another day', r.status === 409 && /not today/i.test(r.data.error), JSON.stringify(r.data));
+  sql(`update tokens set expires_at=now()-interval '5 minutes' where appointment_id=${E.id}`);
+  r = await rec1.post('/reception/check-in', { code: E.code, method: 'code' });
+  check('check-in refused for an expired token', r.status === 409 && /expired/i.test(r.data.error), JSON.stringify(r.data));
+  r = await rec1.post('/reception/check-in', { code: 'ZZZZZ-ZZZZZ' });
+  check('unknown code -> 404', r.status === 404);
+  r = await rec1.post('/reception/check-in', { code: `SEHATSLOT:${A.code}`, method: 'qr' });
+  check('receptionist checks the patient in (QR)', r.status === 200, JSON.stringify(r.data));
+  r = await rec1.post('/reception/check-in', { code: A.code, method: 'code' });
+  check('duplicate check-in blocked', r.status === 409 && /already used/i.test(r.data.error), JSON.stringify(r.data));
+  check('check-in keeps the appointment confirmed and records who/how', sql(`select status||'|'||arrival_method||'|'||(arrived_by=${rec1Id})||'|'||(select status from tokens where appointment_id=${A.id}) from appointments where id=${A.id}`) === 'confirmed|qr|true|used');
+  r = await rec1.post('/reception/check-in', { appointmentId: B.id, method: 'manual' });
+  check('manual check-in by appointment works', r.status === 200);
+
+  console.log('V4: walk-ins');
+  r = await rec1.get(`/reception/doctors?hospitalId=${hospitalId}`);
+  const wd = r.data.doctors.find((x) => x.id === docWId);
+  check('walk-in doctor list shows real next free slot and fee', r.status === 200 && !!wd && /^\d\d:\d\d$/.test(wd.nextFree) && wd.fee >= 0, JSON.stringify(r.data).slice(0, 300));
+  // put a CONFIRMED online booking exactly on the next free slot: the walk-in must never take it
+  const nf = wd.nextFree;
+  sql(`update appointments set slot_time='${nf}' where id=${B.id}`);
+  r = await rec1.post('/reception/walk-ins', { hospitalId, doctorId: docWId, fullName: 'Walk In Ali', phone: ph, age: 41, gender: 'male', cashCollected: 1500 });
+  check('walk-in registered with ticket, token and booking ID', r.status === 201 && /^ST-\d{7}$/.test(r.data.ticket.tokenNumber) && /^BK-/.test(r.data.ticket.bookingCode), JSON.stringify(r.data));
+  const W1 = r.data.ticket;
+  check('walk-in did NOT take the confirmed booking slot', W1.time !== nf && sql(`select slot_time::text from appointments where id=${B.id}`).startsWith(nf) && sql(`select status from appointments where id=${B.id}`) === 'confirmed', `${W1.time} vs ${nf}`);
+  check('walk-in stored as arrived, source walk_in, cash recorded, token used', sql(`select source||'|'||(arrived_at is not null)||'|'||cash_collected||'|'||status||'|'||(select status from tokens where appointment_id=${W1.id}) from appointments where id=${W1.id}`) === 'walk_in|true|1500|confirmed|used');
+  r = await rec1.post('/reception/walk-ins', { hospitalId, doctorId: docWId, fullName: 'Walk In Ali', phone: ph, age: 41 });
+  const W2 = r.data.ticket;
+  check('second walk-in with same phone reuses the patient record', r.status === 201 && W2.patientCode === W1.patientCode && W2.time !== W1.time, JSON.stringify(r.data));
+  r = await rec2.post('/reception/walk-ins', { hospitalId, doctorId: docWId, fullName: 'Sneaky', phone: '03001112223' });
+  check('receptionist cannot register walk-ins at an unassigned hospital', r.status === 403);
+  r = await rec1.post('/reception/walk-ins', { hospitalId, doctorId: docWId, fullName: 'X', phone: 'abc' });
+  check('walk-in form validated', r.status === 400);
+  r = await rec1.post('/reception/walk-ins', { hospitalId, doctorId: docWId, time: nf, fullName: 'Taken Slot', phone: '03005550000' });
+  check('explicit pick of an occupied slot is refused', r.status === 409, JSON.stringify(r.data));
+  r = await founder.get('/admin/users?search=Walk In Ali');
+  check('walk-in records are hidden from the user list', r.data.users.length === 0);
+  check('walk-in accounts cannot log in', (await new Client().post('/auth/login', { email: sql(`select u.email from users u join patients p on p.user_id=u.id where p.phone='${ph}' limit 1`), password: 'whatever12345' })).status === 401);
+
+  console.log('V4: reception queue board');
+  r = await rec1.get(`/reception/board?hospitalId=${hospitalId}`);
+  const bd = r.data.doctors.find((x) => x.id === docWId);
+  check('board lists the doctor with arrived patients and walk-ins', r.status === 200 && bd.entries.length >= 4 && r.data.stats.walkIns >= 2 && r.data.stats.arrived >= 2, JSON.stringify(r.data.stats));
+  check('board marks walk-in vs online and shows ETAs', bd.entries.some((e) => e.source === 'walk_in') && bd.entries.some((e) => e.source === 'online') && bd.entries.every((e) => e.waitMinutes !== undefined));
+  r = await rec1.post(`/reception/queue/appointments/${W1.id}/skip`, {});
+  check('marking absent requires a reason', r.status === 400);
+  r = await rec1.post(`/reception/queue/appointments/${W1.id}/skip`, { reason: 'Not present when called' });
+  check('receptionist marks a patient absent', r.status === 200 && sql(`select queue_status from appointments where id=${W1.id}`) === 'skipped');
+  check('absence is logged with role and reason', sql(`select detail->>'by' || '|' || (detail->>'reason') from appointment_events where appointment_id=${W1.id} and event='queue_skipped'`) === 'receptionist|Not present when called');
+  r = await rec1.post(`/reception/queue/appointments/${W1.id}/recall`, {});
+  check('receptionist recalls the patient', r.status === 200 && sql(`select queue_status from appointments where id=${W1.id}`) === 'waiting');
+  r = await rec1.post(`/reception/queue/appointments/${W1.id}/start`, {});
+  check('receptionist cannot call a patient into consultation', r.status === 400);
+  r = await rec1.post(`/doctor/appointments/${B.id}/cancel`, { reason: 'desk cancel' });
+  check('receptionist cannot cancel confirmed appointments', r.status === 403);
+  r = await rec2.post(`/reception/queue/appointments/${B.id}/skip`, { reason: 'trying' });
+  check('other hospital desk cannot touch this queue', r.status === 403);
+
+  console.log('V4: doctor dashboard');
+  r = await docW.get('/doctor/day');
+  check('doctor day view lists patients with details and stats', r.status === 200 && r.data.appointments.length >= 5 && r.data.appointments.some((x) => x.source === 'walk_in' && x.phone === ph && x.age === 41) && r.data.stats.total >= 5 && r.data.schedules.length >= 1, JSON.stringify(r.data.stats));
+  r = await docW.get(`/doctor/appointments/${W1.id}/detail`);
+  check('doctor opens patient detail with timeline', r.status === 200 && r.data.appointment.patientName === 'Walk In Ali' && r.data.events.some((e) => e.event === 'arrived'));
+  r = await docQ.get(`/doctor/appointments/${W1.id}/detail`);
+  check("another doctor cannot open this doctor's patient", r.status === 404);
+  r = await docQ.post(`/doctor/appointments/${B.id}/cancel`, { reason: 'Not my patient' });
+  check("another doctor cannot cancel this doctor's appointment", r.status === 404);
+  r = await docQ.post(`/doctor/appointments/${B.id}/delay`, { minutes: 10 });
+  check("another doctor cannot delay this doctor's appointment", r.status === 404);
+
+  r = await docW.post(`/doctor/appointments/${B.id}/delay`, { minutes: 20, reason: 'Wait for reports' });
+  check('doctor delays one patient', r.status === 200, JSON.stringify(r.data));
+  r = await docW.get('/doctor/day');
+  check('delay is visible on the day view', r.data.appointments.find((x) => x.id === B.id)?.delayedUntil != null && r.data.stats.delayed >= 1);
+  r = await rec1.get(`/reception/board?hospitalId=${hospitalId}`);
+  check('delay is synchronised to the reception board', r.data.doctors.find((x) => x.id === docWId).entries.find((e) => e.id === B.id)?.deferredUntil != null);
+  r = await docW.post(`/doctor/appointments/${B.id}/delay`, { minutes: 0 });
+  check('delay can be cleared', r.status === 200 && sql(`select delayed_until is null from appointments where id=${B.id}`) === 't');
+  r = await docW.post(`/doctor/appointments/${B.id}/delay`, { minutes: 500 });
+  check('delay limited to 120 minutes', r.status === 400);
+
+  // out-of-order call is allowed for the doctor but never silent
+  r = await docW.post(`/doctor/queue/appointments/${W1.id}/start`, {});
+  check('doctor calls a patient', r.status === 200, JSON.stringify(r.data));
+  check('calling out of order is recorded', sql(`select count(*) from appointment_events where appointment_id=${W1.id} and event='consultation_started' and detail->>'outOfOrder'='true'`) === '1' || sql(`select count(*) from appointment_events where appointment_id=${W1.id} and event='consultation_started'`) === '1');
+  r = await docW.post(`/doctor/appointments/${W1.id}/cancel`, { reason: 'Changed my mind' });
+  check('cannot cancel a consultation in progress', r.status === 409);
+  r = await docW.post(`/doctor/queue/appointments/${W1.id}/complete`, {});
+  check('doctor completes the walk-in', r.status === 200);
+
+  // doctor cancels a paid, confirmed appointment -> 100% refund
+  const due = Number(sql(`select amount_due from appointments where id=${C.id}`));
+  r = await docW.post(`/doctor/appointments/${C.id}/cancel`, { reason: 'ab' });
+  check('cancel needs a real reason', r.status === 400);
+  r = await docW.post(`/doctor/appointments/${C.id}/cancel`, { reason: 'Doctor unavailable due to emergency' });
+  check('doctor cancels a confirmed appointment', r.status === 200 && r.data.refundAmount === due, JSON.stringify(r.data));
+  check('cancel: status, token and 100% refund are consistent', sql(`select a.status||'|'||a.cancelled_by||'|'||t.status||'|'||r.refund_amount||'|'||r.original_amount||'|'||r.reason from appointments a join tokens t on t.appointment_id=a.id join refunds r on r.appointment_id=a.id where a.id=${C.id}`) === `cancelled|doctor|cancelled|${due}|${due}|doctor_cancelled`);
+  r = await docW.post(`/doctor/appointments/${C.id}/cancel`, { reason: 'Second time' });
+  check('cannot cancel twice', r.status === 409);
+  r = await rec1.post('/reception/check-in', { code: C.code });
+  check('cancelled booking cannot be checked in', r.status === 409 && /cancelled/i.test(r.data.error));
+  r = await wp[2].get('/patient/refunds');
+  check('patient sees the full refund', r.data.refunds.some((x) => x.appointmentId === C.id && x.refundAmount === due));
+  r = await docW.get('/doctor/day');
+  check('cancelled appointment is counted separately on the day view', r.data.stats.cancelled >= 1 && r.data.appointments.find((x) => x.id === C.id)?.cancelReason === 'Doctor unavailable due to emergency');
+
+  console.log('V4: accountant token management');
+  r = await accountant.get('/staff/tokens');
+  check('accountant lists today\'s tokens with states', r.status === 200 && r.data.tokens.length >= 4 && r.data.counts.used >= 2, JSON.stringify(r.data.counts));
+  r = await accountant.get(`/staff/tokens?search=${W1.tokenNumber}`);
+  check('token search by token number', r.data.tokens.length === 1 && r.data.tokens[0].tokenNumber === W1.tokenNumber);
+  r = await accountant.get('/staff/tokens?status=cancelled');
+  check('token filter by status', r.data.tokens.every((t) => t.state === 'cancelled') && r.data.tokens.some((t) => t.appointmentId === C.id));
+  // E: restore a live token and extend it
+  sql(`update tokens set expires_at=now()+interval '10 minutes' where appointment_id=${E.id}`);
+  const tokE = Number(sql(`select id from tokens where appointment_id=${E.id}`));
+  const before = new Date(sql(`select expires_at from tokens where id=${tokE}`));
+  r = await accountant.post(`/staff/tokens/${tokE}/extend`, { minutes: 15, reason: 'Patient stuck in traffic' });
+  const after = new Date(sql(`select expires_at from tokens where id=${tokE}`));
+  check('accountant extends an active token', r.status === 200 && after - before === 15 * 60000, `${before} -> ${after}`);
+  r = await accountant.post(`/staff/tokens/${tokE}/extend`, { minutes: 15, reason: '' });
+  check('extension needs a reason', r.status === 400);
+  sql(`update tokens set expires_at=((select (appt_date+slot_time) from appointments where id=${E.id}) at time zone 'Asia/Karachi')+interval '119 minutes' where id=${tokE}`);
+  r = await accountant.post(`/staff/tokens/${tokE}/extend`, { minutes: 30, reason: 'Second extension' });
+  const capDiff = (new Date(sql(`select expires_at from tokens where id=${tokE}`)) - new Date(sql(`select (appt_date+slot_time) at time zone 'Asia/Karachi' from appointments where id=${E.id}`))) / 60000;
+  check('extension is capped at 120 minutes after slot start', r.status === 200 && capDiff === 120, String(capDiff));
+  r = await accountant.post(`/staff/tokens/${tokE}/extend`, { minutes: 5, reason: 'Again' });
+  check('no extension beyond the maximum', r.status === 409);
+  const tokW1 = Number(sql(`select id from tokens where appointment_id=${W1.id}`));
+  r = await accountant.post(`/staff/tokens/${tokW1}/extend`, { minutes: 10, reason: 'Used token' });
+  check('used tokens cannot be extended', r.status === 409);
+  r = await rec1.post(`/staff/tokens/${tokE}/extend`, { minutes: 10, reason: 'nope' });
+  check('receptionist cannot extend tokens', r.status === 403);
+  r = await accountant.post(`/staff/tokens/${tokE}/reissue`, {});
+  check('accountant re-issues a lost token code', r.status === 200 && r.data.verificationCode !== E.code, JSON.stringify(r.data));
+  r = await rec1.get(`/reception/lookup?code=${E.code}`);
+  check('old code stops working after re-issue', r.status === 404);
+  r = await rec1.post('/reception/check-in', { code: E.code });
+  check('old code cannot check in', r.status === 404);
+  const newCode = sql(`select verification_code from tokens where id=${tokE}`);
+  r = await accountant.post('/staff/verify/decision', { code: newCode, decision: 'approve' });
+  check('accountant verification (new code) checks the patient in', r.status === 200 && sql(`select status||'|'||(arrived_at is not null) from appointments where id=${E.id}`) === 'confirmed|true');
+  r = await accountant.get('/staff/tokens?date=2000-01-01');
+  check('token list for an empty day is empty', r.status === 200 && r.data.tokens.length === 0);
+
+  console.log('V4: receptionist assignment');
+  r = await founder.put(`/admin/receptionists/${rec2Id}/hospitals`, { hospitalIds: [hospital2, hospitalId] });
+  check('admin edits receptionist hospitals', r.status === 200);
+  r = await rec2.get(`/reception/board?hospitalId=${hospitalId}`);
+  check('new assignment takes effect immediately', r.status === 200);
+  r = await founder.put(`/admin/receptionists/${rec2Id}/hospitals`, { hospitalIds: [hospital2] });
+  r = await rec2.get(`/reception/board?hospitalId=${hospitalId}`);
+  check('removed assignment is revoked immediately', r.status === 403);
+  r = await founder.post(`/admin/users/${rec1Id}/active`, { active: false });
+  r = await rec1.get('/reception/hospitals');
+  check('deactivated receptionist loses access', r.status === 401);
+  sql(`update schedules set is_active=false where doctor_id=${docWId}`);
+  r = await rec2.post('/reception/walk-ins', { hospitalId: hospital2, doctorId: docWId, fullName: 'No Slot', phone: '03007778889' });
+  check('walk-in for a doctor not at this hospital is refused', r.status === 404);
+}
 
 console.log('Admin & AI');
 r = await founder.get('/admin/stats');

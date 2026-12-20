@@ -370,3 +370,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_one_consult_per_doctor ON appointments (doc
 CREATE INDEX IF NOT EXISTS idx_appt_queue ON appointments (doctor_id, hospital_id, appt_date) WHERE status IN ('confirmed','completed');
 -- Legacy rows: anything already verified at reception before queues existed counts as arrived
 UPDATE appointments a SET arrived_at = t.verified_at FROM tokens t WHERE t.appointment_id=a.id AND t.status='used' AND a.arrived_at IS NULL;
+
+-- v4: receptionist role, arrivals, walk-ins, per-appointment delay
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'receptionist';
+CREATE TABLE IF NOT EXISTS receptionist_hospitals (
+  user_id     INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  hospital_id INT NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, hospital_id)
+);
+ALTER TABLE receptionist_hospitals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_walk_in BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS gender TEXT;
+DO $$ BEGIN
+  ALTER TABLE patients ADD CONSTRAINT patients_gender_check CHECK (gender IS NULL OR gender IN ('male','female','other'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE INDEX IF NOT EXISTS idx_patients_phone ON patients (phone) WHERE phone IS NOT NULL;
+
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'online';
+DO $$ BEGIN
+  ALTER TABLE appointments ADD CONSTRAINT appointments_source_check CHECK (source IN ('online','walk_in'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS arrived_by INT REFERENCES users(id);
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS arrival_method TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS registered_by INT REFERENCES users(id);
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cash_collected INT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS delayed_until TIMESTAMPTZ;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS delay_reason TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancelled_by TEXT;
+
+ALTER TABLE tokens ADD COLUMN IF NOT EXISTS extended_minutes INT NOT NULL DEFAULT 0;

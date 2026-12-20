@@ -1,16 +1,17 @@
 import { FormEvent, useState } from 'react';
-import { Radio, CalendarClock, Check, ClipboardList, Hospital, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
+import { DoctorToday } from '../components/DoctorToday';
 import { QueueConsole } from '../components/QueuePanels';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
-type Tab = 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile';
+type Tab = 'today' | 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile';
 
 export default function DoctorDashboard() {
-  const [tab, setTab] = useState<Tab>('appointments');
+  const [tab, setTab] = useState<Tab>('today');
   const profile = useLoad(() => api.get<{ profile: any }>('/doctor/profile'));
   const p = profile.data?.profile;
 
@@ -29,6 +30,7 @@ export default function DoctorDashboard() {
         </div>
       )}
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+        { id: 'today', label: 'Today', icon: <CalendarDays className="h-4 w-4" /> },
         { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
         { id: 'appointments', label: 'Appointments', icon: <ClipboardList className="h-4 w-4" /> },
         { id: 'schedule', label: 'Schedule', icon: <CalendarClock className="h-4 w-4" /> },
@@ -37,6 +39,7 @@ export default function DoctorDashboard() {
         { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
       ]} />
       <div className="mt-5">
+        {tab === 'today' && <DoctorToday />}
         {tab === 'queue' && <QueueConsole />}
         {tab === 'appointments' && <Appointments />}
         {tab === 'schedule' && <Schedule />}

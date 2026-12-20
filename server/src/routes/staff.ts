@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { audit, q, q1, tx } from '../db';
 import { env } from '../env';
 import { requireAuth, requireRole, validate } from '../middleware';
-import { HttpError, normalizeCode, wrap } from '../util';
+import { HttpError, isUniqueViolation, newVerificationCode, normalizeCode, wrap } from '../util';
+import { checkIn } from '../checkin';
 import { issueToken, logEvent, TOKEN_FROM, TOKEN_SELECT } from '../tokens';
 import { getPolicy } from '../settings';
 import { karachiDay, loadQueues, stretchLiveTokens } from '../queue';
@@ -101,27 +102,101 @@ staffRouter.post('/verify/decision', wrap(async (req, res) => {
   const d = validate(z.object({ code: z.string().trim().min(5).max(40), decision: z.enum(['approve', 'reject']), note: z.string().trim().max(300).optional().default('') }), req.body);
   const code = normalizeCode(d.code);
   if (d.decision === 'reject' && d.note.length < 3) throw new HttpError(400, 'Please give a reason for rejecting this token');
-  await tx(async (c) => {
-    // The conditional UPDATE is the duplicate-verification guard: it only matches a token that is still active and not expired.
-    const upd = await c.query(
-      d.decision === 'approve'
-        ? `UPDATE tokens SET status='used', verified_by=$2, verified_at=now() WHERE verification_code=$1 AND status='active' AND expires_at > now() RETURNING appointment_id`
-        : `UPDATE tokens SET status='rejected', verified_by=$2, verified_at=now() WHERE verification_code=$1 AND status='active' AND expires_at > now() RETURNING appointment_id`,
-      [code, req.user!.id]
-    );
-    if (!upd.rows[0]) {
-      const t = await c.query(`SELECT t.status, t.expires_at < now() AS past, t.verified_at FROM tokens t WHERE verification_code=$1`, [code]);
-      const row = t.rows[0];
-      if (!row) throw new HttpError(404, 'No token found for this code');
-      if (row.status === 'used') throw new HttpError(409, `Already used - this token was verified at ${new Date(row.verified_at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi' })}. Duplicate verification is not allowed.`);
-      if (row.status === 'rejected') throw new HttpError(409, 'This token was already rejected.');
-      if (row.status === 'cancelled') throw new HttpError(409, 'This booking was cancelled by the patient. The token is no longer valid.');
-      throw new HttpError(409, 'This token has expired and can no longer be used.');
-    }
-    await c.query(`UPDATE appointments SET status=$2, arrived_at=CASE WHEN $2='completed' THEN COALESCE(arrived_at, now()) ELSE arrived_at END WHERE id=$1`, [upd.rows[0].appointment_id, d.decision === 'approve' ? 'completed' : 'rejected']);
-  });
+  if (d.decision === 'approve') {
+    // Approving only checks the patient in (same rules as the receptionist desk); the visit itself is completed by the doctor.
+    await checkIn({ code, by: req.user!.id, method: 'staff', requireToday: false });
+  } else {
+    await tx(async (c) => {
+      const upd = await c.query(
+        `UPDATE tokens SET status='rejected', verified_by=$2, verified_at=now() WHERE verification_code=$1 AND status='active' AND expires_at > now() RETURNING appointment_id`,
+        [code, req.user!.id]
+      );
+      if (!upd.rows[0]) {
+        const t = await c.query(`SELECT t.status, t.verified_at FROM tokens t WHERE verification_code=$1`, [code]);
+        const row = t.rows[0];
+        if (!row) throw new HttpError(404, 'No token found for this code');
+        if (row.status === 'used') throw new HttpError(409, `Already used - this token was verified at ${new Date(row.verified_at).toLocaleString('en-GB', { timeZone: 'Asia/Karachi' })}.`);
+        if (row.status === 'rejected') throw new HttpError(409, 'This token was already rejected.');
+        if (row.status === 'cancelled') throw new HttpError(409, 'This booking was cancelled. The token is no longer valid.');
+        throw new HttpError(409, 'This token has expired and can no longer be used.');
+      }
+      await c.query(`UPDATE appointments SET status='rejected' WHERE id=$1`, [upd.rows[0].appointment_id]);
+      await logEvent(c, upd.rows[0].appointment_id, 'token_rejected', { note: d.note });
+    });
+  }
   await audit(req.user!.id, `token_${d.decision}`, `${code} ${d.note}`.trim());
   res.json({ ok: true });
+}));
+
+// ---------- Token management ----------
+staffRouter.get('/tokens', wrap(async (req, res) => {
+  const today = await karachiDay();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date)) ? String(req.query.date) : today;
+  const status = ['active', 'used', 'expired', 'cancelled', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : null;
+  const search = String(req.query.search || '').trim().toLowerCase();
+  const rows = await q<any>(
+    `SELECT ${TOKEN_SELECT}, ${STATE} AS state, a.arrived_at AS "arrivedAt", a.arrival_method AS "arrivalMethod", a.source,
+            a.queue_status AS "queueStatus", t.extended_minutes AS "extendedMinutes"
+     ${TOKEN_FROM}
+     WHERE a.appt_date=$1 AND ($2::text IS NULL OR (${STATE})=$2)
+       AND ($3='' OR lower(t.token_number) LIKE '%'||$3||'%' OR lower(t.verification_code) LIKE '%'||$3||'%' OR lower(pu.full_name) LIKE '%'||$3||'%' OR lower(p.patient_code) LIKE '%'||$3||'%' OR lower(COALESCE(a.booking_code,'')) LIKE '%'||$3||'%')
+     ORDER BY a.slot_time, a.id LIMIT 500`,
+    [date, status, search]
+  );
+  const counts: Record<string, number> = { active: 0, used: 0, expired: 0, cancelled: 0, rejected: 0 };
+  for (const r of rows) counts[r.state] = (counts[r.state] ?? 0) + 1;
+  res.json({ date, today, tokens: rows, counts });
+}));
+
+/** Extends an ACTIVE token's validity, never beyond 120 minutes after the slot starts (the platform maximum). */
+staffRouter.post('/tokens/:id/extend', wrap(async (req, res) => {
+  const d = validate(z.object({ minutes: z.coerce.number().int().min(5).max(60), reason: z.string().trim().min(3, 'Please give a reason').max(160) }), req.body);
+  const out = await tx(async (c) => {
+    const r = await c.query(
+      `SELECT t.id, t.status, t.expires_at, a.id AS appt_id, a.status AS appt_status,
+              ((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') + interval '120 minutes' AS cap
+       FROM tokens t JOIN appointments a ON a.id=t.appointment_id WHERE t.id=$1 FOR UPDATE OF t`,
+      [req.params.id]
+    );
+    const t = r.rows[0];
+    if (!t) throw new HttpError(404, 'Token not found');
+    if (t.status !== 'active' || t.appt_status !== 'confirmed') throw new HttpError(409, `Only an active token can be extended (this one is ${t.status}).`);
+    const u = await c.query(
+      `UPDATE tokens SET expires_at = LEAST(expires_at + ($2 || ' minutes')::interval, $3::timestamptz), extended_minutes = extended_minutes + $2::int WHERE id=$1 RETURNING expires_at`,
+      [t.id, String(d.minutes), t.cap]
+    );
+    if (new Date(u.rows[0].expires_at).getTime() <= new Date(t.expires_at).getTime()) throw new HttpError(409, 'This token is already at the maximum validity (120 minutes after the slot start).');
+    await logEvent(c, t.appt_id, 'token_extended', { minutes: d.minutes, reason: d.reason, by: req.user!.id });
+    return { expiresAt: u.rows[0].expires_at };
+  });
+  await audit(req.user!.id, 'token_extended', `token ${req.params.id} +${d.minutes}m`);
+  res.json({ ok: true, ...out });
+}));
+
+/** Issues a fresh verification code (e.g. the patient lost the QR). The old code stops working immediately. */
+staffRouter.post('/tokens/:id/reissue', wrap(async (req, res) => {
+  const out = await tx(async (c) => {
+    const r = await c.query(`SELECT t.id, t.status, t.expires_at, a.id AS appt_id FROM tokens t JOIN appointments a ON a.id=t.appointment_id WHERE t.id=$1 FOR UPDATE OF t`, [req.params.id]);
+    const t = r.rows[0];
+    if (!t) throw new HttpError(404, 'Token not found');
+    if (t.status !== 'active' || new Date(t.expires_at) < new Date()) throw new HttpError(409, 'Only an active, unexpired token can be re-issued.');
+    for (let i = 0; i < 8; i++) {
+      const code = newVerificationCode();
+      try {
+        await c.query('SAVEPOINT rc');
+        await c.query(`UPDATE tokens SET verification_code=$2 WHERE id=$1`, [t.id, code]);
+        await c.query('RELEASE SAVEPOINT rc');
+        await logEvent(c, t.appt_id, 'token_reissued', { by: req.user!.id });
+        return { verificationCode: code };
+      } catch (e) {
+        await c.query('ROLLBACK TO SAVEPOINT rc');
+        if (!isUniqueViolation(e)) throw e;
+      }
+    }
+    throw new HttpError(500, 'Could not generate a code, please retry');
+  });
+  await audit(req.user!.id, 'token_reissued', `token ${req.params.id}`);
+  res.json({ ok: true, ...out });
 }));
 
 // ---------- Refunds ----------

@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api';
 
-export type Role = 'patient' | 'doctor' | 'accountant' | 'founder';
+export type Role = 'patient' | 'doctor' | 'accountant' | 'receptionist' | 'founder';
 export interface User {
   id: number;
   role: Role;
@@ -45,7 +45,7 @@ const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useAuth = () => useContext(AuthCtx);
 
 export const dashboardPath = (role: Role) =>
-  role === 'patient' ? '/patient' : role === 'doctor' ? '/doctor' : role === 'accountant' ? '/accountant' : '/founder';
+  role === 'patient' ? '/patient' : role === 'doctor' ? '/doctor' : role === 'accountant' ? '/accountant' : role === 'receptionist' ? '/reception' : '/founder';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
