@@ -26,11 +26,14 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [received, setReceived] = useState('');
+  const [checked, setChecked] = useState(false);
 
   const decide = async (p: any, decision: 'approve' | 'reject', n = '') => {
     setBusy(true); setErr('');
     try {
-      await api.post(`/staff/payments/${p.id}/decision`, { decision, note: n });
+      await api.post(`/staff/payments/${p.id}/decision`, decision === 'approve' ? { decision, note: n, verifiedInProvider: checked, receivedAmount: received === '' ? undefined : Number(received) } : { decision, note: n });
+      setReceived(''); setChecked(false);
       setView(null); setRejecting(null); setNote('');
       reload(); onChange?.();
     } catch (e: any) { setErr(e.message); reload(); }
@@ -40,7 +43,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
   return (
     <div className="card">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
-        <div><h2 className="text-lg font-bold">Appointment payments</h2><p className="text-sm text-ink-500">Check the screenshot against your account, then approve to issue the token.</p></div>
+        <div><h2 className="text-lg font-bold">Appointment payments</h2><p className="text-sm text-ink-500">A screenshot is never proof. Find the transaction ID in the JazzCash / EasyPaisa / bank account, confirm the amount, then approve.</p></div>
         <FilterPills value={status} onChange={setStatus} options={['pending', 'approved', 'rejected']} />
       </div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
@@ -54,7 +57,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
               <td className="td"><div>{p.method}</div><div className="font-mono text-xs text-ink-500">{p.reference}</div></td>
               <td className="td text-xs text-ink-500">{fmtDateTime(p.createdAt)}</td>
               <td className="td"><Badge status={p.status} /></td>
-              <td className="td"><button className="btn-secondary !px-3 !py-1.5" onClick={() => { setErr(''); setView(p); }}><Eye className="h-4 w-4" /> Review</button></td>
+              <td className="td"><button className="btn-secondary !px-3 !py-1.5" onClick={() => { setErr(''); setReceived(''); setChecked(false); setView(p); }}><Eye className="h-4 w-4" /> Review</button></td>
             </tr>
           ))}
         </Table>
@@ -66,7 +69,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
               <img src={`/api/files/payments/${view.id}/screenshot`} alt="Payment screenshot" className="max-h-96 w-full object-contain" />
             </a>
             <dl className="space-y-2.5 text-sm">
-              {([['Patient', `${view.patientName} (${view.patientCode})`], ['Expected amount', rs(view.amountDue)], ['Amount submitted', rs(view.amount)], ['Method', view.method], ['Transaction ID', view.reference], ['Doctor', view.doctorName], ['Appointment', `${fmtDate(view.date)} ${fmtTime(view.time)}`]] as [string, string][]).map(([k, v]) => (
+              {([['Patient', `${view.patientName} (${view.patientCode})`], ['Expected amount', rs(view.amountDue)], ['Amount submitted', rs(view.amount)], ['Method', view.method], ['Transaction ID', view.reference], ['Paid to account', `${view.method || ''} ${view.methodAccount || ''}${view.bankName ? ` (${view.bankName})` : ''}`], ['Sender account', view.payerAccount || 'not given'], ['Paid at (patient says)', view.paidAt ? fmtDateTime(view.paidAt) : 'not given'], view.receiptNo ? ['Receipt no.', view.receiptNo] : ['Submitted', fmtDateTime(view.createdAt)], ['Doctor', view.doctorName], ['Appointment', `${fmtDate(view.date)} ${fmtTime(view.time)}`]] as [string, string][]).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3"><dt className="text-ink-500">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>
               ))}
               {view.reviewNote && <Alert kind="info">Note: {view.reviewNote}</Alert>}
@@ -74,9 +77,17 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
           </div>
           {err && <div className="mt-4"><Alert>{err}</Alert></div>}
           {view.status === 'pending' && (
-            <div className="mt-6 flex justify-end gap-3 border-t border-gray-100 pt-4">
-              <Button variant="danger" disabled={busy} onClick={() => { setRejecting(view); setView(null); }}><XCircle className="h-4 w-4" /> Reject</Button>
-              <Button loading={busy} onClick={() => decide(view, 'approve')}><CheckCircle2 className="h-4 w-4" /> Approve & issue token</Button>
+            <div className="mt-6 space-y-4 border-t border-gray-100 pt-4">
+              {view.appointmentStatus === 'cancelled' && <Alert kind="info">This booking was cancelled by the doctor/hospital. Verifying the payment here only confirms the money was received so the Refund Team can refund it - no token is issued.</Alert>}
+              <div className="rounded-xl bg-amber-50 p-4">
+                <div className="mb-2 text-sm font-bold text-amber-900">Independent verification</div>
+                <Field label="Amount you actually received (Rs)"><Input type="number" min={0} value={received} onChange={(e) => setReceived(e.target.value)} placeholder={String(view.amount)} /></Field>
+                <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I found this transaction ID in the receiving account / statement and the details match. I am not relying on the screenshot.</label>
+              </div>
+              <div className="flex justify-end gap-3">
+                <Button variant="danger" disabled={busy} onClick={() => { setRejecting(view); setView(null); }}><XCircle className="h-4 w-4" /> Reject</Button>
+                <Button loading={busy} disabled={!checked || received === ''} onClick={() => decide(view, 'approve')}><CheckCircle2 className="h-4 w-4" /> Approve payment</Button>
+              </div>
             </div>
           )}
         </Modal>
@@ -224,59 +235,28 @@ export function VerifyPanel({ onChange }: { onChange?: () => void }) {
 }
 
 // ---------- Refunds ----------
-export function RefundsPanel({ onChange }: { onChange?: () => void }) {
-  const [status, setStatus] = useState<'pending' | 'processed' | 'rejected'>('pending');
-  const { data, loading, error, reload } = useLoad(() => api.get<{ refunds: any[] }>(`/staff/refunds?status=${status}`), [status]);
-  const [act, setAct] = useState<{ r: any; decision: 'process' | 'reject' } | null>(null);
-  const [ref, setRef] = useState('');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true); setErr('');
-    try {
-      await api.post(`/staff/refunds/${act!.r.id}/decision`, { decision: act!.decision, reference: ref, note });
-      setAct(null); setRef(''); setNote(''); reload(); onChange?.();
-    } catch (x: any) { setErr(x.message); }
-    finally { setBusy(false); }
-  };
-
+export function RefundsPanel({ onChange: _onChange }: { onChange?: () => void }) {
+  const [status, setStatus] = useState<'pending' | 'approved' | 'processing' | 'processed' | 'rejected'>('pending');
+  const { data, loading, error } = useLoad(() => api.get<{ refunds: any[] }>(`/staff/refunds?status=${status}`), [status]);
   return (
     <div className="card">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
-        <div><h2 className="text-lg font-bold">Refund requests</h2><p className="text-sm text-ink-500">Expired, unfulfilled tokens are refunded 50% within 24-48 hours.</p></div>
-        <FilterPills value={status} onChange={setStatus} options={['pending', 'processed', 'rejected']} />
+        <div><h2 className="text-lg font-bold">Refund requests (read-only)</h2><p className="text-sm text-ink-500">Refunds are approved, paid and verified by the Refund Team. Expired tokens refund 50%; doctor absence and hospital cancellation refund 100%.</p></div>
+        <FilterPills value={status} onChange={setStatus} options={['pending', 'approved', 'processing', 'processed', 'rejected']} />
       </div>
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.refunds.length === 0 ? <Empty title={`No ${status} refunds`} /> : (
-        <Table head={['Patient', 'Token', 'Paid', 'Refund (50%)', 'Due', 'Status', '']}>
+        <Table head={['Patient', 'Token', 'Paid', 'Refund', 'Due', 'Status']}>
           {data!.refunds.map((r) => (
             <tr key={r.id}>
               <td className="td"><div className="font-semibold">{r.patientName}</div><div className="text-xs text-ink-500">{r.patientCode}</div></td>
               <td className="td"><div className="font-mono text-xs">{r.tokenNumber}</div><div className="text-xs text-ink-500">{fmtDate(r.date)}</div></td>
               <td className="td">{rs(r.originalAmount)}</td>
-              <td className="td font-bold text-sehat-700">{rs(r.refundAmount)}</td>
-              <td className="td text-xs">{r.status === 'pending' ? <span className={r.overdue ? 'font-bold text-red-600' : ''}>{timeLeft(r.dueBy)}</span> : r.processedAt ? fmtDateTime(r.processedAt) : '-'}</td>
-              <td className="td"><Badge status={r.overdue ? 'overdue' : r.status} />{r.refundReference && <div className="mt-1 font-mono text-xs text-ink-500">{r.refundReference}</div>}{r.note && <div className="mt-1 text-xs text-ink-500">{r.note}</div>}</td>
-              <td className="td">{r.status === 'pending' && <div className="flex gap-2"><Button className="!px-3 !py-1.5" onClick={() => { setErr(''); setAct({ r, decision: 'process' }); }}>Process</Button><Button variant="secondary" className="!px-3 !py-1.5" onClick={() => { setErr(''); setAct({ r, decision: 'reject' }); }}>Reject</Button></div>}</td>
+              <td className="td font-bold text-sehat-700">{rs(r.refundAmount)} <span className="text-xs font-normal text-ink-500">({r.refundPercent}%)</span></td>
+              <td className="td text-xs">{['pending', 'approved', 'processing'].includes(r.status) ? <span className={r.overdue ? 'font-bold text-red-600' : ''}>{timeLeft(r.dueBy)}</span> : r.processedAt ? fmtDateTime(r.processedAt) : '-'}</td>
+              <td className="td"><Badge status={r.overdue ? 'overdue' : r.status} />{r.refundReference && <div className="mt-1 font-mono text-xs text-ink-500">{r.refundReference}</div>}</td>
             </tr>
           ))}
         </Table>
-      )}
-      {act && (
-        <Modal title={act.decision === 'process' ? 'Process refund' : 'Reject refund'} onClose={() => setAct(null)}>
-          <form onSubmit={submit} className="space-y-4">
-            <p className="text-sm text-ink-700">{act.r.patientName} · refund of <strong>{rs(act.r.refundAmount)}</strong> (50% of {rs(act.r.originalAmount)})</p>
-            {act.decision === 'process' ? (
-              <Field label="Refund transaction reference" hint="Send the money first, then enter the transaction ID you received"><Input required minLength={4} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
-            ) : (
-              <Field label="Reason for rejection"><Textarea required minLength={5} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-            )}
-            {err && <Alert>{err}</Alert>}
-            <div className="flex justify-end gap-3"><Button type="button" variant="secondary" onClick={() => setAct(null)}>Cancel</Button><Button variant={act.decision === 'reject' ? 'danger' : 'primary'} loading={busy}>{act.decision === 'process' ? 'Mark as refunded' : 'Reject refund'}</Button></div>
-          </form>
-        </Modal>
       )}
     </div>
   );

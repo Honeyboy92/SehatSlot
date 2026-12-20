@@ -136,6 +136,8 @@ export function Payment() {
   const methods = useLoad(() => api.get<{ methods: any[] }>('/patient/payment-methods'));
   const [methodId, setMethodId] = useState<number | null>(null);
   const [reference, setReference] = useState('');
+  const [payerAccount, setPayerAccount] = useState('');
+  const [paidAt, setPaidAt] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -153,7 +155,7 @@ export function Payment() {
     if (!file) return setErr('Please upload a screenshot of your payment');
     setBusy(true); setErr('');
     try {
-      await api.post(`/patient/appointments/${id}/pay`, toForm({ methodId, reference, screenshot: file }));
+      await api.post(`/patient/appointments/${id}/pay`, toForm({ methodId, reference, payerAccount, paidAt: paidAt ? new Date(paidAt).toISOString() : '', screenshot: file }));
       nav(`/booking/${id}`);
     } catch (x: any) { setErr(x.message); }
     finally { setBusy(false); }
@@ -195,7 +197,7 @@ export function Payment() {
             <div className="rounded-xl bg-sehat-50 p-4 text-sm">
               <h2 className="mb-2 font-bold text-sehat-900">2. Send {rs(a.amountDue)} to</h2>
               <div className="flex items-center justify-between gap-3">
-                <div><div className="text-ink-500">{m.accountTitle}</div><div className="font-mono text-lg font-bold">{m.accountNumber}</div></div>
+                <div><div className="text-ink-500">{m.accountTitle}{m.bankName ? ` · ${m.bankName}` : ''}</div><div className="font-mono text-lg font-bold">{m.accountNumber}</div></div>
                 <button type="button" className="btn-secondary !px-3 !py-2" onClick={() => { navigator.clipboard?.writeText(m.accountNumber); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy className="h-4 w-4" /> {copied ? 'Copied' : 'Copy'}</button>
               </div>
               {m.instructions && <p className="mt-3 text-ink-700">{m.instructions}</p>}
@@ -205,6 +207,10 @@ export function Payment() {
             <h2 className="mb-3 font-bold">3. Upload proof</h2>
             <div className="space-y-4">
               <Field label="Transaction ID / reference number"><Input required minLength={4} maxLength={60} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. 12345678901" /></Field>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Your sending account (optional)" hint="Number or last digits you paid from"><Input maxLength={40} value={payerAccount} onChange={(e) => setPayerAccount(e.target.value)} /></Field>
+                <Field label="Time you paid (optional)"><Input type="datetime-local" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} /></Field>
+              </div>
               <Field label="Payment screenshot" hint="JPG, PNG or WEBP up to 4 MB">
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-gray-200 p-4 hover:border-sehat-400">
                   <Upload className="h-5 w-5 text-sehat-600" />

@@ -6,6 +6,7 @@ import { env } from '../env';
 import { requireAuth, requireRole, validate } from '../middleware';
 import { HttpError, isUniqueViolation, newVerificationCode, normalizeCode, wrap } from '../util';
 import { checkIn } from '../checkin';
+import { refundMessage } from '../refunds';
 import { issueToken, logEvent, TOKEN_FROM, TOKEN_SELECT } from '../tokens';
 import { getPolicy } from '../settings';
 import { karachiDay, loadQueues, stretchLiveTokens } from '../queue';
@@ -19,7 +20,8 @@ staffRouter.use(requireRole('accountant', 'founder'));
 staffRouter.get('/payments', wrap(async (req, res) => {
   const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
   const rows = await q(
-    `SELECT p.id, p.amount, p.reference, p.status, p.created_at AS "createdAt", p.review_note AS "reviewNote", p.reviewed_at AS "reviewedAt",
+    `SELECT p.id, p.amount, p.reference, p.status, p.payer_account AS "payerAccount", p.paid_at AS "paidAt", p.receipt_no AS "receiptNo", p.received_amount AS "receivedAmount", p.verified_in_provider AS "verifiedInProvider",
+            a.status AS "appointmentStatus", pm.account_number AS "methodAccount", pm.bank_name AS "bankName", p.created_at AS "createdAt", p.review_note AS "reviewNote", p.reviewed_at AS "reviewedAt",
             pm.name AS "method", pu.full_name AS "patientName", pt.patient_code AS "patientCode",
             a.id AS "appointmentId", a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.amount_due AS "amountDue",
             du.full_name AS "doctorName", h.name AS "hospitalName"
@@ -32,16 +34,47 @@ staffRouter.get('/payments', wrap(async (req, res) => {
 }));
 
 staffRouter.post('/payments/:id/decision', wrap(async (req, res) => {
-  const d = validate(z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().max(300).optional().default('') }), req.body);
+  const d = validate(z.object({
+    decision: z.enum(['approve', 'reject']), note: z.string().trim().max(300).optional().default(''),
+    receivedAmount: z.coerce.number().int().min(0).max(10000000).optional(), verifiedInProvider: z.boolean().optional(),
+  }), req.body);
   if (d.decision === 'reject' && d.note.length < 3) throw new HttpError(400, 'Please give a short reason so the patient can fix the problem');
   await tx(async (c) => {
-    // Conditional update: only a still-pending payment can be decided, so it can never be approved twice.
+    const cur = await c.query(`SELECT p.id, p.amount, p.status, p.appointment_id, a.status AS appt_status FROM payments p JOIN appointments a ON a.id=p.appointment_id WHERE p.id=$1 FOR UPDATE OF p`, [req.params.id]);
+    const p0 = cur.rows[0];
+    if (!p0) throw new HttpError(404, 'Payment not found');
+    if (p0.status !== 'pending') throw new HttpError(409, 'This payment has already been reviewed');
+    if (d.decision === 'approve') {
+      // A screenshot proves nothing by itself: the accountant must have seen the money in the provider account / bank statement.
+      if (!d.verifiedInProvider) throw new HttpError(400, 'Confirm that you checked this transaction ID in the JazzCash / EasyPaisa / bank account before approving. A screenshot alone is not proof of payment.');
+      if (d.receivedAmount == null) throw new HttpError(400, 'Enter the amount you actually received');
+      if (d.receivedAmount !== p0.amount) throw new HttpError(409, `Amount received (Rs ${d.receivedAmount}) does not match the amount due (Rs ${p0.amount}). Reject the payment with a reason instead of approving it.`);
+    }
     const p = await c.query(
-      `UPDATE payments SET status=$2, reviewed_by=$3, reviewed_at=now(), review_note=$4 WHERE id=$1 AND status='pending' RETURNING appointment_id`,
-      [req.params.id, d.decision === 'approve' ? 'approved' : 'rejected', req.user!.id, d.note || null]
+      `UPDATE payments SET status=$2, reviewed_by=$3, reviewed_at=now(), review_note=$4, received_amount=$5, verified_in_provider=$6,
+              receipt_no = CASE WHEN $2='approved' THEN 'PR-' || lpad(id::text, 7, '0') END
+       WHERE id=$1 AND status='pending' RETURNING appointment_id`,
+      [req.params.id, d.decision === 'approve' ? 'approved' : 'rejected', req.user!.id, d.note || null, d.decision === 'approve' ? d.receivedAmount : null, d.decision === 'approve']
     );
     if (!p.rows[0]) throw new HttpError(409, 'This payment has already been reviewed');
     const apptId = p.rows[0].appointment_id;
+    if (p0.appt_status === 'cancelled') {
+      // The booking was cancelled by the doctor/hospital while this payment was unverified: the verified result decides the refund.
+      const rf = await c.query(`SELECT id, status, refund_percent FROM refunds WHERE appointment_id=$1 FOR UPDATE`, [apptId]);
+      if (rf.rows[0]) {
+        if (d.decision === 'approve') {
+          await refundMessage(c, rf.rows[0].id, 'system', null, `Your payment of Rs ${p0.amount} has now been verified by our accountant. The Refund Team can now review your refund.`);
+        } else {
+          const left = await c.query(`SELECT COALESCE(SUM(amount),0)::int AS amt FROM payments WHERE appointment_id=$1 AND status IN ('approved','pending')`, [apptId]);
+          if (left.rows[0].amt === 0 && rf.rows[0].status === 'pending') {
+            await c.query(`UPDATE refunds SET status='rejected', note=$2, processed_at=now() WHERE id=$1`, [rf.rows[0].id, `Payment could not be verified: ${d.note}`]);
+            await refundMessage(c, rf.rows[0].id, 'system', null, `No refund is due because the payment could not be verified (${d.note}). If you believe you paid, please write to us here with your transaction ID.`);
+          }
+        }
+      }
+      await logEvent(c, apptId, d.decision === 'approve' ? 'payment_verified_after_cancel' : 'payment_rejected', { note: d.note });
+      return;
+    }
     if (d.decision === 'approve') {
       await issueToken(c, apptId);
     } else {
@@ -201,9 +234,9 @@ staffRouter.post('/tokens/:id/reissue', wrap(async (req, res) => {
 
 // ---------- Refunds ----------
 staffRouter.get('/refunds', wrap(async (req, res) => {
-  const status = ['pending', 'processed', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
+  const status = ['pending', 'approved', 'processing', 'processed', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
   const rows = await q(
-    `SELECT r.id, r.original_amount AS "originalAmount", r.refund_amount AS "refundAmount", r.status, r.due_by AS "dueBy", r.created_at AS "createdAt",
+    `SELECT r.id, r.reason, r.refund_percent AS "refundPercent", r.original_amount AS "originalAmount", r.refund_amount AS "refundAmount", r.status, r.due_by AS "dueBy", r.created_at AS "createdAt",
             (r.status='pending' AND r.due_by < now()) AS overdue, r.refund_reference AS "refundReference", r.note, r.processed_at AS "processedAt",
             pu.full_name AS "patientName", p.patient_code AS "patientCode", t.token_number AS "tokenNumber", a.appt_date::text AS date
      FROM refunds r JOIN patients p ON p.user_id=r.patient_id JOIN users pu ON pu.id=p.user_id JOIN appointments a ON a.id=r.appointment_id
@@ -213,21 +246,7 @@ staffRouter.get('/refunds', wrap(async (req, res) => {
   res.json({ refunds: rows });
 }));
 
-staffRouter.post('/refunds/:id/decision', wrap(async (req, res) => {
-  const d = validate(
-    z.object({ decision: z.enum(['process', 'reject']), reference: z.string().trim().max(80).optional().default(''), note: z.string().trim().max(300).optional().default('') }),
-    req.body
-  );
-  if (d.decision === 'process' && d.reference.length < 4) throw new HttpError(400, 'Enter the transaction reference of the refund you sent');
-  if (d.decision === 'reject' && d.note.length < 5) throw new HttpError(400, 'A reason is required to reject a refund');
-  const r = await q(
-    `UPDATE refunds SET status=$2, refund_reference=$3, note=$4, processed_by=$5, processed_at=now() WHERE id=$1 AND status='pending' RETURNING id`,
-    [req.params.id, d.decision === 'process' ? 'processed' : 'rejected', d.reference || null, d.note || null, req.user!.id]
-  );
-  if (!r[0]) throw new HttpError(409, 'This refund has already been handled (duplicate refunds are not allowed)');
-  await audit(req.user!.id, `refund_${d.decision}`, `refund ${req.params.id}`);
-  res.json({ ok: true });
-}));
+// Refunds are approved, paid and verified by the Refund Team (see routes/refunds.ts); the accountant has a read-only view.
 
 // ---------- Financial reports ----------
 staffRouter.get('/reports', wrap(async (req, res) => {

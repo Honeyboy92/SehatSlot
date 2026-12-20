@@ -2,8 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { audit, q, q1, tx } from '../db';
 import { logEvent } from '../tokens';
-import { mailEnabled, sendMail } from '../mailer';
-import { REFUND_WINDOW_HOURS } from '../jobs';
+import { cancelBookings, notifyCancelled } from '../refunds';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, wrap } from '../util';
 import { allowedHospitalTypes, getPolicy } from '../settings';
@@ -544,28 +543,31 @@ doctorRouter.post('/appointments/:id/cancel', wrap(async (req, res) => {
     if (a.status !== 'confirmed') throw new HttpError(409, `This booking is ${String(a.status).replace('_', ' ')} and cannot be cancelled.`);
     if (!['waiting', 'skipped'].includes(a.queue_status)) throw new HttpError(409, 'A consultation that has started cannot be cancelled.');
     if (!a.ok_date) throw new HttpError(409, 'Past appointments cannot be cancelled.');
-    await c.query(`UPDATE tokens SET status='cancelled' WHERE appointment_id=$1 AND status IN ('active','used')`, [a.id]);
-    await c.query(`UPDATE appointments SET status='cancelled', cancelled_at=now(), cancel_reason=$2, cancelled_by='doctor', delayed_until=NULL WHERE id=$1`, [a.id, d.reason]);
-    const paid = (await c.query(`SELECT COALESCE(SUM(amount),0)::int AS amt FROM payments WHERE appointment_id=$1 AND status='approved'`, [a.id])).rows[0].amt as number;
-    if (paid > 0) {
-      await c.query(
-        `INSERT INTO refunds (appointment_id, patient_id, original_amount, refund_amount, due_by, reason)
-         VALUES ($1,$2,$3,$3, now() + ($4 || ' hours')::interval, 'doctor_cancelled') ON CONFLICT (appointment_id) DO NOTHING`,
-        [a.id, a.patient_id, paid, String(REFUND_WINDOW_HOURS)]
-      );
-    }
-    await logEvent(c, a.id, 'cancelled', { by: 'doctor', reason: d.reason, refundAmount: paid });
-    await c.query(`UPDATE queue_sessions SET version=version+1 WHERE doctor_id=$1 AND hospital_id=$2 AND queue_date=$3`, [req.user!.id, a.hospital_id, a.date]);
-    const u = await c.query(`SELECT u.email, u.full_name FROM users u WHERE u.id=$1 AND NOT u.is_walk_in`, [a.patient_id]);
-    return { refundAmount: paid, email: u.rows[0]?.email as string | undefined, name: u.rows[0]?.full_name as string | undefined, date: a.date, time: a.time };
+    const res1 = await cancelBookings(c, [a.id], 'doctor_cancelled', d.reason, req.user!.id);
+    return { notify: res1.notify, refundAmount: res1.refundTotal };
   });
   await audit(req.user!.id, 'doctor_cancelled_appointment', `appointment ${req.params.id}`);
-  if (info.email && mailEnabled) {
-    sendMail({
-      to: info.email,
-      subject: 'Your SehatSlot appointment was cancelled by the doctor',
-      text: `Hello ${info.name},\n\nYour appointment on ${info.date} at ${info.time} was cancelled by the doctor.\nReason: ${d.reason}\n${info.refundAmount > 0 ? `A full refund of Rs ${info.refundAmount} will be processed within 24-48 hours.\n` : ''}\nYou can book a new slot any time on SehatSlot.`,
-    }).catch(() => undefined);
-  }
+  notifyCancelled(info.notify);
   res.json({ ok: true, refundAmount: info.refundAmount });
+}));
+
+/** Doctor reports being absent: blocks the day and cancels every booking that has not started, with a 100% refund request for each. */
+doctorRouter.post('/absent', wrap(async (req, res) => {
+  await requireVerified(req.user!.id);
+  const d = validate(z.object({ date: dateParam, hospitalId: z.coerce.number().int().positive().optional().nullable(), reason: z.string().trim().min(3, 'Please give a reason the patients will see').max(200) }), req.body);
+  const today = await karachiDay();
+  if (d.date < today) throw new HttpError(400, 'Choose today or a future date');
+  if (d.hospitalId && !(await q1('SELECT 1 FROM doctor_hospitals WHERE doctor_id=$1 AND hospital_id=$2', [req.user!.id, d.hospitalId]))) throw new HttpError(400, 'You are not linked to that hospital');
+  const out = await tx(async (c) => {
+    const has = await c.query(
+      `SELECT 1 FROM schedule_exceptions WHERE doctor_id=$1 AND exc_date=$2 AND start_time IS NULL AND hospital_id IS NOT DISTINCT FROM $3`, [req.user!.id, d.date, d.hospitalId ?? null]);
+    if (!has.rows[0]) await c.query(`INSERT INTO schedule_exceptions (doctor_id, hospital_id, exc_date, reason) VALUES ($1,$2,$3,$4)`, [req.user!.id, d.hospitalId ?? null, d.date, d.reason]);
+    const ids = await c.query(
+      `SELECT id FROM appointments WHERE doctor_id=$1 AND appt_date=$2 AND ($3::int IS NULL OR hospital_id=$3) AND status IN ('awaiting_payment','pending_verification','confirmed') ORDER BY slot_time`,
+      [req.user!.id, d.date, d.hospitalId ?? null]);
+    return cancelBookings(c, ids.rows.map((r) => r.id), 'doctor_absent', d.reason, req.user!.id);
+  });
+  await audit(req.user!.id, 'doctor_absent', `${d.date} cancelled ${out.cancelled}`);
+  notifyCancelled(out.notify);
+  res.json({ ok: true, cancelled: out.cancelled, skipped: out.skipped, refundRequested: out.refundTotal });
 }));

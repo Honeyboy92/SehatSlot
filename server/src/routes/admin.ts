@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { audit, q, q1, tx } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, isUniqueViolation, wrap } from '../util';
+import { cancelBookings, notifyCancelled } from '../refunds';
 import { getSettings, setSetting, TOKEN_MAX_MINUTES, TOKEN_MIN_MINUTES } from '../settings';
 
 /** Founder / super-admin: complete control. */
@@ -86,7 +87,7 @@ adminRouter.post('/accountants', wrap(async (req, res) => {
 
 adminRouter.post('/users/:id/reset-password', wrap(async (req, res) => {
   const { password } = validate(z.object({ password: z.string().min(10).max(128) }), req.body);
-  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role IN ('accountant','doctor','patient','receptionist') AND NOT is_walk_in RETURNING id`, [await bcrypt.hash(password, 12), req.params.id]);
+  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role IN ('accountant','doctor','patient','receptionist','refund_team') AND NOT is_walk_in RETURNING id`, [await bcrypt.hash(password, 12), req.params.id]);
   if (!r[0]) throw new HttpError(404, 'User not found');
   await audit(req.user!.id, 'password_reset', `user ${req.params.id}`);
   res.json({ ok: true });
@@ -140,6 +141,48 @@ adminRouter.put('/receptionists/:id/hospitals', wrap(async (req, res) => {
   });
   await audit(req.user!.id, 'receptionist_hospitals_updated', `user ${req.params.id}`);
   res.json({ ok: true });
+}));
+
+// ---------- Refund team members ----------
+adminRouter.get('/refund-team', wrap(async (_req, res) => {
+  res.json({ members: await q(`SELECT id, full_name AS "fullName", email, is_active AS "isActive", created_at AS "createdAt" FROM users WHERE role::text='refund_team' ORDER BY id DESC`) });
+}));
+
+adminRouter.post('/refund-team', wrap(async (req, res) => {
+  const d = validate(z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128) }), req.body);
+  try {
+    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('refund_team',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await bcrypt.hash(d.password, 12)]);
+    await audit(req.user!.id, 'refund_team_created', d.email);
+    res.status(201).json({ id: r[0].id });
+  } catch (e) {
+    if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
+    throw e;
+  }
+}));
+
+// ---------- Hospital cancellation (doctor/hospital cannot see patients that day) ----------
+adminRouter.post('/cancellations', wrap(async (req, res) => {
+  const d = validate(z.object({
+    hospitalId: z.coerce.number().int().positive(), doctorId: z.coerce.number().int().positive().optional().nullable(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reason: z.string().trim().min(3, 'Please give a reason the patients will see').max(200),
+  }), req.body);
+  if (!(await q1('SELECT 1 FROM hospitals WHERE id=$1', [d.hospitalId]))) throw new HttpError(404, 'Hospital not found');
+  const out = await tx(async (c) => {
+    const docs = await c.query(
+      `SELECT DISTINCT doctor_id FROM (SELECT doctor_id FROM schedules WHERE hospital_id=$1 AND is_active AND day_of_week=EXTRACT(DOW FROM $2::date)::int
+         UNION SELECT doctor_id FROM appointments WHERE hospital_id=$1 AND appt_date=$2) x WHERE $3::int IS NULL OR doctor_id=$3`, [d.hospitalId, d.date, d.doctorId ?? null]);
+    for (const r of docs.rows) {
+      const has = await c.query(`SELECT 1 FROM schedule_exceptions WHERE doctor_id=$1 AND hospital_id=$2 AND exc_date=$3 AND start_time IS NULL`, [r.doctor_id, d.hospitalId, d.date]);
+      if (!has.rows[0]) await c.query(`INSERT INTO schedule_exceptions (doctor_id, hospital_id, exc_date, reason) VALUES ($1,$2,$3,$4)`, [r.doctor_id, d.hospitalId, d.date, d.reason]);
+    }
+    const ids = await c.query(
+      `SELECT id FROM appointments WHERE hospital_id=$1 AND appt_date=$2 AND ($3::int IS NULL OR doctor_id=$3) AND status IN ('awaiting_payment','pending_verification','confirmed') ORDER BY slot_time`,
+      [d.hospitalId, d.date, d.doctorId ?? null]);
+    return cancelBookings(c, ids.rows.map((r) => r.id), 'hospital_cancelled', d.reason, req.user!.id);
+  });
+  await audit(req.user!.id, 'hospital_cancelled_appointments', `hospital ${d.hospitalId} ${d.date} cancelled ${out.cancelled}`);
+  notifyCancelled(out.notify);
+  res.json({ ok: true, cancelled: out.cancelled, skipped: out.skipped, refundRequested: out.refundTotal });
 }));
 
 // ---------- Doctors ----------
@@ -258,7 +301,8 @@ adminRouter.put('/plans/:id', wrap(async (req, res) => {
 // ---------- Payment methods ----------
 const methodSchema = z.object({
   name: z.string().trim().min(2).max(60),
-  kind: z.enum(['jazzcash', 'easypaisa', 'nayapay', 'bank', 'other']),
+  kind: z.enum(['jazzcash', 'easypaisa', 'nayapay', 'sadapay', 'raast', 'bank', 'other']),
+  bankName: z.string().trim().max(80).optional().default(''),
   accountTitle: z.string().trim().min(2).max(100),
   accountNumber: z.string().trim().min(3).max(60),
   instructions: z.string().trim().max(500).optional().default(''),
@@ -266,19 +310,19 @@ const methodSchema = z.object({
 });
 
 adminRouter.get('/payment-methods', wrap(async (_req, res) => {
-  res.json({ methods: await q(`SELECT id, name, kind, account_title AS "accountTitle", account_number AS "accountNumber", instructions, is_active AS "isActive" FROM payment_methods ORDER BY id`) });
+  res.json({ methods: await q(`SELECT id, name, kind, account_title AS "accountTitle", account_number AS "accountNumber", bank_name AS "bankName", instructions, is_active AS "isActive" FROM payment_methods ORDER BY id`) });
 }));
 
 adminRouter.post('/payment-methods', wrap(async (req, res) => {
   const d = validate(methodSchema, req.body);
-  const r = await q(`INSERT INTO payment_methods (name,kind,account_title,account_number,instructions,is_active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [d.name, d.kind, d.accountTitle, d.accountNumber, d.instructions, d.isActive]);
+  const r = await q(`INSERT INTO payment_methods (name,kind,account_title,account_number,instructions,is_active,bank_name) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [d.name, d.kind, d.accountTitle, d.accountNumber, d.instructions, d.isActive, d.bankName || null]);
   await audit(req.user!.id, 'payment_method_created', d.name);
   res.status(201).json({ id: r[0].id });
 }));
 
 adminRouter.put('/payment-methods/:id', wrap(async (req, res) => {
   const d = validate(methodSchema, req.body);
-  const r = await q(`UPDATE payment_methods SET name=$1, kind=$2, account_title=$3, account_number=$4, instructions=$5, is_active=$6 WHERE id=$7 RETURNING id`, [d.name, d.kind, d.accountTitle, d.accountNumber, d.instructions, d.isActive, req.params.id]);
+  const r = await q(`UPDATE payment_methods SET name=$1, kind=$2, account_title=$3, account_number=$4, instructions=$5, is_active=$6, bank_name=$8 WHERE id=$7 RETURNING id`, [d.name, d.kind, d.accountTitle, d.accountNumber, d.instructions, d.isActive, req.params.id, d.bankName || null]);
   if (!r[0]) throw new HttpError(404, 'Payment method not found');
   await audit(req.user!.id, 'payment_method_updated', `method ${req.params.id}`);
   res.json({ ok: true });

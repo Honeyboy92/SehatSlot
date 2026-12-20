@@ -27,7 +27,7 @@ export function DoctorToday() {
   const [hospitalId, setHospitalId] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
-  const [modal, setModal] = useState<{ kind: 'detail' | 'delay' | 'cancel'; a: any } | null>(null);
+  const [modal, setModal] = useState<{ kind: 'detail' | 'delay' | 'cancel' | 'absent'; a?: any } | null>(null);
   const day = usePoll(() => api.get<any>(`/doctor/day?date=${date}${hospitalId ? `&hospitalId=${hospitalId}` : ''}`), 5000, [date, hospitalId]);
   const isToday = day.data ? date === day.data.today : date === karachiDate();
   const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/doctor/hospitals'));
@@ -73,6 +73,7 @@ export function DoctorToday() {
         {isToday && qState && <StateChip s={qState} />}
         {isToday && qState === 'on_break' && <span className="text-sm text-ink-700">Back at {fmtClock(q.summary.breakUntil)}</span>}
         <span className="ml-auto text-xs text-ink-500">{isToday ? 'Live · refreshes every 5 s' : fmtDate(date)}</span>
+        <Button variant="ghost" className="!px-3 !py-1.5 !text-red-700" onClick={() => setModal({ kind: 'absent' })}><AlertTriangle className="h-4 w-4" /> Report absence</Button>
       </div>
 
       {err && <Alert>{err}</Alert>}
@@ -153,6 +154,7 @@ export function DoctorToday() {
         </div>
       </div>
 
+      {modal?.kind === 'absent' && <AbsentModal date={date} hospitalId={hospitalId} onClose={() => setModal(null)} onDone={() => { setModal(null); day.refresh(); queue.refresh(); }} />}
       {modal?.kind === 'detail' && <DetailModal a={modal.a} onClose={() => setModal(null)} />}
       {modal?.kind === 'delay' && <DelayModal a={modal.a} onClose={() => setModal(null)} onDone={() => { setModal(null); day.refresh(); queue.refresh(); }} />}
       {modal?.kind === 'cancel' && <CancelModal a={modal.a} onClose={() => setModal(null)} onDone={() => { setModal(null); day.refresh(); queue.refresh(); }} />}
@@ -229,6 +231,34 @@ function CancelModal({ a, onClose, onDone }: { a: any; onClose: () => void; onDo
         <Field label="Reason shown to the patient"><Textarea value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Field>
         <div className="flex gap-3"><Button variant="secondary" onClick={onClose}>Keep appointment</Button><Button variant="danger" className="flex-1" loading={busy} disabled={reason.trim().length < 3} onClick={submit}>Cancel appointment</Button></div>
       </div>
+    </Modal>
+  );
+}
+
+function AbsentModal({ date, hospitalId, onClose, onDone }: { date: string; hospitalId: string; onClose: () => void; onDone: () => void }) {
+  const [d, setD] = useState(date);
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<any | null>(null);
+  const submit = async () => {
+    if (!confirm(`Cancel every booking on ${d}${hospitalId ? ' at the selected hospital' : ' at all your hospitals'}? Patients are notified and get a 100% refund request. This cannot be undone.`)) return;
+    setBusy(true); setErr('');
+    try { setRes(await api.post('/doctor/absent', { date: d, hospitalId: hospitalId ? Number(hospitalId) : null, reason })); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="Report absence" onClose={res ? onDone : onClose}>
+      {res ? (
+        <div className="space-y-4"><Alert kind="success">{res.cancelled} booking(s) cancelled and the day is blocked. Refund requests worth Rs {res.refundRequested} went to the Refund Team (not paid yet). {res.skipped ? `${res.skipped} already started and were left alone.` : ''}</Alert><Button className="w-full" onClick={onDone}>Close</Button></div>
+      ) : (
+        <div className="space-y-4">
+          <Alert kind="info">Use this when you cannot attend. Every booking that has not started is cancelled automatically, patients are told why, and each gets a 100% refund request.</Alert>
+          {err && <Alert>{err}</Alert>}
+          <Field label="Date"><Input type="date" value={d} onChange={(e) => setD(e.target.value)} /></Field>
+          <Field label="Reason shown to patients"><Textarea maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <div className="flex gap-3"><Button variant="secondary" onClick={onClose}>Back</Button><Button variant="danger" className="flex-1" loading={busy} disabled={reason.trim().length < 3 || !d} onClick={submit}>Cancel bookings and request refunds</Button></div>
+        </div>
+      )}
     </Modal>
   );
 }

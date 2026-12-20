@@ -15,6 +15,8 @@ import { patientRouter } from './routes/patient';
 import { doctorRouter } from './routes/doctor';
 import { staffRouter, filesRouter } from './routes/staff';
 import { receptionRouter } from './routes/reception';
+import { supportRouter } from './routes/support';
+import { refundsRouter } from './routes/refunds';
 import { adminRouter } from './routes/admin';
 import { assistantRouter } from './routes/assistant';
 
@@ -67,6 +69,8 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
   app.use('/api/patient', patientRouter);
+  app.use('/api/patient', supportRouter);
+  app.use('/api/refund-team', refundsRouter);
   app.use('/api/doctor', doctorRouter);
   app.use('/api/reception', receptionRouter);
   app.use('/api/staff', staffRouter);

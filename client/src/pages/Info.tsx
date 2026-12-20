@@ -96,10 +96,10 @@ export function Plans() {
 }
 
 export function RefundPolicy() {
-  const { config } = useAuth();
+  const { config, user } = useAuth();
   return (
     <Container className="max-w-3xl py-12">
-      <PageHeader title="Refund policy" subtitle="Simple and fair: if your token expires unused, you get half back." />
+      <PageHeader title="Refund policy" subtitle="Full refund if the doctor or hospital cancels; half back if a paid token expires unused." />
       <div className="card space-y-6 p-7">
         <div className="flex items-center gap-4 rounded-2xl bg-sehat-50 p-5">
           <Wallet className="h-10 w-10 shrink-0 text-sehat-600" />
@@ -109,17 +109,19 @@ export function RefundPolicy() {
           <li>Tokens expire {config?.tokenGraceMinutes ?? 60} minutes after your booked appointment time. A token that has been verified at the hospital is considered fulfilled and is not refundable.</li>
           <li>When a token expires unused, a refund request is created for you automatically. You do not need to apply.</li>
           <li>Refunds are processed within <strong>24 to 48 hours</strong> to the payment method used. You can track the status (pending, processed) in the Refunds tab of your patient dashboard.</li>
+          <li><strong>Full 100% refund:</strong> if a doctor is absent or the hospital cancels your appointment, the booking is cancelled automatically, you are notified, and a full refund request is created for our Refund Team. This is separate from the {config?.refundPercent ?? 50}% expired-token rule.</li>
+          <li>A refund is shown as <strong>Processed</strong> only after our team has sent the transfer and confirmed it in their statement. Before that you will see Requested, Approved or Payout sent. Add your JazzCash / EasyPaisa / bank account in the Refunds tab so we can pay you.</li>
           <li>Each appointment can be refunded only once. Your refund history is always available in your dashboard.</li>
           <li>Bookings you have not paid for can be cancelled at no cost from your dashboard, and their slot is released automatically.</li>
         </ol>
-        <p className="text-sm text-ink-500">Questions about a refund? <Link to="/contact" className="font-semibold text-sehat-700 underline">Contact us</Link>.</p>
+        <p className="text-sm text-ink-500">Questions about a refund? <Link to={user?.role === 'patient' ? '/patient?tab=support' : '/contact'} className="font-semibold text-sehat-700 underline">Contact us</Link>.</p>
       </div>
     </Container>
   );
 }
 
 export function Contact() {
-  const { config } = useAuth();
+  const { config, user } = useAuth();
   const [f, setF] = useState({ name: '', email: '', message: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -135,6 +137,7 @@ export function Contact() {
   return (
     <Container className="py-12">
       <PageHeader title="Contact us" subtitle="Questions about bookings, payments or refunds? We're here to help." />
+      {user?.role === 'patient' && <div className="mb-6"><Alert kind="info">Logged in? File a complaint and follow up on your refund with replies from our team in <Link to="/patient?tab=support" className="font-semibold underline">your dashboard → Contact us</Link>.</Alert></div>}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
         <form onSubmit={submit} className="card space-y-4 p-6 lg:col-span-3">
           {done && <Alert kind="success">Thank you. Your message has been received and we will reply by email.</Alert>}

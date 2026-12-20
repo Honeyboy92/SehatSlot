@@ -51,7 +51,7 @@ export async function activeSubscription(patientId: number) {
 // ---------- Payment methods (visible to logged-in patients only) ----------
 patientRouter.get('/payment-methods', wrap(async (_req, res) => {
   res.json({
-    methods: await q(`SELECT id, name, kind, account_title AS "accountTitle", account_number AS "accountNumber", instructions FROM payment_methods WHERE is_active ORDER BY id`),
+    methods: await q(`SELECT id, name, kind, account_title AS "accountTitle", account_number AS "accountNumber", bank_name AS "bankName", instructions FROM payment_methods WHERE is_active ORDER BY id`),
   });
 }));
 
@@ -172,7 +172,7 @@ patientRouter.get('/appointments/:id/receipt', wrap(async (req, res) => {
   if (!a) throw new HttpError(404, 'Appointment not found');
   if (!a.booking_code) throw new HttpError(409, 'A receipt is issued only after your payment has been verified and the booking is confirmed.');
   const pay = await q1<any>(
-    `SELECT p.amount, p.reference, p.reviewed_at, pm.name AS method FROM payments p LEFT JOIN payment_methods pm ON pm.id=p.method_id
+    `SELECT p.amount, p.reference, p.reviewed_at, p.receipt_no, p.created_at AS submitted_at, pm.name AS method FROM payments p LEFT JOIN payment_methods pm ON pm.id=p.method_id
      WHERE p.appointment_id=$1 AND p.status='approved' ORDER BY p.id DESC LIMIT 1`,
     [a.id]
   );
@@ -193,6 +193,7 @@ patientRouter.get('/appointments/:id/receipt', wrap(async (req, res) => {
         fee: a.fee, discount: a.discount, total: a.amount_due, paid: pay?.amount ?? 0,
         method: pay?.method || (a.amount_due === 0 ? 'Covered by subscription' : null),
         reference: pay?.reference ? `****${String(pay.reference).slice(-4)}` : null,
+        paymentReceiptNo: pay?.receipt_no ?? null, submittedAt: pay?.submitted_at ?? null, verifiedAt: pay?.reviewed_at ?? null,
       },
       policy: {
         tokenValidityMinutes: policy.tokenValidityMinutes, cancelCutoffHours: policy.cancelCutoffHours, cancelRefundPercent: policy.cancelRefundPercent,
@@ -231,9 +232,9 @@ patientRouter.post('/appointments/:id/cancel', wrap(async (req, res) => {
     const refundAmount = Math.floor((paid * policy.cancelRefundPercent) / 100);
     if (refundAmount > 0) {
       await c.query(
-        `INSERT INTO refunds (appointment_id, patient_id, original_amount, refund_amount, due_by, reason)
-         VALUES ($1,$2,$3,$4, now() + ($5 || ' hours')::interval, 'cancelled') ON CONFLICT (appointment_id) DO NOTHING`,
-        [a.id, req.user!.id, paid, refundAmount, String(REFUND_WINDOW_HOURS)]
+        `INSERT INTO refunds (appointment_id, patient_id, original_amount, refund_amount, due_by, reason, refund_percent)
+         VALUES ($1,$2,$3,$4, now() + ($5 || ' hours')::interval, 'cancelled', $6) ON CONFLICT (appointment_id) DO NOTHING`,
+        [a.id, req.user!.id, paid, refundAmount, String(REFUND_WINDOW_HOURS), policy.cancelRefundPercent]
       );
     }
     await c.query(`UPDATE appointments SET status='cancelled', cancelled_at=now(), cancel_reason=$2 WHERE id=$1`, [a.id, reason || 'Cancelled by patient']);
@@ -303,7 +304,7 @@ patientRouter.post('/appointments/:id/reschedule', wrap(async (req, res) => {
 
 // ---------- Payment submission ----------
 patientRouter.post('/appointments/:id/pay', paymentUpload.single('screenshot'), wrap(async (req, res) => {
-  const d = validate(z.object({ methodId: z.coerce.number().int().positive(), reference: z.string().trim().min(4).max(60) }), req.body);
+  const d = validate(z.object({ methodId: z.coerce.number().int().positive(), reference: z.string().trim().min(4).max(60), payerAccount: z.string().trim().max(40).optional().default(''), paidAt: z.string().trim().max(40).optional().default('') }), req.body);
   if (!req.file) throw new HttpError(400, 'Please upload a screenshot of your payment');
   const method = await q1('SELECT id FROM payment_methods WHERE id=$1 AND is_active', [d.methodId]);
   if (!method) throw new HttpError(400, 'Selected payment method is not available');
@@ -315,8 +316,8 @@ patientRouter.post('/appointments/:id/pay', paymentUpload.single('screenshot'), 
       if (a.rows[0].status === 'cancelled') throw new HttpError(409, 'Your slot hold expired and the slot was released. Please book again.');
       if (a.rows[0].status !== 'awaiting_payment') throw new HttpError(409, 'This appointment is not waiting for payment');
       await c.query(
-        `INSERT INTO payments (appointment_id, patient_id, method_id, amount, reference, screenshot) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [a.rows[0].id, req.user!.id, d.methodId, a.rows[0].amount_due, d.reference, req.file!.filename]
+        `INSERT INTO payments (appointment_id, patient_id, method_id, amount, reference, screenshot, payer_account, paid_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [a.rows[0].id, req.user!.id, d.methodId, a.rows[0].amount_due, d.reference, req.file!.filename, d.payerAccount || null, d.paidAt && !isNaN(Date.parse(d.paidAt)) ? new Date(d.paidAt).toISOString() : null]
       );
       await c.query(`UPDATE appointments SET status='pending_verification', hold_until=NULL WHERE id=$1`, [a.rows[0].id]);
       await logEvent(c, a.rows[0].id, 'payment_submitted', { reference: `****${d.reference.slice(-4)}` });
@@ -325,12 +326,12 @@ patientRouter.post('/appointments/:id/pay', paymentUpload.single('screenshot'), 
     if (isUniqueViolation(e, 'uq_payment_ref')) throw new HttpError(409, 'This transaction ID has already been used. Please check the reference number.');
     throw e;
   }
-  res.status(201).json({ ok: true, message: 'Payment submitted. Our accountant will verify it shortly and your token will appear in your dashboard.' });
+  res.status(201).json({ ok: true, message: 'Payment submitted. It is NOT confirmed yet: our accountant checks the transaction ID in the provider account first. Your token appears once it is verified.' });
 }));
 
 patientRouter.get('/payments', wrap(async (req, res) => {
   const rows = await q(
-    `SELECT p.id, p.amount, p.reference, p.status, p.review_note AS "reviewNote", p.created_at AS "createdAt", p.reviewed_at AS "reviewedAt",
+    `SELECT p.id, p.amount, p.reference, p.status, p.receipt_no AS "receiptNo", p.review_note AS "reviewNote", p.created_at AS "createdAt", p.reviewed_at AS "reviewedAt",
             pm.name AS "method", a.id AS "appointmentId", a.appt_date::text AS "date", du.full_name AS "doctorName"
      FROM payments p JOIN appointments a ON a.id=p.appointment_id JOIN users du ON du.id=a.doctor_id
      LEFT JOIN payment_methods pm ON pm.id=p.method_id
@@ -346,19 +347,6 @@ patientRouter.get('/payments', wrap(async (req, res) => {
 }));
 
 // ---------- Refunds ----------
-patientRouter.get('/refunds', wrap(async (req, res) => {
-  const rows = await q(
-    `SELECT r.id, r.appointment_id AS "appointmentId", r.reason, r.original_amount AS "originalAmount", r.refund_amount AS "refundAmount", r.status, r.due_by AS "dueBy",
-            r.processed_at AS "processedAt", r.refund_reference AS "refundReference", r.note, r.created_at AS "createdAt",
-            a.appt_date::text AS date, du.full_name AS "doctorName", t.token_number AS "tokenNumber"
-     FROM refunds r JOIN appointments a ON a.id=r.appointment_id JOIN users du ON du.id=a.doctor_id
-     LEFT JOIN tokens t ON t.appointment_id=a.id
-     WHERE r.patient_id=$1 ORDER BY r.id DESC`,
-    [req.user!.id]
-  );
-  res.json({ refunds: rows });
-}));
-
 // ---------- Prescriptions ----------
 const RX = `
   SELECT pr.id, pr.created_at AS "createdAt", pr.diagnosis_notes AS notes, du.full_name AS "doctorName", d.specialization,

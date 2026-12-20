@@ -1,16 +1,17 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Radio, CalendarCheck, CreditCard, Crown, Download, FileText, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
+import { LifeBuoy, Radio, CalendarCheck, CreditCard, Crown, Download, FileText, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
+import { PatientRefunds, PatientSupport } from '../components/PatientSupport';
 import { TokenCard } from '../components/TokenCard';
 import { QueueStatusBadge, QueueTracker, Tracker } from '../components/QueueTracker';
 import { usePoll } from '../lib/poll';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, useLoad } from '../components/ui';
-import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs, timeLeft } from '../lib/format';
+import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
 
-type Tab = 'queue' | 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile';
+type Tab = 'support' | 'queue' | 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile';
 
 export default function PatientDashboard() {
   const [sp, setSp] = useSearchParams();
@@ -35,6 +36,7 @@ export default function PatientDashboard() {
         { id: 'appointments', label: 'Appointments', icon: <CalendarCheck className="h-4 w-4" /> },
         { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" /> },
         { id: 'refunds', label: 'Refunds', icon: <RotateCcw className="h-4 w-4" /> },
+        { id: 'support', label: 'Contact us', icon: <LifeBuoy className="h-4 w-4" /> },
         { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
         { id: 'subscription', label: 'Subscription', icon: <Crown className="h-4 w-4" /> },
         { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
@@ -43,7 +45,8 @@ export default function PatientDashboard() {
         {tab === 'queue' && <LiveQueue />}
         {tab === 'appointments' && <Appointments paid={sp.get('paid') === '1'} />}
         {tab === 'payments' && <Payments />}
-        {tab === 'refunds' && <Refunds />}
+        {tab === 'refunds' && <PatientRefunds />}
+        {tab === 'support' && <PatientSupport />}
         {tab === 'prescriptions' && <Prescriptions />}
         {tab === 'subscription' && <Subscription initialPlan={sp.get('plan')} onChange={profile.reload} />}
         {tab === 'profile' && p && <ProfileForm p={p} onSaved={profile.reload} />}
@@ -169,32 +172,6 @@ function Payments() {
           <Table head={['Date', 'Plan', 'Reference', 'Amount', 'Status']}>
             {data!.subscriptionPayments.map((s) => (
               <tr key={s.id}><td className="td text-xs">{fmtDateTime(s.createdAt)}</td><td className="td">{s.plan}</td><td className="td font-mono text-xs">{s.reference}</td><td className="td font-semibold">{rs(s.amount)}</td><td className="td"><Badge status={s.status} /></td></tr>
-            ))}
-          </Table>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function Refunds() {
-  const { data, loading, error } = useLoad(() => api.get<{ refunds: any[] }>('/patient/refunds'));
-  if (loading) return <Spinner />;
-  if (error) return <Alert>{error}</Alert>;
-  return (
-    <div className="space-y-4">
-      <Alert kind="info">If your token expires without the appointment being fulfilled, you receive a 50% refund, processed within 24 to 48 hours. It is created automatically. <Link to="/refund-policy" className="font-semibold underline">Read the policy</Link></Alert>
-      <section className="card">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Refund history</h2></div>
-        {data!.refunds.length === 0 ? <Empty icon={<RotateCcw className="h-8 w-8" />} title="No refunds" hint="Refunds appear here automatically if a paid token expires unused." /> : (
-          <Table head={['Token', 'Doctor', 'Paid', 'Refund (50%)', 'Status', 'Details']}>
-            {data!.refunds.map((r) => (
-              <tr key={r.id}>
-                <td className="td font-mono text-xs">{r.tokenNumber}</td><td className="td">{r.doctorName}<div className="text-xs text-ink-500">{fmtDate(r.date)}</div></td>
-                <td className="td">{rs(r.originalAmount)}</td><td className="td font-bold text-sehat-700">{rs(r.refundAmount)}</td>
-                <td className="td"><Badge status={r.status} /></td>
-                <td className="td text-xs text-ink-500">{r.status === 'pending' ? `Due ${timeLeft(r.dueBy)}` : r.status === 'processed' ? <>Sent {fmtDateTime(r.processedAt)}<div className="font-mono">{r.refundReference}</div></> : r.note}</td>
-              </tr>
             ))}
           </Table>
         )}

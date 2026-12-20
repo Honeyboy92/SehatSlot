@@ -400,3 +400,77 @@ ALTER TABLE appointments ADD COLUMN IF NOT EXISTS delay_reason TEXT;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancelled_by TEXT;
 
 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS extended_minutes INT NOT NULL DEFAULT 0;
+
+-- ================= v5: payments verification, refund team, complaints =================
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'refund_team';
+
+-- More Pakistani payment providers (all verified manually against the provider account - no card data is ever handled)
+DO $$ BEGIN
+  ALTER TABLE payment_methods DROP CONSTRAINT IF EXISTS payment_methods_kind_check;
+  ALTER TABLE payment_methods ADD CONSTRAINT payment_methods_kind_check CHECK (kind IN ('jazzcash','easypaisa','nayapay','sadapay','raast','bank','other'));
+END $$;
+ALTER TABLE payment_methods ADD COLUMN IF NOT EXISTS bank_name TEXT;
+
+-- Independent verification: a screenshot alone never confirms a payment
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS payer_account TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS received_amount INT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS verified_in_provider BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_no TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_receipt_no ON payments (receipt_no) WHERE receipt_no IS NOT NULL;
+
+-- Refund workflow: pending -> approved -> processing -> processed (or rejected)
+DO $$ BEGIN
+  ALTER TABLE refunds DROP CONSTRAINT IF EXISTS refunds_status_check;
+  ALTER TABLE refunds ADD CONSTRAINT refunds_status_check CHECK (status IN ('pending','approved','processing','processed','rejected'));
+END $$;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS refund_percent INT NOT NULL DEFAULT 50;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS cause_note TEXT;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS payout_method TEXT;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS payout_account TEXT;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS payout_title TEXT;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS payout_started_at TIMESTAMPTZ;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS approved_by INT REFERENCES users(id);
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS payout_verified BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE refunds SET refund_percent = ROUND(refund_amount * 100.0 / original_amount)::int WHERE original_amount > 0;
+UPDATE refunds SET payout_verified = TRUE WHERE status = 'processed';
+
+CREATE TABLE IF NOT EXISTS refund_messages (
+  id          SERIAL PRIMARY KEY,
+  refund_id   INT NOT NULL REFERENCES refunds(id) ON DELETE CASCADE,
+  sender_id   INT REFERENCES users(id),
+  sender_role TEXT NOT NULL CHECK (sender_role IN ('patient','refund_team','founder','accountant','system')),
+  body        TEXT NOT NULL,
+  internal    BOOLEAN NOT NULL DEFAULT FALSE,   -- staff-only note, never shown to the patient
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_refund_messages ON refund_messages (refund_id, id);
+ALTER TABLE refund_messages ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS complaints (
+  id             SERIAL PRIMARY KEY,
+  ticket_code    TEXT NOT NULL UNIQUE,
+  patient_id     INT NOT NULL REFERENCES patients(user_id),
+  category       TEXT NOT NULL CHECK (category IN ('refund','payment','appointment','doctor','hospital','other')),
+  subject        TEXT NOT NULL,
+  appointment_id INT REFERENCES appointments(id) ON DELETE SET NULL,
+  refund_id      INT REFERENCES refunds(id) ON DELETE SET NULL,
+  status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_progress','resolved')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_complaints_patient ON complaints (patient_id, id DESC);
+ALTER TABLE complaints ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS complaint_messages (
+  id           SERIAL PRIMARY KEY,
+  complaint_id INT NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
+  sender_id    INT REFERENCES users(id),
+  sender_role  TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_complaint_messages ON complaint_messages (complaint_id, id);
+ALTER TABLE complaint_messages ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancel_cause TEXT;

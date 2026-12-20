@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   Activity, BarChart3, Building2, Radio, CalendarCheck, CreditCard, Crown, FileText, Plus, RotateCcw, ScanLine, Settings, Stethoscope, Users, Wallet,
@@ -48,7 +49,7 @@ export default function FounderDashboard() {
         {tab === 'bookings' && <Bookings />}
         {tab === 'payments' && <PaymentsPanel onChange={stats.reload} />}
         {tab === 'subscriptions' && <SubscriptionsPanel onChange={stats.reload} />}
-        {tab === 'refunds' && <RefundsPanel onChange={stats.reload} />}
+        {tab === 'refunds' && <div className="space-y-4"><div className="card flex flex-wrap items-center justify-between gap-3 p-4"><span className="text-sm">Refunds are handled on the Refund Team desk (approval, payout, verification, messages).</span><Link to="/refunds" className="btn-primary">Open Refund Team desk</Link></div><RefundsPanel onChange={stats.reload} /></div>}
         {tab === 'verify' && <VerifyPanel onChange={stats.reload} />}
         {tab === 'reports' && <ReportsPanel />}
         {tab === 'plans' && <Plans />}
@@ -146,6 +147,7 @@ function UsersPanel() {
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const [addingRec, setAddingRec] = useState(false);
+  const [addingTeam, setAddingTeam] = useState(false);
   const [editRec, setEditRec] = useState<any | null>(null);
   const [reset, setReset] = useState<any | null>(null);
   const { data, loading, error, reload } = useLoad(() => api.get<{ users: any[] }>(`/admin/users${qs({ role, search })}`), [role, search]);
@@ -156,8 +158,8 @@ function UsersPanel() {
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 p-5">
         <h2 className="mr-auto text-lg font-bold">All users</h2>
         <Input className="!w-56" placeholder="Search name, email or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search users" />
-        <Select className="!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="patient">Patients</option><option value="doctor">Doctors</option><option value="accountant">Accountants</option><option value="receptionist">Receptionists</option><option value="founder">Founder</option></Select>
-        <div className="flex gap-2"><Button variant="secondary" onClick={() => setAddingRec(true)}><Plus className="h-4 w-4" /> Add receptionist</Button><Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add accountant</Button></div>
+        <Select className="!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="patient">Patients</option><option value="doctor">Doctors</option><option value="accountant">Accountants</option><option value="receptionist">Receptionists</option><option value="refund_team">Refund team</option><option value="founder">Founder</option></Select>
+        <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setAddingTeam(true)}><Plus className="h-4 w-4" /> Add refund team</Button><Button variant="secondary" onClick={() => setAddingRec(true)}><Plus className="h-4 w-4" /> Add receptionist</Button><Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add accountant</Button></div>
       </div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.users.length === 0 ? <Empty title="No users found" /> : (
@@ -178,11 +180,55 @@ function UsersPanel() {
           ))}
         </Table>
       )}
+      {addingTeam && <StaffModal kind="refund-team" title="Create refund team account" onClose={() => setAddingTeam(false)} onDone={() => { setAddingTeam(false); reload(); }} />}
       {addingRec && <ReceptionistModal onClose={() => setAddingRec(false)} onDone={() => { setAddingRec(false); reload(); }} />}
       {editRec && <ReceptionistModal edit={editRec} onClose={() => setEditRec(null)} onDone={() => { setEditRec(null); reload(); }} />}
       {adding && <AccountantModal onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       {reset && <ResetModal u={reset} onClose={() => setReset(null)} />}
     </div>
+  );
+}
+
+function StaffModal({ kind, title, onClose, onDone }: { kind: string; title: string; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ fullName: '', email: '', password: '' });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.post(`/admin/${kind}`, f); onDone(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); } };
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        <Field label="Full name"><Input required minLength={2} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+        <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Temporary password" hint="At least 10 characters. Share it securely."><Input required type="password" minLength={10} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        <Button className="w-full" loading={busy}>Create account</Button>
+      </form>
+    </Modal>
+  );
+}
+
+function ClosureModal({ onClose }: { onClose: () => void }) {
+  const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/admin/hospitals'));
+  const [f, setF] = useState({ hospitalId: '', date: '', reason: '' });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<any | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!confirm('Cancel ALL bookings of this hospital on that day? Every patient is notified and a 100% refund request is created. This cannot be undone.')) return;
+    setBusy(true); setErr('');
+    try { setDone(await api.post('/admin/cancellations', { hospitalId: Number(f.hospitalId), date: f.date, reason: f.reason })); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="Hospital cancellation" onClose={onClose}>
+      {done ? (<div className="space-y-4"><Alert kind="success">{done.cancelled} booking(s) cancelled. Refund requests worth Rs {done.refundRequested} were sent to the Refund Team (not paid yet). {done.skipped ? `${done.skipped} already started and were left alone.` : ''}</Alert><Button className="w-full" onClick={onClose}>Close</Button></div>) : (
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-sm text-ink-700">Use when a hospital cannot see patients on a day. The day is blocked for new bookings, existing bookings are cancelled and patients are notified.</p>
+          {err && <Alert>{err}</Alert>}
+          <Field label="Hospital"><Select required value={f.hospitalId} onChange={(e) => setF({ ...f, hospitalId: e.target.value })}><option value="">Select</option>{(hospitals.data?.hospitals || []).map((h: any) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select></Field>
+          <Field label="Date"><Input required type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+          <Field label="Reason shown to patients"><Textarea required minLength={3} maxLength={200} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+          <Button variant="danger" className="w-full" loading={busy}>Cancel bookings and request refunds</Button>
+        </form>
+      )}
+    </Modal>
   );
 }
 
@@ -261,6 +307,7 @@ function ResetModal({ u, onClose }: { u: any; onClose: () => void }) {
 function HospitalsPanel({ onChange }: { onChange: () => void }) {
   const { data, loading, error, reload } = useLoad(() => api.get<{ hospitals: any[] }>('/admin/hospitals'));
   const [edit, setEdit] = useState<any | null | 'new'>(null);
+  const [closure, setClosure] = useState(false);
   const [err, setErr] = useState('');
   const approve = async (h: any) => {
     setErr('');
@@ -270,7 +317,7 @@ function HospitalsPanel({ onChange }: { onChange: () => void }) {
   const del = async (h: any) => { if (!confirm(`Delete ${h.name}?`)) return; setErr(''); try { await api.del(`/admin/hospitals/${h.id}`); reload(); onChange(); } catch (e: any) { setErr(e.message); } };
   return (
     <div className="card">
-      <div className="flex items-center justify-between border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Hospitals</h2><Button onClick={() => setEdit('new')}><Plus className="h-4 w-4" /> Add hospital</Button></div>
+      <div className="flex items-center justify-between border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Hospitals</h2><div className="flex gap-2"><Button variant="danger" onClick={() => setClosure(true)}>Cancel a hospital day</Button><Button onClick={() => setEdit('new')}><Plus className="h-4 w-4" /> Add hospital</Button></div></div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.hospitals.length === 0 ? <Empty icon={<Building2 className="h-8 w-8" />} title="No hospitals yet" hint="Add the first private hospital or clinic." /> : (
         <Table head={['Hospital', 'Type', 'Location', 'Status', '']}>
@@ -284,6 +331,7 @@ function HospitalsPanel({ onChange }: { onChange: () => void }) {
           ))}
         </Table>
       )}
+      {closure && <ClosureModal onClose={() => { setClosure(false); reload(); }} />}
       {edit && <HospitalForm h={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload(); onChange(); }} />}
     </div>
   );
@@ -383,7 +431,7 @@ function PlanCard({ p, onSaved }: { p: any; onSaved: () => void }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { jazzcash: 'JazzCash', easypaisa: 'EasyPaisa', nayapay: 'NayaPay', bank: 'Bank transfer', other: 'Other' };
+const KIND_LABEL: Record<string, string> = { jazzcash: 'JazzCash', easypaisa: 'EasyPaisa', nayapay: 'NayaPay', sadapay: 'SadaPay', raast: 'Raast', bank: 'Bank transfer (IBAN)', other: 'Other' };
 
 function Methods() {
   const { data, loading, error, reload } = useLoad(() => api.get<{ methods: any[] }>('/admin/payment-methods'));
@@ -408,7 +456,7 @@ function Methods() {
 }
 
 function MethodForm({ m, onClose, onDone }: { m: any | null; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ name: m?.name || '', kind: m?.kind || 'jazzcash', accountTitle: m?.accountTitle || '', accountNumber: m?.accountNumber || '', instructions: m?.instructions || '', isActive: m?.isActive ?? true });
+  const [f, setF] = useState({ name: m?.name || '', kind: m?.kind || 'jazzcash', accountTitle: m?.accountTitle || '', accountNumber: m?.accountNumber || '', bankName: m?.bankName || '', instructions: m?.instructions || '', isActive: m?.isActive ?? true });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(''); try { m ? await api.put(`/admin/payment-methods/${m.id}`, f) : await api.post('/admin/payment-methods', f); onDone(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); } };
   return (
@@ -416,6 +464,7 @@ function MethodForm({ m, onClose, onDone }: { m: any | null; onClose: () => void
       <form onSubmit={submit} className="space-y-4">
         <Field label="Type"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, name: f.name || KIND_LABEL[e.target.value] })}>{Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
         <Field label="Display name"><Input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. JazzCash or Meezan Bank" /></Field>
+        {(f.kind === 'bank' || f.kind === 'raast') && <Field label="Bank name"><Input value={f.bankName} onChange={(e) => setF({ ...f, bankName: e.target.value })} placeholder="e.g. Meezan Bank" /></Field>}
         <Field label="Account title"><Input required value={f.accountTitle} onChange={(e) => setF({ ...f, accountTitle: e.target.value })} /></Field>
         <Field label="Account number / IBAN / mobile number"><Input required value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value })} className="font-mono" /></Field>
         <Field label="Instructions for patients (optional)"><Textarea maxLength={500} value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} /></Field>

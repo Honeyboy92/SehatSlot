@@ -68,7 +68,7 @@ export function Login() {
   };
 
   return (
-    <Shell title="Welcome back" subtitle="Log in as a patient, doctor, receptionist, accountant or admin.">
+    <Shell title="Welcome back" subtitle="Log in as a patient, doctor, receptionist, accountant, refund team or admin.">
       <form onSubmit={submit} className="space-y-4">
         {err && <Alert>{err}</Alert>}
         <Field label="Email"><Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
