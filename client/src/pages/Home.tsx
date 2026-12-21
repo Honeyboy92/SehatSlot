@@ -62,9 +62,9 @@ export default function Home() {
         </Container>
       </section>
 
-      <Container className="py-16">
+      <Container className="pb-16 pt-20 sm:py-16">
         <h2 className="text-center text-3xl font-extrabold">How SehatSlot works</h2>
-        <p className="mx-auto mt-2 max-w-xl text-center text-ink-500">From search to reception desk in four simple steps.</p>
+        <p className="mx-auto mt-2 max-w-[15rem] text-center text-ink-500 sm:max-w-xl">From search to reception desk in four simple steps.</p>
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map((s, i) => (
             <div key={s.title} className="card p-6">
