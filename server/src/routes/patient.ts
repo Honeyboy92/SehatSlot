@@ -1,5 +1,9 @@
+import { departureFor, routingConfigured } from '../travel';
+import { notify, flushEmails } from '../notify';
 import { Router } from 'express';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
+import { env } from '../env';
 import { PoolClient } from 'pg';
 import QRCode from 'qrcode';
 import { pool, q, q1, tx, audit } from '../db';
@@ -12,6 +16,8 @@ import { karachiDay, stretchLiveTokens, trackerFor } from '../queue';
 import { assertBookable, bookingFlags, conflictFrom, karachiToday, paidAmount, releaseExpiredHolds, SLOT_MESSAGES, sessionCount } from '../booking';
 import { REFUND_WINDOW_HOURS } from '../jobs';
 
+const bookingLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 20 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many booking attempts. Please wait a few minutes.' } });
+const paymentLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 15 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many payment submissions. Please wait a few minutes.' } });
 export const patientRouter = Router();
 patientRouter.use(requireRole('patient'));
 
@@ -63,7 +69,7 @@ const bookSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/),
 });
 
-patientRouter.post('/appointments', wrap(async (req, res) => {
+patientRouter.post('/appointments', bookingLimiter, wrap(async (req, res) => {
   const d = validate(bookSchema, req.body);
   const policy = await getPolicy();
   const fee = await assertBookable(d.doctorId, d.hospitalId, policy);
@@ -239,9 +245,13 @@ patientRouter.post('/appointments/:id/cancel', wrap(async (req, res) => {
     }
     await c.query(`UPDATE appointments SET status='cancelled', cancelled_at=now(), cancel_reason=$2 WHERE id=$1`, [a.id, reason || 'Cancelled by patient']);
     await logEvent(c, a.id, 'cancelled', { refundAmount, refundPercent: policy.cancelRefundPercent });
+    await notify(c, { userId: req.user!.id, kind: 'cancelled', appointmentId: a.id, dedupeKey: `cancelled:${a.id}`, email: true,
+      title: 'Booking cancelled',
+      body: refundAmount > 0 ? `You cancelled this booking. A refund request of Rs ${refundAmount} (${policy.cancelRefundPercent}%) was created. It is not paid until the Refund Team verifies and sends it.` : 'You cancelled this booking. No refund is due under the policy.' });
     return { refundAmount };
   });
   await audit(req.user!.id, 'booking_cancelled', `appointment ${req.params.id}`);
+  await flushEmails();
   res.json({ ok: true, ...out });
 }));
 
@@ -303,7 +313,7 @@ patientRouter.post('/appointments/:id/reschedule', wrap(async (req, res) => {
 }));
 
 // ---------- Payment submission ----------
-patientRouter.post('/appointments/:id/pay', paymentUpload.single('screenshot'), wrap(async (req, res) => {
+patientRouter.post('/appointments/:id/pay', paymentLimiter, paymentUpload.single('screenshot'), wrap(async (req, res) => {
   const d = validate(z.object({ methodId: z.coerce.number().int().positive(), reference: z.string().trim().min(4).max(60), payerAccount: z.string().trim().max(40).optional().default(''), paidAt: z.string().trim().max(40).optional().default('') }), req.body);
   if (!req.file) throw new HttpError(400, 'Please upload a screenshot of your payment');
   const method = await q1('SELECT id FROM payment_methods WHERE id=$1 AND is_active', [d.methodId]);
@@ -397,7 +407,7 @@ patientRouter.get('/subscriptions', wrap(async (req, res) => {
   res.json({ subscriptions: rows, active: await activeSubscription(req.user!.id) });
 }));
 
-patientRouter.post('/subscriptions', paymentUpload.single('screenshot'), wrap(async (req, res) => {
+patientRouter.post('/subscriptions', paymentLimiter, paymentUpload.single('screenshot'), wrap(async (req, res) => {
   const d = validate(
     z.object({ planId: z.coerce.number().int().positive(), methodId: z.coerce.number().int().positive(), reference: z.string().trim().min(4).max(60) }),
     req.body
@@ -439,4 +449,18 @@ patientRouter.get('/appointments/:id/queue', wrap(async (req, res) => {
   const today = await karachiDay();
   await stretchLiveTokens();
   res.json({ tracker: await trackerFor(a, today, (await getPolicy()).queueArrivalBufferMinutes) });
+}));
+
+// ---------- Travel time / departure suggestion ----------
+patientRouter.get('/appointments/:id/departure', wrap(async (req, res) => {
+  const d = validate(z.object({ lat: z.coerce.number().min(-90).max(90).optional(), lng: z.coerce.number().min(-180).max(180).optional() }), req.query);
+  const origin = d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : undefined;
+  res.json({ departure: await departureFor(req.user!.id, Number(req.params.id), origin), routingAvailable: routingConfigured() });
+}));
+
+patientRouter.put('/appointments/:id/travel', wrap(async (req, res) => {
+  const d = validate(z.object({ minutes: z.number().int().min(0).max(600).nullable() }), req.body);
+  const r = await q1(`UPDATE appointments SET travel_minutes=$3 WHERE id=$1 AND patient_id=$2 AND status IN ('confirmed','pending_verification','awaiting_payment') RETURNING id`, [req.params.id, req.user!.id, d.minutes]);
+  if (!r) throw new HttpError(404, 'Appointment not found');
+  res.json({ departure: await departureFor(req.user!.id, Number(req.params.id)) });
 }));

@@ -1,3 +1,4 @@
+import { notify } from './notify';
 import { PoolClient } from 'pg';
 import { q } from './db';
 import { mailEnabled, sendMail } from './mailer';
@@ -59,6 +60,9 @@ export async function cancelBookings(c: PoolClient, ids: number[], cause: Cancel
     }
     await logEvent(c, id, 'cancelled', { by: cause === 'hospital_cancelled' ? 'hospital' : 'doctor', cause, reason, refundAmount: total, refundStatus: refundId ? 'requested' : 'none', actor: actorId });
     await c.query(`UPDATE queue_sessions SET version=version+1 WHERE doctor_id=$1 AND hospital_id=$2 AND queue_date=$3`, [a.doctor_id, a.hospital_id, a.date]);
+    await notify(c, { userId: a.patient_id, kind: 'cancelled', appointmentId: id, refundId, dedupeKey: `cancelled:${id}`,
+      title: 'Your appointment was cancelled',
+      body: `Your appointment on ${a.date} at ${a.time} was cancelled because ${CAUSE_TEXT[cause]}. ` + (total > 0 ? `A 100% refund request of Rs ${total} was sent to the Refund Team. It is not paid yet - follow it under Refunds.` : 'You had not paid, so nothing is due.') });
     const u = await c.query(`SELECT email, full_name FROM users WHERE id=$1 AND NOT is_walk_in`, [a.patient_id]);
     if (u.rows[0]) out.notify.push({ email: u.rows[0].email, name: u.rows[0].full_name, date: a.date, time: a.time, cause, reason, refundAmount: total });
     out.cancelled++;

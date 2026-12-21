@@ -1,5 +1,8 @@
+import { notify, flushEmails, notifyNow } from '../notify';
 import { Router } from 'express';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
+import { env } from '../env';
 import { audit, q, q1, tx } from '../db';
 import { requireRole, validate } from '../middleware';
 import { HttpError, wrap } from '../util';
@@ -10,6 +13,7 @@ import { KIND_LABEL, notifyRefundMessage, refundMessage } from '../refunds';
  * "processed" is only reachable after the team confirms the payout in the actual bank/wallet statement - the patient is never told
  * a refund was paid before that.
  */
+const msgLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 30 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages. Please wait a few minutes.' } });
 export const refundsRouter = Router();
 refundsRouter.use(requireRole('refund_team', 'founder'));
 
@@ -115,20 +119,27 @@ refundsRouter.post('/refunds/:id/action', wrap(async (req, res) => {
       patientNotice = `Your refund request was NOT approved. Reason: ${d.note}. If you disagree, reply here or open a complaint under Contact us and the team will look again.`;
     }
     await refundMessage(c, id, 'system', null, patientNotice);
+    await notify(c, { userId: r.patient_id, kind: 'refund', refundId: id, appointmentId: r.appointment_id, dedupeKey: `refund:${id}:${d.action}`, email: true,
+      title: { approve: 'Refund approved', start_processing: 'Refund payout sent', mark_processed: 'Refund processed', reject: 'Refund not approved' }[d.action as string] ?? 'Refund update',
+      body: patientNotice });
     await refundMessage(c, id, role, req.user!.id, `[${d.action.replace('_', ' ')}] ${d.note || 'no note'}`, true);
     return { patientId: r.patient_id as number, patientNotice };
   });
   await audit(req.user!.id, `refund_${d.action}`, `refund ${req.params.id}`);
-  notifyRefundMessage(out.patientId, 'Update on your SehatSlot refund', `${out.patientNotice}\n\nLog in to SehatSlot > Refunds to see the full history.`);
+  await flushEmails();
+  // e-mail is sent by flushEmails() from the notification row
   res.json({ ok: true });
 }));
 
-refundsRouter.post('/refunds/:id/messages', wrap(async (req, res) => {
+refundsRouter.post('/refunds/:id/messages', msgLimiter, wrap(async (req, res) => {
   const d = validate(z.object({ body: z.string().trim().min(2).max(1500), internal: z.boolean().optional().default(false) }), req.body);
   const r = await q1<any>('SELECT patient_id FROM refunds WHERE id=$1', [req.params.id]);
   if (!r) throw new HttpError(404, 'Refund not found');
-  await tx((c) => refundMessage(c, Number(req.params.id), asRole(req.user!.role), req.user!.id, d.body, d.internal));
-  if (!d.internal) notifyRefundMessage(r.patient_id, 'Message from the SehatSlot Refund Team', `${d.body}\n\nReply in SehatSlot > Refunds.`);
+  await tx(async (c) => {
+    await refundMessage(c, Number(req.params.id), asRole(req.user!.role), req.user!.id, d.body, d.internal);
+    if (!d.internal) await notify(c, { userId: r.patient_id, kind: 'refund', refundId: Number(req.params.id), email: true, title: 'Message from the Refund Team', body: d.body });
+  });
+  await flushEmails();
   res.status(201).json({ ok: true });
 }));
 
@@ -154,7 +165,7 @@ refundsRouter.get('/complaints/:id', wrap(async (req, res) => {
   res.json({ complaint: c, messages });
 }));
 
-refundsRouter.post('/complaints/:id/messages', wrap(async (req, res) => {
+refundsRouter.post('/complaints/:id/messages', msgLimiter, wrap(async (req, res) => {
   const d = validate(z.object({ body: z.string().trim().min(2).max(3000), status: z.enum(['in_progress', 'resolved']).optional() }), req.body);
   const c = await q1<any>('SELECT patient_id FROM complaints WHERE id=$1', [req.params.id]);
   if (!c) throw new HttpError(404, 'Complaint not found');
@@ -162,6 +173,6 @@ refundsRouter.post('/complaints/:id/messages', wrap(async (req, res) => {
     await t.query(`INSERT INTO complaint_messages (complaint_id, sender_id, sender_role, body) VALUES ($1,$2,$3,$4)`, [req.params.id, req.user!.id, asRole(req.user!.role), d.body]);
     await t.query(`UPDATE complaints SET status=$2, updated_at=now() WHERE id=$1`, [req.params.id, d.status ?? 'in_progress']);
   });
-  notifyRefundMessage(c.patient_id, 'Reply to your SehatSlot complaint', `${d.body}\n\nSee the full conversation in SehatSlot > Contact us.`);
+  await notifyNow({ userId: c.patient_id, kind: 'system', email: true, title: 'Reply to your complaint', body: d.body });
   res.status(201).json({ ok: true });
 }));

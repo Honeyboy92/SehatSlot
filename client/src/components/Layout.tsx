@@ -4,6 +4,7 @@ import { Bot, LogOut, Menu, Plus, Send, X, LayoutDashboard } from 'lucide-react'
 import { dashboardPath, useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { Avatar } from './ui';
+import { NotificationBell } from './NotificationBell';
 
 export function Logo({ light }: { light?: boolean }) {
   return (
@@ -48,6 +49,7 @@ function Navbar() {
           {user ? (
             <>
               <Link to={dashboardPath(user.role)} className="btn-secondary !py-2"><LayoutDashboard className="h-4 w-4" /> Dashboard</Link>
+              {user.role === 'patient' && <NotificationBell />}
               <Avatar src={user.profilePicture} name={user.fullName} size={36} />
               <button className="btn-ghost !p-2" aria-label="Log out" onClick={async () => { await logout(); nav('/'); }}><LogOut className="h-4 w-4" /></button>
             </>
@@ -58,9 +60,12 @@ function Navbar() {
             </>
           )}
         </div>
-        <button className="btn-ghost !p-2 lg:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+        <div className="flex items-center gap-1 lg:hidden">
+          {user?.role === 'patient' && <NotificationBell />}
+          <button className="btn-ghost !p-2" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </div>
       {open && (
         <div className="border-t border-gray-100 bg-white px-4 pb-4 pt-2 lg:hidden">

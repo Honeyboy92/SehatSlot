@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
+import { env } from '../env';
 import { audit, q, q1, tx } from '../db';
 import { requireRole, validate } from '../middleware';
 import { HttpError, normalizeCode, wrap } from '../util';
@@ -12,6 +14,7 @@ import { consultAction, karachiDay, loadQueues, stretchLiveTokens } from '../que
  * The desk can check patients in, register walk-ins and mark a waiting patient absent/recall them.
  * It can NOT cancel, reorder or take over a confirmed appointment: calling patients is the doctor's job.
  */
+const checkInLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: env.isProd ? 60 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many check-in attempts. Please wait a bit.' } });
 export const receptionRouter = Router();
 receptionRouter.use(requireRole('receptionist'));
 
@@ -84,7 +87,7 @@ receptionRouter.get('/lookup', wrap(async (req, res) => {
   res.json({ token: t });
 }));
 
-receptionRouter.post('/check-in', wrap(async (req, res) => {
+receptionRouter.post('/check-in', checkInLimiter, wrap(async (req, res) => {
   const d = validate(
     z.object({ code: z.string().trim().min(5).max(40).optional(), appointmentId: z.coerce.number().int().positive().optional(), method: z.enum(['qr', 'code', 'manual']).default('manual') })
       .refine((v) => v.code || v.appointmentId, 'Provide a code or an appointment'),

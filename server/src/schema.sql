@@ -474,3 +474,26 @@ CREATE INDEX IF NOT EXISTS idx_complaint_messages ON complaint_messages (complai
 ALTER TABLE complaint_messages ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancel_cause TEXT;
+
+-- ===== v6: notifications, travel time, hospital coordinates =====
+CREATE TABLE IF NOT EXISTS notifications (
+  id             SERIAL PRIMARY KEY,
+  user_id        INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind           TEXT NOT NULL CHECK (kind IN ('booking_confirmed','turn_approaching','turn_now','cancelled','refund','payment','reminder','system')),
+  title          TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  appointment_id INT REFERENCES appointments(id) ON DELETE SET NULL,
+  refund_id      INT REFERENCES refunds(id) ON DELETE SET NULL,
+  dedupe_key     TEXT,
+  email_pending  BOOLEAN NOT NULL DEFAULT FALSE,
+  email_sent_at  TIMESTAMPTZ,
+  read_at        TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notification_dedupe ON notifications (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, id DESC);
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS travel_minutes INT CHECK (travel_minutes IS NULL OR travel_minutes BETWEEN 0 AND 600);
+ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS latitude  DOUBLE PRECISION CHECK (latitude  IS NULL OR latitude  BETWEEN -90  AND 90);
+ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180);

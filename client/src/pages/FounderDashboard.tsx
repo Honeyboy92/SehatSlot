@@ -338,7 +338,7 @@ function HospitalsPanel({ onChange }: { onChange: () => void }) {
 }
 
 function HospitalForm({ h, onClose, onDone }: { h: any | null; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ name: h?.name || '', type: h?.type || 'private', location: h?.location || '', address: h?.address || '', phone: h?.phone || '', details: h?.details || '', isActive: String(h?.isActive ?? true) });
+  const [f, setF] = useState({ name: h?.name || '', type: h?.type || 'private', location: h?.location || '', address: h?.address || '', phone: h?.phone || '', details: h?.details || '', isActive: String(h?.isActive ?? true), latitude: h?.latitude ?? '', longitude: h?.longitude ?? '' });
   const [img, setImg] = useState<File | null>(null);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k: string) => (e: React.ChangeEvent<any>) => setF({ ...f, [k]: e.target.value });
@@ -358,6 +358,10 @@ function HospitalForm({ h, onClose, onDone }: { h: any | null; onClose: () => vo
         <Field label="Address"><Input value={f.address} onChange={set('address')} /></Field>
         <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>
         <Field label="Details"><Textarea value={f.details} onChange={set('details')} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Latitude (optional, for travel-time suggestions)"><Input type="number" step="any" min={-90} max={90} value={f.latitude} onChange={set('latitude')} placeholder="e.g. 24.8607" /></Field>
+          <Field label="Longitude (optional)"><Input type="number" step="any" min={-180} max={180} value={f.longitude} onChange={set('longitude')} placeholder="e.g. 67.0011" /></Field>
+        </div>
         {h && <Field label="Visibility"><Select value={f.isActive} onChange={set('isActive')}><option value="true">Live</option><option value="false">Hidden</option></Select></Field>}
         <Field label="Hospital image"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImg(e.target.files?.[0] || null)} className="block w-full text-sm" /></Field>
         {err && <Alert>{err}</Alert>}

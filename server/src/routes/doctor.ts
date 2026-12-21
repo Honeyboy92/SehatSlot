@@ -339,6 +339,8 @@ doctorRouter.get('/patients/lookup', wrap(async (req, res) => {
      FROM prescriptions pr WHERE pr.patient_id=$1 AND pr.doctor_id=$2 ORDER BY pr.id DESC LIMIT 10`,
     [p.id, req.user!.id]
   );
+  // Medical record access is audited - only a doctor who has actually treated this patient sees any history (enforced by doctor_id=$2 above).
+  await audit(req.user!.id, 'medical_record_viewed', `patient ${p.id}`);
   res.json({ patient: p, visits, prescriptions });
 }));
 

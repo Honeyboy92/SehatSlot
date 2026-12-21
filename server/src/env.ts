@@ -31,6 +31,7 @@ export const env = {
   geminiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
+  orsKey: process.env.ORS_API_KEY || '',
   assistantModel: process.env.ASSISTANT_MODEL || 'claude-haiku-5-5',
   uploadDir: path.join(__dirname, '..', 'uploads'),
 };

@@ -1,3 +1,4 @@
+import { notify, flushEmails } from '../notify';
 import { Router } from 'express';
 import path from 'path';
 import { z } from 'zod';
@@ -82,8 +83,11 @@ staffRouter.post('/payments/:id/decision', wrap(async (req, res) => {
       const hold = (await getPolicy()).holdMinutes;
       await c.query(`UPDATE appointments SET status='awaiting_payment', hold_until = now() + ($2 || ' minutes')::interval WHERE id=$1 AND status='pending_verification'`, [apptId, String(hold)]);
       await logEvent(c, apptId, 'payment_rejected', { note: d.note });
+      await notify(c, { userId: p0.patient_id, kind: 'payment', appointmentId: apptId, email: true, dedupeKey: `payrej:${req.params.id}`,
+        title: 'Payment could not be verified', body: `Your payment of Rs ${p0.amount} could not be verified: ${d.note}. Your slot is held for a short time - please submit the correct payment details.` });
     }
   });
+  await flushEmails();
   await audit(req.user!.id, `payment_${d.decision}`, `payment ${req.params.id}`);
   res.json({ ok: true });
 }));

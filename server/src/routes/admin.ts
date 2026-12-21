@@ -235,12 +235,14 @@ const hospitalSchema = z.object({
   address: z.string().trim().max(250).optional().default(''),
   details: z.string().trim().max(1500).optional().default(''),
   phone: z.string().trim().max(30).optional().default(''),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
 });
 
 adminRouter.get('/hospitals', wrap(async (_req, res) => {
   res.json({
     hospitals: await q(
-      `SELECT id, name, type, location, address, image, details, phone, is_active AS "isActive", approved FROM hospitals ORDER BY approved, name`
+      `SELECT id, name, type, location, address, image, details, phone, is_active AS "isActive", approved, latitude, longitude FROM hospitals ORDER BY approved, name`
     ),
   });
 }));
@@ -248,8 +250,8 @@ adminRouter.get('/hospitals', wrap(async (_req, res) => {
 adminRouter.post('/hospitals', hospitalUpload.single('image'), wrap(async (req, res) => {
   const d = validate(hospitalSchema, req.body);
   const r = await q(
-    `INSERT INTO hospitals (name,type,location,address,image,details,phone,approved,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE,$8) RETURNING id`,
-    [d.name, d.type, d.location, d.address, uploadedPath('hospitals', req.file), d.details, d.phone, req.user!.id]
+    `INSERT INTO hospitals (name,type,location,address,image,details,phone,approved,created_by,latitude,longitude) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE,$8,$9,$10) RETURNING id`,
+    [d.name, d.type, d.location, d.address, uploadedPath('hospitals', req.file), d.details, d.phone, req.user!.id, d.latitude ?? null, d.longitude ?? null]
   );
   res.status(201).json({ id: r[0].id });
 }));
@@ -258,8 +260,8 @@ adminRouter.put('/hospitals/:id', hospitalUpload.single('image'), wrap(async (re
   const d = validate(hospitalSchema.extend({ isActive: z.enum(['true', 'false']).optional(), approved: z.enum(['true', 'false']).optional() }), req.body);
   const r = await q(
     `UPDATE hospitals SET name=$1, type=$2, location=$3, address=$4, details=$5, phone=$6, image=COALESCE($7,image),
-            is_active=COALESCE($8::boolean,is_active), approved=COALESCE($9::boolean,approved) WHERE id=$10 RETURNING id`,
-    [d.name, d.type, d.location, d.address, d.details, d.phone, uploadedPath('hospitals', req.file), d.isActive ?? null, d.approved ?? null, req.params.id]
+            is_active=COALESCE($8::boolean,is_active), approved=COALESCE($9::boolean,approved), latitude=$10, longitude=$11 WHERE id=$12 RETURNING id`,
+    [d.name, d.type, d.location, d.address, d.details, d.phone, uploadedPath('hospitals', req.file), d.isActive ?? null, d.approved ?? null, d.latitude ?? null, d.longitude ?? null, req.params.id]
   );
   if (!r[0]) throw new HttpError(404, 'Hospital not found');
   res.json({ ok: true });

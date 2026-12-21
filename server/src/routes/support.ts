@@ -1,11 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
+import { env } from '../env';
 import { q, q1, tx } from '../db';
 import { requireRole, validate } from '../middleware';
 import { HttpError, newPublicId, wrap } from '../util';
 import { refundMessage } from '../refunds';
 
 /** Patient side of refunds (status, payout details, conversation) and complaints / follow-ups. */
+const patientMsgLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 30 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages. Please wait a few minutes.' } });
+const complaintLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: env.isProd ? 10 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many complaints submitted. Please wait.' } });
 export const supportRouter = Router();
 supportRouter.use(requireRole('patient'));
 
@@ -33,7 +37,7 @@ supportRouter.get('/refunds/:id', wrap(async (req, res) => {
   res.json({ refund: r, messages });
 }));
 
-supportRouter.post('/refunds/:id/messages', wrap(async (req, res) => {
+supportRouter.post('/refunds/:id/messages', patientMsgLimiter, wrap(async (req, res) => {
   const { body } = validate(z.object({ body: z.string().trim().min(2).max(1500) }), req.body);
   const own = await q1('SELECT status FROM refunds WHERE id=$1 AND patient_id=$2', [req.params.id, req.user!.id]);
   if (!own) throw new HttpError(404, 'Refund not found');
@@ -66,7 +70,7 @@ supportRouter.get('/complaints', wrap(async (req, res) => {
   res.json({ complaints: rows });
 }));
 
-supportRouter.post('/complaints', wrap(async (req, res) => {
+supportRouter.post('/complaints', complaintLimiter, wrap(async (req, res) => {
   const d = validate(z.object({
     category: z.enum(CATEGORIES), subject: z.string().trim().min(4).max(120), message: z.string().trim().min(10).max(3000),
     appointmentId: z.coerce.number().int().positive().optional().nullable(), refundId: z.coerce.number().int().positive().optional().nullable(),
@@ -93,7 +97,7 @@ supportRouter.get('/complaints/:id', wrap(async (req, res) => {
   res.json({ complaint: c, messages });
 }));
 
-supportRouter.post('/complaints/:id/messages', wrap(async (req, res) => {
+supportRouter.post('/complaints/:id/messages', patientMsgLimiter, wrap(async (req, res) => {
   const { body } = validate(z.object({ body: z.string().trim().min(2).max(3000) }), req.body);
   await tx(async (c) => {
     const r = await c.query(`SELECT status FROM complaints WHERE id=$1 AND patient_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);

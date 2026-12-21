@@ -2,6 +2,7 @@ import { PoolClient } from 'pg';
 import QRCode from 'qrcode';
 import { q1 } from './db';
 import { getPolicy } from './settings';
+import { notify } from './notify';
 import { HttpError, isUniqueViolation, newVerificationCode, randomCode } from './util';
 
 export async function logEvent(c: { query: PoolClient['query'] }, appointmentId: number, event: string, detail?: Record<string, unknown>) {
@@ -39,6 +40,14 @@ export async function issueToken(c: PoolClient, appointmentId: number) {
       await c.query(`UPDATE appointments SET status='confirmed', hold_until=NULL, confirmed_at=now(), booking_code=COALESCE(booking_code,$2) WHERE id=$1`, [appointmentId, booking]);
       await c.query('RELEASE SAVEPOINT tok');
       await logEvent(c, appointmentId, 'confirmed', { tokenNumber });
+      const info = (await c.query(
+        `SELECT a.patient_id, a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.booking_code, du.full_name AS doctor, h.name AS hospital
+         FROM appointments a JOIN users du ON du.id=a.doctor_id JOIN hospitals h ON h.id=a.hospital_id WHERE a.id=$1`, [appointmentId])).rows[0];
+      if (info) {
+        await notify(c, { userId: info.patient_id, kind: 'booking_confirmed', appointmentId, email: true, dedupeKey: `confirmed:${appointmentId}`,
+          title: 'Appointment confirmed',
+          body: `Your appointment with ${info.doctor} at ${info.hospital} on ${info.date} at ${info.time} is confirmed. Booking ID ${info.booking_code}, token ${tokenNumber}. Show the QR code at reception.` });
+      }
       return;
     } catch (e) {
       await c.query('ROLLBACK TO SAVEPOINT tok');

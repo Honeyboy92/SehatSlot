@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Ban, CalendarClock, CheckCircle2, Clock, FileText, Printer } from 'lucide-react';
+import { Ban, CalendarClock, CheckCircle2, Clock, FileText, Navigation, Printer } from 'lucide-react';
 import { api } from '../lib/api';
 import { Container } from '../components/Layout';
 import { TokenCard } from '../components/TokenCard';
@@ -100,6 +100,8 @@ export function BookingDetails() {
               ))}
             </dl>
           </section>
+
+          {a.status === 'confirmed' && <DepartureCard appointmentId={a.id} />}
 
           {(a.status === 'confirmed' || a.status === 'awaiting_payment' || a.status === 'pending_verification') && (
             <section className="card p-6">
@@ -246,5 +248,83 @@ export function Receipt() {
         </div>
       </article>
     </Container>
+  );
+}
+
+interface Departure {
+  available: boolean;
+  source: 'routing' | 'patient' | 'none';
+  travelMinutes: number | null;
+  bufferMinutes: number;
+  seenAt: string | null;
+  seenAtBasis: 'live_queue' | 'booked_slot' | null;
+  leaveAt: string | null;
+  note: string;
+}
+
+/** Honest departure-time suggestion: uses the patient's own travel estimate (or live routing, where configured) - never invented. */
+function DepartureCard({ appointmentId }: { appointmentId: number }) {
+  const [dep, setDep] = useState<Departure | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [minutes, setMinutes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const load = async () => {
+    try {
+      let locQuery = '';
+      if ('geolocation' in navigator) {
+        try {
+          const pos = await new Promise<GeolocationPosition>((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000, maximumAge: 300000 }));
+          locQuery = `?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`;
+        } catch { /* no permission / no location - routing falls back to the manual estimate */ }
+      }
+      const r = await api.get<{ departure: Departure }>(`/patient/appointments/${appointmentId}/departure${locQuery}`);
+      setDep(r.departure);
+    } catch { /* best effort */ }
+  };
+  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [appointmentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!dep) return null;
+
+  const saveMinutes = async () => {
+    setBusy(true); setErr('');
+    try {
+      const n = minutes.trim() === '' ? null : Number(minutes);
+      const r = await api.put<{ departure: Departure }>(`/patient/appointments/${appointmentId}/travel`, { minutes: n });
+      setDep(r.departure);
+      setEditing(false);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="card p-6">
+      <h2 className="mb-3 flex items-center gap-2 font-bold"><Navigation className="h-4 w-4 text-sehat-600" /> When to leave</h2>
+      {dep.available ? (
+        <>
+          <p className="text-2xl font-extrabold text-sehat-700">{new Date(dep.leaveAt!).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' })}</p>
+          <p className="mt-1 text-sm text-ink-600">{dep.note}</p>
+          <p className="mt-1 text-xs text-ink-400">Estimated turn: {new Date(dep.seenAt!).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' })} ({dep.seenAtBasis === 'live_queue' ? 'live queue' : 'booked slot time'})</p>
+        </>
+      ) : (
+        <p className="text-sm text-ink-600">{dep.note}</p>
+      )}
+      {editing ? (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-[140px] flex-1">
+            <Field label="Your travel time (minutes)">
+              <input className="input" type="number" min={0} max={600} value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="e.g. 30" />
+            </Field>
+          </div>
+          <Button loading={busy} onClick={saveMinutes}>Save</Button>
+          <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+        </div>
+      ) : (
+        <Button variant="secondary" className="mt-3" onClick={() => { setMinutes(dep.travelMinutes != null && dep.source === 'patient' ? String(dep.travelMinutes) : ''); setEditing(true); }}>
+          {dep.source === 'patient' ? 'Edit my travel time' : 'Enter my travel time'}
+        </Button>
+      )}
+      {err && <div className="mt-2"><Alert>{err}</Alert></div>}
+    </section>
   );
 }

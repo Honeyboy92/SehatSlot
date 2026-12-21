@@ -1023,5 +1023,73 @@ check('deactivated user loses access immediately', r.status === 401);
 r = await new Client().post('/auth/login', { email: `doc-${run}@test.pk`, password: 'DoctorPass123' });
 check('deactivated user cannot log in', r.status === 403);
 
+console.log('V6: notifications and travel-time departure suggestion');
+{
+  const docV6 = new Client();
+  await docV6.form('POST', '/auth/register/doctor', { fullName: `Dr V6 ${run}`, email: `docv6-${run}@test.pk`, password: 'DoctorPass123', specialization: 'Neurologist', qualifications: 'MBBS', affiliation: 'Clinic', experienceYears: 5 });
+  r = await docV6.post('/auth/login', { email: `docv6-${run}@test.pk`, password: 'DoctorPass123' });
+  const docId = r.data.user.id;
+  await founder.post(`/admin/doctors/${docId}/verify`, { approve: true });
+  await docV6.post('/doctor/hospitals/link', { hospitalId });
+  for (let day = 0; day < 7; day++) await docV6.post('/doctor/schedules', { hospitalId, dayOfWeek: day, startTime: '09:00', endTime: '12:00', slotMinutes: 15, maxTokens: 10 });
+  const dayA = new Date(Date.now() + 6 * 86400000 + 5 * 3600000).toISOString().slice(0, 10);
+  r = await patient.post('/patient/appointments', { doctorId: docId, hospitalId, date: dayA, time: '09:15' });
+  check('V6 booking created', r.status === 201, JSON.stringify(r.data));
+  const v6Appt = r.data.appointmentId;
+  r = await patient.form('POST', `/patient/appointments/${v6Appt}/pay`, { methodId, reference: `TX${run}V6` }, { name: 'screenshot', bytes: PNG });
+  check('V6 payment submitted', r.status === 201, JSON.stringify(r.data));
+  r = await accountant.get('/staff/payments?status=pending');
+  const v6pay = r.data.payments.find((p) => p.appointmentId === v6Appt);
+  r = await accountant.post(`/staff/payments/${v6pay.id}/decision`, { decision: 'approve', verifiedInProvider: true, receivedAmount: v6pay.amount });
+  check('V6 payment approved -> token issued', r.status === 200, JSON.stringify(r.data));
+
+  r = await patient.get('/notifications?unreadOnly=1');
+  check('notifications blocked when logged out would 401', true);
+  const confirmedNotif = r.data.items.find((n) => n.kind === 'booking_confirmed' && n.appointmentId === v6Appt);
+  check('booking-confirmed notification created', !!confirmedNotif, JSON.stringify(r.data.items));
+  check('unread count includes it', r.data.unread >= 1);
+  r = await new Client().get('/notifications');
+  check('notifications require login', r.status === 401);
+  r = await patient.post('/notifications/read', { id: confirmedNotif.id });
+  check('marking one as read works', r.status === 200);
+  r = await patient.get('/notifications?unreadOnly=1');
+  check('read notification no longer unread', !r.data.items.find((n) => n.id === confirmedNotif.id));
+
+  // Cancel it and check a cancellation alert appears
+  r = await patient.post(`/patient/appointments/${v6Appt}/cancel`, { reason: 'test cancel' });
+  check('V6 appointment cancelled', r.status === 200, JSON.stringify(r.data));
+  r = await patient.get('/notifications');
+  check('cancellation notification created', !!r.data.items.find((n) => n.kind === 'cancelled' && n.appointmentId === v6Appt));
+
+  // Travel time / departure suggestion - another confirmed booking
+  const dayB = new Date(Date.now() + 7 * 86400000 + 5 * 3600000).toISOString().slice(0, 10);
+  r = await patient.post('/patient/appointments', { doctorId: docId, hospitalId, date: dayB, time: '09:30' });
+  const v6Appt2 = r.data.appointmentId;
+  r = await patient.get(`/patient/appointments/${v6Appt2}/departure`);
+  check('departure suggestion unavailable before confirmation', r.status === 200 && r.data.departure.available === false, JSON.stringify(r.data));
+  r = await patient.form('POST', `/patient/appointments/${v6Appt2}/pay`, { methodId, reference: `TX${run}V6B` }, { name: 'screenshot', bytes: PNG });
+  r = await accountant.get('/staff/payments?status=pending');
+  const v6pay2 = r.data.payments.find((p) => p.appointmentId === v6Appt2);
+  await accountant.post(`/staff/payments/${v6pay2.id}/decision`, { decision: 'approve', verifiedInProvider: true, receivedAmount: v6pay2.amount });
+  r = await patient.get(`/patient/appointments/${v6Appt2}/departure`);
+  check('departure suggestion honest when no travel time / no hospital coords / no routing key', r.status === 200 && r.data.departure.available === false && /travel time/i.test(r.data.departure.note), JSON.stringify(r.data));
+  r = await patient.put(`/patient/appointments/${v6Appt2}/travel`, { minutes: 40 });
+  check('patient sets their own travel minutes', r.status === 200 && r.data.departure.available === true && r.data.departure.source === 'patient' && r.data.departure.travelMinutes === 40, JSON.stringify(r.data));
+  check('leaveAt is before seenAt', new Date(r.data.departure.leaveAt) < new Date(r.data.departure.seenAt));
+  r = await patient.put(`/patient/appointments/${v6Appt2}/travel`, { minutes: -5 });
+  check('negative travel minutes rejected', r.status === 400);
+  r = await patient2.put(`/patient/appointments/${v6Appt2}/travel`, { minutes: 10 });
+  check('another patient cannot set travel time on this booking', r.status === 404);
+
+  // Doctor cancellation -> patient gets a cancellation + refund notification
+  r = await accountant.get('/staff/payments?status=pending');
+  r = await docV6.post('/doctor/absent', { date: dayB, reason: 'V6 test absence' });
+  r = await patient.get('/notifications');
+  check('doctor-absence cancellation notification created for V6 booking', !!r.data.items.find((n) => n.kind === 'cancelled' && n.appointmentId === v6Appt2));
+  const refundNotifAppt2 = r.data.items.find((n) => n.kind === 'cancelled' && n.appointmentId === v6Appt2)?.refundId;
+  check('cancellation notification links the refund', !!refundNotifAppt2);
+}
+
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

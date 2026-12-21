@@ -1,3 +1,4 @@
+import { notificationsRouter } from './routes/notifications';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -19,6 +20,7 @@ import { supportRouter } from './routes/support';
 import { refundsRouter } from './routes/refunds';
 import { adminRouter } from './routes/admin';
 import { assistantRouter } from './routes/assistant';
+import { rateLimit } from 'express-rate-limit';
 
 export function createApp() {
   const app = express();
@@ -27,6 +29,7 @@ export function createApp() {
   app.use(cors({ origin: env.clientOrigin, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+  app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 600 : 100000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please slow down.' } }));
 
   // Public images (profile pictures, hospital images, founder photo) are stored in PostgreSQL.
   // Payment screenshots are NOT public; see filesRouter.
@@ -68,6 +71,7 @@ export function createApp() {
   app.use(loadUser);
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
+  app.use('/api/notifications', notificationsRouter);
   app.use('/api/patient', patientRouter);
   app.use('/api/patient', supportRouter);
   app.use('/api/refund-team', refundsRouter);
