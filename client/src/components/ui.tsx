@@ -127,8 +127,8 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   );
 }
 
-export function StatCard({ label, value, icon, tone = 'green' }: { label: string; value: ReactNode; icon?: ReactNode; tone?: 'green' | 'amber' | 'blue' | 'red' }) {
-  const t = { green: 'bg-sehat-50 text-sehat-700', amber: 'bg-amber-50 text-amber-700', blue: 'bg-blue-50 text-blue-700', red: 'bg-red-50 text-red-700' }[tone];
+export function StatCard({ label, value, icon, tone = 'green' }: { label: string; value: ReactNode; icon?: ReactNode; tone?: 'green' | 'amber' | 'blue' | 'red' | 'slate' }) {
+  const t = { green: 'bg-sehat-50 text-sehat-700', amber: 'bg-amber-50 text-amber-700', blue: 'bg-blue-50 text-blue-700', red: 'bg-red-50 text-red-700', slate: 'bg-slate-100 text-slate-700' }[tone];
   return (
     <div className="card flex items-center gap-4 p-5">
       {icon && <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t}`}>{icon}</div>}

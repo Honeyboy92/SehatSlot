@@ -55,7 +55,7 @@ publicRouter.get('/hospitals', wrap(async (req, res) => {
   const { search = '', type = '' } = req.query as Record<string, string>;
   const allowed = allowedHospitalTypes(await getPolicy());
   const rows = await q(
-    `SELECT h.id, h.name, h.type, h.location, h.address, h.image, h.details, h.phone,
+    `SELECT h.id, h.name, h.type, h.location, h.address, h.image, h.details, h.phone, h.latitude, h.longitude,
             (SELECT COUNT(*)::int FROM doctor_hospitals dh JOIN doctors d ON d.user_id=dh.doctor_id
               JOIN users u ON u.id=d.user_id
               WHERE dh.hospital_id=h.id AND d.verified AND u.is_active) AS "doctorCount",
@@ -76,7 +76,7 @@ publicRouter.get('/hospitals', wrap(async (req, res) => {
 publicRouter.get('/hospitals/:id', wrap(async (req, res) => {
   const allowed = allowedHospitalTypes(await getPolicy());
   const h = await q1(
-    `SELECT id, name, type, location, address, image, details, phone FROM hospitals WHERE id=$1 AND is_active AND approved AND type = ANY($2)`,
+    `SELECT id, name, type, location, address, image, details, phone, latitude, longitude FROM hospitals WHERE id=$1 AND is_active AND approved AND type = ANY($2)`,
     [req.params.id, allowed]
   );
   if (!h) throw new HttpError(404, 'Hospital not found');

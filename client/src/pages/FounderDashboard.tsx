@@ -73,7 +73,7 @@ function Overview({ stats }: { stats: ReturnType<typeof useLoad<any>> }) {
         <StatCard label="Bookings" value={t.bookings} icon={<CalendarCheck className="h-5 w-5" />} />
         <StatCard label="Appointment revenue" value={rs(t.appointmentRevenue)} icon={<Wallet className="h-5 w-5" />} />
         <StatCard label="Subscription revenue" value={rs(t.subscriptionRevenue)} icon={<Crown className="h-5 w-5" />} />
-        <StatCard label="Refunds paid" value={rs(t.refundsPaid)} tone="red" icon={<RotateCcw className="h-5 w-5" />} />
+        <StatCard label="Refunds paid" value={rs(t.refundsPaid)} tone="slate" icon={<RotateCcw className="h-5 w-5" />} />
         <StatCard label="Tokens used / expired" value={`${t.tokensUsed} / ${t.tokensExpired}`} tone="amber" icon={<ScanLine className="h-5 w-5" />} />
       </div>
       {(t.pendingDoctors > 0 || t.pendingHospitals > 0 || t.paymentsPending > 0 || t.refundsPending > 0) && (

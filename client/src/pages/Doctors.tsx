@@ -7,6 +7,12 @@ import { DoctorCard, DoctorSummary, HospitalTypeBadge, feeLabel, nextSlotLabel }
 import { Alert, Avatar, Empty, PageHeader, Select, Spinner, useLoad } from '../components/ui';
 import { DAYS, fmtTime, karachiDate, rs } from '../lib/format';
 
+const KARACHI_AREAS = [
+  'Clifton', 'DHA', 'Saddar', 'Gulshan-e-Iqbal', 'North Nazimabad', 'Gulistan-e-Johar',
+  'Nazimabad', 'PECHS', 'Malir', 'Korangi', 'Shah Faisal', 'Gulberg', 'North Karachi',
+  'Federal B Area', 'Lyari', 'Orangi Town', 'Landhi', 'Bahadurabad', 'Tariq Road', 'Scheme 33',
+];
+
 export function FindDoctors() {
   const [sp, setSp] = useSearchParams();
   const [search, setSearch] = useState(sp.get('search') || '');
@@ -72,6 +78,10 @@ export function FindDoctors() {
           {[5, 10, 15, 20].map((v) => <option key={v} value={v}>{v}+ years</option>)}
         </Select>
         <input type="date" className="input" aria-label="Available on date" min={karachiDate(0)} value={date} onChange={(e) => set('date', e.target.value)} title="Show only doctors with open slots on this date" />
+        <Select aria-label="Pick an area in Karachi" value={KARACHI_AREAS.includes(location) ? location : ''} onChange={(e) => set('location', e.target.value)}>
+          <option value="">Pick an area in Karachi</option>
+          {KARACHI_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+        </Select>
         <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2 lg:col-span-5">
           <label className="flex items-center gap-2 text-sm font-medium text-ink-700">
             <input type="checkbox" className="h-4 w-4 accent-sehat-600" checked={surgeon} onChange={(e) => set('surgeon', e.target.checked ? 'true' : '')} />

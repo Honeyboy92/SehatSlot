@@ -6,6 +6,7 @@ import { Container } from '../components/Layout';
 import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/DoctorCard';
 import { Alert, Empty, PageHeader, Select, Spinner, useLoad } from '../components/ui';
 import { rs } from '../lib/format';
+import { HospitalMapLink, KarachiMap } from '../components/KarachiMap';
 
 export function Hospitals() {
   const [search, setSearch] = useState('');
@@ -26,6 +27,7 @@ export function Hospitals() {
           <option value="clinic">Clinics</option>
         </Select>
       </div>
+      {!loading && !error && <div className="mb-8"><KarachiMap hospitals={data!.hospitals} /></div>}
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
         <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No hospitals found" hint="Try a different name or area." /></div>
       ) : (
@@ -38,6 +40,7 @@ export function Hospitals() {
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-500"><MapPin className="h-4 w-4" /> {h.location}</p>
                 <p className="mt-3 text-sm font-medium text-sehat-700">{h.doctorCount} doctor{h.doctorCount === 1 ? '' : 's'} available</p>
                 {h.minFee != null && <p className="text-xs text-ink-500">Consultation from {rs(h.minFee)}{h.maxFee > h.minFee ? ` to ${rs(h.maxFee)}` : ''}</p>}
+                <div className="mt-2"><HospitalMapLink h={h} /></div>
               </div>
             </Link>
           ))}
@@ -63,10 +66,14 @@ export function HospitalDetails() {
             <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4 text-sehat-500" /> {[h.address, h.location].filter(Boolean).join(', ')}</span>
             {h.phone && <span className="flex items-center gap-1.5"><Phone className="h-4 w-4 text-sehat-500" /> {h.phone}</span>}
           </div>
-          <Link to={`/hospitals/${h.id}/queue`} className="btn-secondary mt-4"><Radio className="h-4 w-4" /> Live queue board</Link>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Link to={`/hospitals/${h.id}/queue`} className="btn-secondary"><Radio className="h-4 w-4" /> Live queue board</Link>
+            <HospitalMapLink h={h} />
+          </div>
           {h.details && <p className="mt-4 max-w-3xl whitespace-pre-line leading-relaxed text-ink-700">{h.details}</p>}
         </div>
       </div>
+      {h.latitude != null && h.longitude != null && <div className="mt-6"><KarachiMap hospitals={[h]} height={260} /></div>}
       <h2 className="mb-5 mt-10 text-2xl font-extrabold">Doctors at this hospital</h2>
       {data.doctors.length === 0 ? <div className="card"><Empty title="No verified doctors yet" hint="Doctors appear here once they are verified and linked to this hospital." /></div> : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
