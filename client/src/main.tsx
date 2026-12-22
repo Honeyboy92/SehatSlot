@@ -8,3 +8,12 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>
 );
+
+// Registers the service worker so the site qualifies as an installable app (Android "Add to Home
+// screen" / desktop Chrome install, and shows up as a real app icon with no browser address bar).
+// It only caches the static build files; API calls and navigation always go live - see public/sw.js.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
