@@ -6,7 +6,7 @@ import { env } from './env';
 import { HttpError } from './util';
 import { q, q1 } from './db';
 
-export type Role = 'patient' | 'doctor' | 'accountant' | 'receptionist' | 'refund_team' | 'founder';
+export type Role = 'patient' | 'doctor' | 'accountant' | 'receptionist' | 'refund_team' | 'founder' | 'admin';
 export interface AuthUser {
   id: number;
   role: Role;

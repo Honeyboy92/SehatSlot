@@ -15,9 +15,9 @@ import { KIND_LABEL, notifyRefundMessage, refundMessage } from '../refunds';
  */
 const msgLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 30 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages. Please wait a few minutes.' } });
 export const refundsRouter = Router();
-refundsRouter.use(requireRole('refund_team', 'founder'));
+refundsRouter.use(requireRole('refund_team', 'founder', 'admin'));
 
-const asRole = (role: string): 'refund_team' | 'founder' => (role === 'founder' ? 'founder' : 'refund_team');
+const asRole = (role: string): 'refund_team' | 'founder' => (role === 'founder' || role === 'admin' ? 'founder' : 'refund_team');
 
 const LIST = `
   SELECT r.id, r.reason, r.refund_percent AS "refundPercent", r.cause_note AS "causeNote", r.original_amount AS "originalAmount", r.refund_amount AS "refundAmount",

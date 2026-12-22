@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api';
 
-export type Role = 'patient' | 'doctor' | 'accountant' | 'receptionist' | 'refund_team' | 'founder';
+export type Role = 'patient' | 'doctor' | 'accountant' | 'receptionist' | 'refund_team' | 'founder' | 'admin';
 export interface User {
   id: number;
   role: Role;
@@ -46,6 +46,7 @@ export const useAuth = () => useContext(AuthCtx);
 
 export const dashboardPath = (role: Role) =>
   role === 'patient' ? '/patient' : role === 'doctor' ? '/doctor' : role === 'accountant' ? '/accountant' : role === 'receptionist' ? '/reception' : role === 'refund_team' ? '/refunds' : '/founder';
+// 'admin' and 'founder' both land on '/founder' (same control panel; the panel itself hides founder-only controls for admins).
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);

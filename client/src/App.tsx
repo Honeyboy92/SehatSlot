@@ -53,9 +53,9 @@ export default function App() {
             <Route path="patient" element={<Protected role="patient"><PatientDashboard /></Protected>} />
             <Route path="doctor" element={<Protected role="doctor"><DoctorDashboard /></Protected>} />
             <Route path="reception" element={<Protected role="receptionist"><ReceptionDashboard /></Protected>} />
-            <Route path="refunds" element={<Protected role={['refund_team', 'founder']}><RefundDashboard /></Protected>} />
+            <Route path="refunds" element={<Protected role={['refund_team', 'founder', 'admin']}><RefundDashboard /></Protected>} />
             <Route path="accountant" element={<Protected role="accountant"><AccountantDashboard /></Protected>} />
-            <Route path="founder" element={<Protected role="founder"><FounderDashboard /></Protected>} />
+            <Route path="founder" element={<Protected role={['founder', 'admin']}><FounderDashboard /></Protected>} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

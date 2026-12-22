@@ -17,13 +17,18 @@ type Tab = 'queues' | 'overview' | 'doctors' | 'users' | 'hospitals' | 'bookings
 const PIE = ['#1d7f4e', '#4fb87c', '#82d2a2', '#2f6fb5', '#7c5cbf', '#d99a2b', '#c0504d', '#5b6b62'];
 
 export default function FounderDashboard() {
+  const { user: me } = useAuth();
+  const isFounder = me?.role === 'founder';
   const [tab, setTab] = useState<Tab>('overview');
   const stats = useLoad(() => api.get<any>('/admin/stats'));
   const t = stats.data?.totals;
 
   return (
     <Container className="py-8">
-      <PageHeader title="Founder control panel" subtitle="Complete control over users, hospitals, payments, content and platform settings." />
+      <PageHeader
+        title={isFounder ? 'Founder control panel' : 'Admin control panel'}
+        subtitle={isFounder ? 'Complete control over users, hospitals, payments, content and platform settings.' : 'Day-to-day operations for SehatSlot - hospitals, doctors, bookings, payments, refunds and content.'}
+      />
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
         { id: 'overview', label: 'Overview', icon: <Activity className="h-4 w-4" /> },
         { id: 'doctors', label: 'Doctors', icon: <Stethoscope className="h-4 w-4" />, count: t?.pendingDoctors },
@@ -143,23 +148,33 @@ function Doctors({ onChange }: { onChange: () => void }) {
 
 function UsersPanel() {
   const { user: me } = useAuth();
+  const isFounder = me?.role === 'founder';
   const [role, setRole] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const [addingRec, setAddingRec] = useState(false);
   const [addingTeam, setAddingTeam] = useState(false);
+  const [addingAdmin, setAddingAdmin] = useState(false);
   const [editRec, setEditRec] = useState<any | null>(null);
   const [reset, setReset] = useState<any | null>(null);
   const { data, loading, error, reload } = useLoad(() => api.get<{ users: any[] }>(`/admin/users${qs({ role, search })}`), [role, search]);
   const [err, setErr] = useState('');
   const toggle = async (u: any) => { setErr(''); try { await api.post(`/admin/users/${u.id}/active`, { active: !u.isActive }); reload(); } catch (e: any) { setErr(e.message); } };
+  // Only the founder may activate/deactivate or reset the password of a founder or admin account -
+  // mirrors the server-side guard in routes/admin.ts, so admins don't see controls that would just 403.
+  const canManage = (u: any) => isFounder || (u.role !== 'founder' && u.role !== 'admin');
   return (
     <div className="card">
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 p-5">
         <h2 className="mr-auto text-lg font-bold">All users</h2>
         <Input className="!w-56" placeholder="Search name, email or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search users" />
-        <Select className="!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="patient">Patients</option><option value="doctor">Doctors</option><option value="accountant">Accountants</option><option value="receptionist">Receptionists</option><option value="refund_team">Refund team</option><option value="founder">Founder</option></Select>
-        <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={() => setAddingTeam(true)}><Plus className="h-4 w-4" /> Add refund team</Button><Button variant="secondary" onClick={() => setAddingRec(true)}><Plus className="h-4 w-4" /> Add receptionist</Button><Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add accountant</Button></div>
+        <Select className="!w-auto" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="patient">Patients</option><option value="doctor">Doctors</option><option value="accountant">Accountants</option><option value="receptionist">Receptionists</option><option value="refund_team">Refund team</option>{isFounder && <option value="admin">Admins</option>}<option value="founder">Founder</option></Select>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setAddingTeam(true)}><Plus className="h-4 w-4" /> Add refund team</Button>
+          <Button variant="secondary" onClick={() => setAddingRec(true)}><Plus className="h-4 w-4" /> Add receptionist</Button>
+          <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add accountant</Button>
+          {isFounder && <Button variant="secondary" onClick={() => setAddingAdmin(true)}><Plus className="h-4 w-4" /> Add admin</Button>}
+        </div>
       </div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.users.length === 0 ? <Empty title="No users found" /> : (
@@ -172,9 +187,9 @@ function UsersPanel() {
               <td className="td text-xs">{fmtDateTime(u.createdAt)}</td>
               <td className="td"><Badge status={u.isActive ? 'active' : 'rejected'}>{u.isActive ? 'Active' : 'Deactivated'}</Badge></td>
               <td className="td"><div className="flex gap-2">
-                {u.id !== me?.id && <Button variant={u.isActive ? 'secondary' : 'primary'} className="!px-3 !py-1.5" onClick={() => toggle(u)}>{u.isActive ? 'Deactivate' : 'Activate'}</Button>}
+                {u.id !== me?.id && canManage(u) && <Button variant={u.isActive ? 'secondary' : 'primary'} className="!px-3 !py-1.5" onClick={() => toggle(u)}>{u.isActive ? 'Deactivate' : 'Activate'}</Button>}
                 {u.role === 'receptionist' && <Button variant="ghost" className="!px-3 !py-1.5" onClick={() => setEditRec(u)}>Hospitals</Button>}
-                {u.role !== 'founder' && <Button variant="ghost" className="!px-3 !py-1.5" onClick={() => setReset(u)}>Reset password</Button>}
+                {u.role !== 'founder' && canManage(u) && <Button variant="ghost" className="!px-3 !py-1.5" onClick={() => setReset(u)}>Reset password</Button>}
               </div></td>
             </tr>
           ))}
@@ -184,6 +199,7 @@ function UsersPanel() {
       {addingRec && <ReceptionistModal onClose={() => setAddingRec(false)} onDone={() => { setAddingRec(false); reload(); }} />}
       {editRec && <ReceptionistModal edit={editRec} onClose={() => setEditRec(null)} onDone={() => { setEditRec(null); reload(); }} />}
       {adding && <AccountantModal onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
+      {addingAdmin && <StaffModal kind="admins" title="Create admin account" onClose={() => setAddingAdmin(false)} onDone={() => { setAddingAdmin(false); reload(); }} />}
       {reset && <ResetModal u={reset} onClose={() => setReset(null)} />}
     </div>
   );
@@ -481,7 +497,8 @@ function MethodForm({ m, onClose, onDone }: { m: any | null; onClose: () => void
 }
 
 function Content() {
-  const { refreshConfig } = useAuth();
+  const { refreshConfig, user: me } = useAuth();
+  const isFounder = me?.role === 'founder';
   const { data, loading, error, reload } = useLoad(() => api.get<{ settings: Record<string, string>; founderPhoto: string | null }>('/admin/settings'));
   const [f, setF] = useState<Record<string, string> | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
@@ -503,7 +520,7 @@ function Content() {
         allow_government_hospitals: v.allow_government_hospitals === 'true', queue_arrival_buffer_minutes: Number(v.queue_arrival_buffer_minutes),
         hero_title: v.hero_title, hero_subtitle: v.hero_subtitle, about_mission: v.about_mission, contact_email: v.contact_email, contact_phone: v.contact_phone, contact_address: v.contact_address,
       });
-      if (photo) { await api.post('/admin/founder-photo', toForm({ photo })); setPhoto(null); }
+      if (photo && isFounder) { await api.post('/admin/founder-photo', toForm({ photo })); setPhoto(null); }
       setMsg('Settings saved'); setF(null); reload(); refreshConfig();
     } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
@@ -544,9 +561,11 @@ function Content() {
           <Field label="Contact phone"><Input value={v.contact_phone} onChange={set('contact_phone')} /></Field>
           <Field label="Address"><Input value={v.contact_address} onChange={set('contact_address')} /></Field>
         </div>
-        <Field label="Founder photograph (About page)" hint="Upload a clear portrait of Muhammad Muneeb. JPG, PNG or WEBP up to 4 MB.">
-          <div className="flex items-center gap-4">{data!.founderPhoto && <img src={data!.founderPhoto} alt="Current founder" className="h-16 w-16 rounded-xl object-cover" />}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] || null)} className="block text-sm" /></div>
-        </Field>
+        {isFounder && (
+          <Field label="Founder photograph (About page)" hint="Upload a clear portrait of Muhammad Muneeb. JPG, PNG or WEBP up to 4 MB.">
+            <div className="flex items-center gap-4">{data!.founderPhoto && <img src={data!.founderPhoto} alt="Current founder" className="h-16 w-16 rounded-xl object-cover" />}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] || null)} className="block text-sm" /></div>
+          </Field>
+        )}
         <Button loading={busy}>Save settings</Button>
       </form>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -497,3 +497,6 @@ ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS travel_minutes INT CHECK (travel_minutes IS NULL OR travel_minutes BETWEEN 0 AND 600);
 ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS latitude  DOUBLE PRECISION CHECK (latitude  IS NULL OR latitude  BETWEEN -90  AND 90);
 ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180);
+
+-- ===== v7: admin role (day-to-day operator account, below the founder) =====
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'admin';

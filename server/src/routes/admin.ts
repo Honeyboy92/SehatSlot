@@ -7,9 +7,13 @@ import { HttpError, isUniqueViolation, wrap } from '../util';
 import { cancelBookings, notifyCancelled } from '../refunds';
 import { getSettings, setSetting, TOKEN_MAX_MINUTES, TOKEN_MIN_MINUTES } from '../settings';
 
-/** Founder / super-admin: complete control. */
+/** Founder / super-admin: complete control. An 'admin' account shares almost all of this so the
+ *  founder can step back from day-to-day operations; a short list of sensitive actions below
+ *  (creating/managing admin accounts, touching a founder's or another admin's own account) stays
+ *  founder-only so an admin can never grant itself more access or lock the founder out. */
 export const adminRouter = Router();
-adminRouter.use(requireRole('founder'));
+adminRouter.use(requireRole('founder', 'admin'));
+const founderOnly = requireRole('founder');
 
 const hospitalUpload = imageUpload('hospitals');
 const siteUpload = imageUpload('site');
@@ -64,6 +68,11 @@ adminRouter.get('/users', wrap(async (req, res) => {
 adminRouter.post('/users/:id/active', wrap(async (req, res) => {
   const { active } = validate(z.object({ active: z.boolean() }), req.body);
   if (Number(req.params.id) === req.user!.id) throw new HttpError(400, 'You cannot deactivate your own account');
+  const target = await q1<{ role: string }>('SELECT role FROM users WHERE id=$1', [req.params.id]);
+  if (!target) throw new HttpError(404, 'User not found');
+  if ((target.role === 'founder' || target.role === 'admin') && req.user!.role !== 'founder') {
+    throw new HttpError(403, 'Only the founder can activate or deactivate a founder or admin account');
+  }
   const r = await q('UPDATE users SET is_active=$1 WHERE id=$2 RETURNING id', [active, req.params.id]);
   if (!r[0]) throw new HttpError(404, 'User not found');
   await audit(req.user!.id, active ? 'user_activated' : 'user_deactivated', `user ${req.params.id}`);
@@ -87,10 +96,33 @@ adminRouter.post('/accountants', wrap(async (req, res) => {
 
 adminRouter.post('/users/:id/reset-password', wrap(async (req, res) => {
   const { password } = validate(z.object({ password: z.string().min(10).max(128) }), req.body);
-  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role IN ('accountant','doctor','patient','receptionist','refund_team') AND NOT is_walk_in RETURNING id`, [await bcrypt.hash(password, 12), req.params.id]);
+  const allowedRoles = req.user!.role === 'founder' ? ['accountant', 'doctor', 'patient', 'receptionist', 'refund_team', 'admin'] : ['accountant', 'doctor', 'patient', 'receptionist', 'refund_team'];
+  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role::text=ANY($3) AND NOT is_walk_in RETURNING id`, [await bcrypt.hash(password, 12), req.params.id, allowedRoles]);
   if (!r[0]) throw new HttpError(404, 'User not found');
   await audit(req.user!.id, 'password_reset', `user ${req.params.id}`);
   res.json({ ok: true });
+}));
+
+// ---------- Admin accounts (operators with founder-level day-to-day access) ----------
+// Founder-only: creating/listing/deactivating admins must never be delegated to an admin itself,
+// otherwise an admin could grant itself more admins or indirectly lock the founder out.
+adminRouter.get('/admins', founderOnly, wrap(async (_req, res) => {
+  res.json({ admins: await q(`SELECT id, full_name AS "fullName", email, is_active AS "isActive", created_at AS "createdAt" FROM users WHERE role::text='admin' ORDER BY id DESC`) });
+}));
+
+adminRouter.post('/admins', founderOnly, wrap(async (req, res) => {
+  const d = validate(
+    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128) }),
+    req.body
+  );
+  try {
+    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('admin',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await bcrypt.hash(d.password, 12)]);
+    await audit(req.user!.id, 'admin_created', d.email);
+    res.status(201).json({ id: r[0].id });
+  } catch (e) {
+    if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
+    throw e;
+  }
 }));
 
 // ---------- Receptionists (each one is tied to specific hospitals) ----------
@@ -383,7 +415,7 @@ adminRouter.put('/settings', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-adminRouter.post('/founder-photo', siteUpload.single('photo'), wrap(async (req, res) => {
+adminRouter.post('/founder-photo', founderOnly, siteUpload.single('photo'), wrap(async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Please choose an image');
   await setSetting('founder_photo', uploadedPath('site', req.file)!);
   res.json({ photo: uploadedPath('site', req.file) });

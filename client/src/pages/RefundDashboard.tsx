@@ -148,7 +148,7 @@ function RefundModal({ id, onClose, onChanged }: { id: number; onClose: () => vo
         </div>
         <div>
           <h4 className="mb-2 text-sm font-bold">Communication history</h4>
-          <Thread messages={d.data.messages} mine={user?.role === 'founder' ? 'founder' : 'refund_team'} internalToggle placeholder="Message the patient…" onSend={async (body, internal) => { await api.post(`/refund-team/refunds/${id}/messages`, { body, internal }); d.reload(); }} />
+          <Thread messages={d.data.messages} mine={(user?.role === 'founder' || user?.role === 'admin') ? 'founder' : 'refund_team'} internalToggle placeholder="Message the patient…" onSend={async (body, internal) => { await api.post(`/refund-team/refunds/${id}/messages`, { body, internal }); d.reload(); }} />
         </div>
       </div>
     </Modal>
@@ -187,7 +187,7 @@ function ComplaintModal({ id, onClose }: { id: number; onClose: () => void }) {
     <Modal title={`${c.ticketCode} · ${c.subject}`} onClose={onClose} wide>
       <p className="mb-3 text-sm text-ink-500">{c.patientName} ({c.patientCode}) · {c.patientEmail}{c.patientPhone ? ` · ${c.patientPhone}` : ''} · {c.category}{c.refundId ? ` · refund #${c.refundId}` : ''}</p>
       <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={resolve} onChange={(e) => setResolve(e.target.checked)} /> Mark as resolved with my reply</label>
-      <Thread messages={d.data.messages} mine={user?.role === 'founder' ? 'founder' : 'refund_team'} placeholder="Reply to the patient…" onSend={async (body) => { await api.post(`/refund-team/complaints/${id}/messages`, { body, status: resolve ? 'resolved' : 'in_progress' }); setResolve(false); d.reload(); }} />
+      <Thread messages={d.data.messages} mine={(user?.role === 'founder' || user?.role === 'admin') ? 'founder' : 'refund_team'} placeholder="Reply to the patient…" onSend={async (body) => { await api.post(`/refund-team/complaints/${id}/messages`, { body, status: resolve ? 'resolved' : 'in_progress' }); setResolve(false); d.reload(); }} />
     </Modal>
   );
 }
