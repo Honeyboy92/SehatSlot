@@ -1,57 +1,102 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { LifeBuoy, Radio, CalendarCheck, CreditCard, Crown, Download, FileText, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
+import { LifeBuoy, Radio, CalendarCheck, CreditCard, Crown, Download, FileText, MessageSquare, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
 import { PatientRefunds, PatientSupport } from '../components/PatientSupport';
+import { PatientChats } from '../components/ChatList';
 import { TokenCard } from '../components/TokenCard';
 import { QueueStatusBadge, QueueTracker, Tracker } from '../components/QueueTracker';
 import { usePoll } from '../lib/poll';
+import { useIsAppMode } from '../lib/appMode';
+import { RefChips } from '../components/RefChips';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, useLoad } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
 
-type Tab = 'support' | 'queue' | 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile';
+type Tab = 'home' | 'support' | 'queue' | 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile' | 'chat';
 
 export default function PatientDashboard() {
+  const appMode = useIsAppMode();
   const [sp, setSp] = useSearchParams();
-  const tab = (sp.get('tab') as Tab) || 'appointments';
+  const tab = (sp.get('tab') as Tab) || (appMode ? 'home' : 'appointments');
   const setTab = (t: Tab) => setSp({ tab: t }, { replace: true });
   const profile = useLoad(() => api.get<{ profile: any; subscription: any }>('/patient/profile'));
   const p = profile.data?.profile;
 
   return (
-    <Container className="py-8">
-      <PageHeader title={`Hello, ${p?.fullName?.split(' ')[0] ?? ''}`} subtitle="Manage your appointments, tokens, payments and prescriptions." action={<Link to="/doctors" className="btn-primary">Book new appointment</Link>} />
-      {p && (
-        <div className="card mb-6 flex flex-wrap items-center gap-4 p-5">
-          <Avatar src={p.profilePicture} name={p.fullName} size={56} />
-          <div className="min-w-0 flex-1"><div className="font-bold">{p.fullName}</div><div className="text-sm text-ink-500">{p.email}</div></div>
-          <div className="rounded-xl bg-sehat-50 px-4 py-2 text-center"><div className="text-xs text-ink-500">Patient ID</div><div className="font-mono font-bold text-sehat-800">{p.patientCode}</div></div>
-          <div className="rounded-xl bg-amber-50 px-4 py-2 text-center"><div className="text-xs text-ink-500">Plan</div><div className="font-bold text-amber-800">{profile.data?.subscription ? profile.data.subscription.plan : 'None'}</div></div>
-        </div>
+    <Container className={appMode ? 'py-4' : 'py-8'}>
+      {!appMode && (
+        <>
+          <PageHeader title={`Hello, ${p?.fullName?.split(' ')[0] ?? ''}`} subtitle="Manage your appointments, tokens, payments and prescriptions." action={<Link to="/doctors" className="btn-primary">Book new appointment</Link>} />
+          {p && (
+            <div className="card mb-6 flex flex-wrap items-center gap-4 p-5">
+              <Avatar src={p.profilePicture} name={p.fullName} size={56} />
+              <div className="min-w-0 flex-1"><div className="font-bold">{p.fullName}</div><div className="text-sm text-ink-500">{p.email}</div></div>
+              <div className="rounded-xl bg-sehat-50 px-4 py-2 text-center"><div className="text-xs text-ink-500">Patient ID</div><div className="font-mono font-bold text-sehat-800">{p.patientCode}</div></div>
+              <div className="rounded-xl bg-amber-50 px-4 py-2 text-center"><div className="text-xs text-ink-500">Plan</div><div className="font-bold text-amber-800">{profile.data?.subscription ? profile.data.subscription.plan : 'None'}</div></div>
+            </div>
+          )}
+          <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+            { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
+            { id: 'appointments', label: 'Appointments', icon: <CalendarCheck className="h-4 w-4" /> },
+            { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" /> },
+            { id: 'refunds', label: 'Refunds', icon: <RotateCcw className="h-4 w-4" /> },
+            { id: 'support', label: 'Contact us', icon: <LifeBuoy className="h-4 w-4" /> },
+            { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
+            { id: 'subscription', label: 'Subscription', icon: <Crown className="h-4 w-4" /> },
+            { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
+          ]} />
+        </>
       )}
-      <Tabs<Tab> value={tab} onChange={setTab} tabs={[
-        { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
-        { id: 'appointments', label: 'Appointments', icon: <CalendarCheck className="h-4 w-4" /> },
-        { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" /> },
-        { id: 'refunds', label: 'Refunds', icon: <RotateCcw className="h-4 w-4" /> },
-        { id: 'support', label: 'Contact us', icon: <LifeBuoy className="h-4 w-4" /> },
-        { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
-        { id: 'subscription', label: 'Subscription', icon: <Crown className="h-4 w-4" /> },
-        { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
-      ]} />
-      <div className="mt-5">
+      <div className={appMode ? '' : 'mt-5'}>
+        {tab === 'home' && <PatientHome profile={p} subscription={profile.data?.subscription} onNavigate={setTab} />}
         {tab === 'queue' && <LiveQueue />}
-        {tab === 'appointments' && <Appointments paid={sp.get('paid') === '1'} />}
+        {tab === 'appointments' && <Appointments paid={sp.get('paid') === '1'} appMode={appMode} />}
         {tab === 'payments' && <Payments />}
-        {tab === 'refunds' && <PatientRefunds />}
+        {tab === 'refunds' && (appMode ? <div className="space-y-6"><PatientRefunds /><div><h2 className="mb-2 text-base font-bold">Contact us</h2><PatientSupport /></div></div> : <PatientRefunds />)}
         {tab === 'support' && <PatientSupport />}
+        {tab === 'chat' && <PatientChats />}
         {tab === 'prescriptions' && <Prescriptions />}
         {tab === 'subscription' && <Subscription initialPlan={sp.get('plan')} onChange={profile.reload} />}
         {tab === 'profile' && p && <ProfileForm p={p} onSaved={profile.reload} />}
       </div>
     </Container>
+  );
+}
+
+function PatientHome({ profile: p, subscription, onNavigate }: { profile: any; subscription: any; onNavigate: (t: Tab) => void }) {
+  const live = usePoll(() => api.get<{ today: string; items: Tracker[]; upcomingLater: number }>('/patient/queue'), 15000);
+  if (!p) return <Spinner />;
+  const today = live.data?.items ?? [];
+  return (
+    <div className="space-y-4">
+      <div className="card flex items-center gap-3 p-4">
+        <Avatar src={p.profilePicture} name={p.fullName} size={48} />
+        <div className="min-w-0 flex-1"><div className="font-bold">{p.fullName}</div><div className="text-xs text-ink-500">{p.email}</div></div>
+      </div>
+      <RefChips items={[{ label: 'Patient Code', value: p.patientCode }, { label: 'Plan', value: subscription?.plan || 'None' }]} />
+      {today.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-base font-bold">Today - Live queue</h2>
+          {today.map((t) => (
+            <div key={t.appointmentId} className="card space-y-2 p-4">
+              <div className="flex items-center justify-between text-sm font-semibold"><span>{t.hospitalName}</span><Link to="/patient?tab=appointments" className="text-sehat-700 underline">Details</Link></div>
+              <QueueTracker t={t} fetchedAt={live.fetchedAt} />
+            </div>
+          ))}
+        </section>
+      )}
+      <section className="grid grid-cols-2 gap-3">
+        <button onClick={() => onNavigate('appointments')} className="card flex flex-col items-start gap-1 p-4 text-left"><CalendarCheck className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Bookings</span><span className="text-xs text-ink-500">QR tokens & queue</span></button>
+        <button onClick={() => onNavigate('chat')} className="card flex flex-col items-start gap-1 p-4 text-left"><MessageSquare className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Chat</span><span className="text-xs text-ink-500">Message your doctor</span></button>
+        <button onClick={() => onNavigate('payments')} className="card flex flex-col items-start gap-1 p-4 text-left"><CreditCard className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Payments</span><span className="text-xs text-ink-500">History & receipts</span></button>
+        <button onClick={() => onNavigate('prescriptions')} className="card flex flex-col items-start gap-1 p-4 text-left"><Pill className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Prescriptions</span><span className="text-xs text-ink-500">From your doctors</span></button>
+        <button onClick={() => onNavigate('refunds')} className="card flex flex-col items-start gap-1 p-4 text-left"><RotateCcw className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Refunds</span><span className="text-xs text-ink-500">Status & contact us</span></button>
+        <button onClick={() => onNavigate('subscription')} className="card flex flex-col items-start gap-1 p-4 text-left"><Crown className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Subscription</span><span className="text-xs text-ink-500">Plans & billing</span></button>
+        <Link to="/doctors" className="card flex flex-col items-start gap-1 p-4 text-left"><CalendarCheck className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Book new</span><span className="text-xs text-ink-500">Find a doctor</span></Link>
+      </section>
+    </div>
   );
 }
 
@@ -75,7 +120,39 @@ function LiveQueue() {
   );
 }
 
-function Appointments({ paid }: { paid: boolean }) {
+function AppointmentCard({ a, onOpenToken, onCancel }: { a: any; onOpenToken: (id: number) => void; onCancel: (id: number) => void }) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  return (
+    <article className="card space-y-3 p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate font-bold">{a.doctorName}</div>
+          <div className="truncate text-xs text-ink-500">{a.specialization} · {a.hospitalName}</div>
+        </div>
+        <Badge status={a.status} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-semibold">{fmtDate(a.date)} · {fmtRange(a.time, a.endTime)}</span>
+        {['confirmed', 'completed'].includes(a.status) && a.date === today && <QueueStatusBadge s={a.queueStatus} />}
+      </div>
+      <RefChips items={[
+        { label: 'Booking Ref', value: a.bookingCode },
+        { label: 'Queue Token', value: a.tokenNumber },
+        { label: 'Hospital Code', value: a.hospitalCode },
+      ]} />
+      {a.tokenNumber && <div className={`text-xs ${a.tokenStatus === 'active' ? 'text-sehat-700' : 'text-ink-500'}`}>{a.tokenStatus === 'active' ? `Token expires ${fmtDateTime(a.expiresAt)}` : `Token ${a.tokenStatus}`}</div>}
+      {a.refundStatus && <div className="text-xs text-ink-500">Refund {a.refundStatus}</div>}
+      <div className="flex flex-wrap gap-2 pt-1">
+        {a.status === 'awaiting_payment' && <><Link to={`/payment/${a.id}`} className="btn-primary !px-3 !py-1.5">Pay {rs(a.amountDue)}</Link><Button variant="ghost" className="!px-3 !py-1.5" onClick={() => onCancel(a.id)}>Cancel</Button></>}
+        {a.tokenNumber && <Button variant="secondary" className="!px-3 !py-1.5" onClick={() => onOpenToken(a.id)}><QrCode className="h-4 w-4" /> Token</Button>}
+        <Link to={`/booking/${a.id}`} className="btn-secondary !px-3 !py-1.5">{a.canReschedule || a.canCancel ? 'Manage' : 'Details'}</Link>
+        {a.bookingCode && <Link to={`/booking/${a.id}/receipt`} className="btn-ghost !px-3 !py-1.5"><FileText className="h-4 w-4" /> Receipt</Link>}
+      </div>
+    </article>
+  );
+}
+
+function Appointments({ paid, appMode }: { paid: boolean; appMode?: boolean }) {
   const { data, loading, error, reload } = useLoad(() => api.get<{ appointments: any[] }>('/patient/appointments'));
   const [token, setToken] = useState<any | null>(null);
   const [err, setErr] = useState('');
@@ -133,14 +210,29 @@ function Appointments({ paid }: { paid: boolean }) {
           {['awaiting_payment', 'pending_verification', 'confirmed', 'completed', 'cancelled', 'expired'].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}
         </Select>
       </div>
-      <section className="card">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Upcoming</h2></div>
-        {upcoming.length === 0 ? <Empty icon={<CalendarCheck className="h-8 w-8" />} title="No upcoming appointments" hint="Find a doctor and book your first token." /> : <Table head={head}>{upcoming.map((a) => <Row key={a.id} a={a} />)}</Table>}
-      </section>
-      <section className="card">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Booking history</h2></div>
-        {previous.length === 0 ? <Empty title="No previous appointments" /> : <Table head={head}>{previous.map((a) => <Row key={a.id} a={a} />)}</Table>}
-      </section>
+      {appMode ? (
+        <>
+          <section className="space-y-3">
+            <h2 className="text-lg font-bold">Upcoming</h2>
+            {upcoming.length === 0 ? <div className="card"><Empty icon={<CalendarCheck className="h-8 w-8" />} title="No upcoming appointments" hint="Find a doctor and book your first token." /></div> : upcoming.map((a) => <AppointmentCard key={a.id} a={a} onOpenToken={open} onCancel={cancel} />)}
+          </section>
+          <section className="space-y-3">
+            <h2 className="text-lg font-bold">Booking history</h2>
+            {previous.length === 0 ? <div className="card"><Empty title="No previous appointments" /></div> : previous.map((a) => <AppointmentCard key={a.id} a={a} onOpenToken={open} onCancel={cancel} />)}
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="card">
+            <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Upcoming</h2></div>
+            {upcoming.length === 0 ? <Empty icon={<CalendarCheck className="h-8 w-8" />} title="No upcoming appointments" hint="Find a doctor and book your first token." /> : <Table head={head}>{upcoming.map((a) => <Row key={a.id} a={a} />)}</Table>}
+          </section>
+          <section className="card">
+            <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Booking history</h2></div>
+            {previous.length === 0 ? <Empty title="No previous appointments" /> : <Table head={head}>{previous.map((a) => <Row key={a.id} a={a} />)}</Table>}
+          </section>
+        </>
+      )}
       {token && <Modal title="Your appointment token" onClose={() => setToken(null)}><TokenCard token={token} />{token.tokenStatus === 'expired' && <div className="mt-4"><Alert kind="info">This token has expired and cannot be used. If the policy refund applies you will find it in the Refunds tab.</Alert></div>}</Modal>}
     </div>
   );

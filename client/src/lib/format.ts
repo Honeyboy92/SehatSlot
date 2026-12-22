@@ -54,3 +54,16 @@ export const fmtWait = (min: number | null | undefined) => {
 /** Clock time (e.g. 10:15 AM) of an ISO instant in Karachi. */
 export const fmtClock = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '—';
+
+/** Masks a transaction/account reference, keeping the last 4 characters visible (e.g. "•••• 4821"). */
+export const maskRef = (ref?: string | null) => {
+  if (!ref) return '—';
+  const tail = ref.replace(/\s+/g, '').slice(-4);
+  return tail.length < ref.replace(/\s+/g, '').length ? `•••• ${tail}` : ref;
+};
+
+/** Receipt number shown on printable/shareable receipts, e.g. "PR-000182". */
+export const receiptNo = (id: number | string) => `PR-${String(id).padStart(6, '0')}`;
+
+/** Hospital/clinic code fallback for records created before the `code` column existed. */
+export const hospitalCode = (id: number | string) => `HC-${String(id).padStart(5, '0')}`;

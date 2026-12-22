@@ -500,3 +500,20 @@ ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION CHECK 
 
 -- ===== v7: admin role (day-to-day operator account, below the founder) =====
 ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'admin';
+
+-- ===== v8: hospital/clinic codes + direct doctor<->patient chat (mobile app) =====
+ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS code TEXT;
+UPDATE hospitals SET code = 'HC-' || lpad(id::text, 5, '0') WHERE code IS NULL;
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id              SERIAL PRIMARY KEY,
+  patient_id      INT NOT NULL REFERENCES patients(user_id) ON DELETE CASCADE,
+  doctor_id       INT NOT NULL REFERENCES doctors(user_id) ON DELETE CASCADE,
+  sender_role     TEXT NOT NULL CHECK (sender_role IN ('patient', 'doctor')),
+  body            TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 3000),
+  read_by_patient BOOLEAN NOT NULL DEFAULT FALSE,
+  read_by_doctor  BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (patient_id, doctor_id, created_at);
+ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;

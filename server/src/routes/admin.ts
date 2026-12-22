@@ -285,6 +285,7 @@ adminRouter.post('/hospitals', hospitalUpload.single('image'), wrap(async (req, 
     `INSERT INTO hospitals (name,type,location,address,image,details,phone,approved,created_by,latitude,longitude) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE,$8,$9,$10) RETURNING id`,
     [d.name, d.type, d.location, d.address, uploadedPath('hospitals', req.file), d.details, d.phone, req.user!.id, d.latitude ?? null, d.longitude ?? null]
   );
+  await q(`UPDATE hospitals SET code = 'HC-' || lpad(id::text, 5, '0') WHERE id=$1`, [r[0].id]);
   res.status(201).json({ id: r[0].id });
 }));
 

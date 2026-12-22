@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../env';
 import { audit, q, q1, tx } from '../db';
-import { requireRole, validate } from '../middleware';
+import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
 import { HttpError, normalizeCode, wrap } from '../util';
 import { TOKEN_FROM, TOKEN_SELECT } from '../tokens';
 import { checkIn, createWalkIn, walkInSlots, walkInTicket } from '../checkin';
@@ -151,4 +151,18 @@ receptionRouter.post('/walk-ins', wrap(async (req, res) => {
   const r = await createWalkIn({ ...d, hospitalId: h.id, date, registeredBy: req.user!.id });
   await audit(req.user!.id, 'walk_in_registered', `appointment ${r.id}`);
   res.status(201).json({ ok: true, ticket: await walkInTicket(r.id) });
+}));
+
+// ---------- Profile ----------
+const receptionProfileUpload = imageUpload('profiles');
+
+receptionRouter.get('/profile', wrap(async (req, res) => {
+  const p = await q1<any>(`SELECT id, full_name AS "fullName", email, profile_picture AS "profilePicture" FROM users WHERE id=$1`, [req.user!.id]);
+  res.json({ profile: p });
+}));
+
+receptionRouter.put('/profile', receptionProfileUpload.single('profilePicture'), wrap(async (req, res) => {
+  const d = validate(z.object({ fullName: z.string().trim().min(2).max(100) }), req.body);
+  await q('UPDATE users SET full_name=$1, profile_picture = COALESCE($2, profile_picture) WHERE id=$3', [d.fullName, uploadedPath('profiles', req.file), req.user!.id]);
+  res.json({ ok: true });
 }));

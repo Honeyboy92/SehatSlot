@@ -1,23 +1,15 @@
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bot, LogOut, Menu, Plus, Send, X, LayoutDashboard } from 'lucide-react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Bot, LogOut, Menu, Send, X, LayoutDashboard } from 'lucide-react';
 import { dashboardPath, useAuth } from '../lib/auth';
 import { api } from '../lib/api';
-import { Avatar } from './ui';
+import { Avatar, Spinner } from './ui';
 import { NotificationBell } from './NotificationBell';
+import { useIsAppMode } from '../lib/appMode';
+import { AppShell } from './AppShell';
+import { Logo } from './Logo';
 
-export function Logo({ light }: { light?: boolean }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sehat-600 text-white shadow-sm">
-        <Plus className="h-5 w-5" strokeWidth={3.5} />
-      </span>
-      <span className={`font-display text-xl font-extrabold tracking-tight ${light ? 'text-white' : 'text-ink-900'}`}>
-        Sehat<span className={light ? 'text-sehat-300' : 'text-sehat-600'}>Slot</span>
-      </span>
-    </span>
-  );
-}
+export { Logo } from './Logo';
 
 const links = [
   { to: '/', label: 'Home', end: true },
@@ -190,9 +182,22 @@ function AssistantWidget() {
   );
 }
 
+const MARKETING_PATHS = ['/', '/about', '/doctors', '/hospitals', '/plans', '/contact', '/refund-policy'];
+
 export function Layout() {
   const { pathname } = useLocation();
+  const { user, loading } = useAuth();
+  const appMode = useIsAppMode();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
+  if (appMode) {
+    // App mode opens straight to Login/Register when signed out, instead of the marketing Home page -
+    // there is no footer or desktop navbar inside the native app shell.
+    if (loading) return <div className="flex min-h-screen items-center justify-center"><Spinner /></div>;
+    if (!user && MARKETING_PATHS.includes(pathname)) return <Navigate to="/login" replace />;
+    return <AppShell><Outlet /></AppShell>;
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />

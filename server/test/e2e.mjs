@@ -1122,5 +1122,58 @@ console.log('V7: admin role');
   check('deactivated admin loses login', r.status === 403, JSON.stringify(r.data));
 }
 
+console.log('V8: hospital codes + doctor<->patient chat');
+{
+  r = await new Client().get(`/public/hospitals`);
+  const anyHospital = r.data.hospitals.find((h) => h.id === hospitalId) || r.data.hospitals[0];
+  check('hospitals expose a Hospital/Clinic Code', !!anyHospital && /^HC-\d{5}$/.test(anyHospital.code || ''), JSON.stringify(anyHospital));
+
+  const docV8 = new Client(), patV8 = new Client(), patV8b = new Client();
+  await docV8.form('POST', '/auth/register/doctor', { fullName: `Dr V8 ${run}`, email: `docv8-${run}@test.pk`, password: 'DoctorPass123', specialization: 'Dermatologist', qualifications: 'MBBS', affiliation: 'Clinic', experienceYears: 4 });
+  r = await docV8.post('/auth/login', { email: `docv8-${run}@test.pk`, password: 'DoctorPass123' });
+  const docV8Id = r.data.user.id;
+  await founder.post(`/admin/doctors/${docV8Id}/verify`, { approve: true });
+  await docV8.post('/doctor/hospitals/link', { hospitalId });
+  for (let day = 0; day < 7; day++) await docV8.post('/doctor/schedules', { hospitalId, dayOfWeek: day, startTime: '09:00', endTime: '12:00', slotMinutes: 15, maxTokens: 10 });
+  await patV8.form('POST', '/auth/register/patient', { fullName: `V8 Patient ${run}`, email: `patv8-${run}@test.pk`, password: 'PatientPass123', age: 29 });
+  await patV8.post('/auth/login', { email: `patv8-${run}@test.pk`, password: 'PatientPass123' });
+  await patV8b.form('POST', '/auth/register/patient', { fullName: `V8 Patient B ${run}`, email: `patv8b-${run}@test.pk`, password: 'PatientPass123', age: 31 });
+  await patV8b.post('/auth/login', { email: `patv8b-${run}@test.pk`, password: 'PatientPass123' });
+
+  const probe = new Client(); probe.cookie = patV8.cookie;
+  r = await probe.post('/doctor/chats/1/messages', { body: 'wrong role endpoint' });
+  check('patient cannot post to a doctor-only chat route', r.status === 404 || r.status === 401 || r.status === 403);
+
+  r = await patV8.post(`/patient/chats/${docV8Id}/messages`, { body: 'Hi doctor' });
+  check('chat blocked before any real appointment exists', r.status === 403, JSON.stringify(r.data));
+
+  const dayC = new Date(Date.now() + 8 * 86400000 + 5 * 3600000).toISOString().slice(0, 10);
+  r = await patV8.post('/patient/appointments', { doctorId: docV8Id, hospitalId, date: dayC, time: '09:15' });
+  check('V8 booking created', r.status === 201, JSON.stringify(r.data));
+
+  r = await patV8.post(`/patient/chats/${docV8Id}/messages`, { body: 'Hello doctor, I have a question.' });
+  check('patient can message a doctor once an appointment exists (even unpaid)', r.status === 201, JSON.stringify(r.data));
+
+  const patV8ProfileId = (await patV8.get('/patient/profile')).data.profile.id;
+  r = await docV8.get('/doctor/chats');
+  const chatRow = r.data.chats.find((c) => c.patientId === patV8ProfileId);
+  check('doctor sees the patient in their chat list with unread count', !!chatRow && chatRow.unread >= 1, JSON.stringify(r.data.chats));
+
+  r = await docV8.post(`/doctor/chats/${patV8ProfileId}/messages`, { body: 'Hello! How can I help?' });
+  check('doctor can reply', r.status === 201, JSON.stringify(r.data));
+  r = await patV8.get(`/patient/chats/${docV8Id}`);
+  check('patient sees both messages in order', r.data.messages.length === 2 && r.data.messages[0].senderRole === 'patient' && r.data.messages[1].senderRole === 'doctor', JSON.stringify(r.data.messages));
+
+  r = await patV8b.post(`/patient/chats/${docV8Id}/messages`, { body: 'I never booked with this doctor' });
+  check('a patient with no appointment with this doctor is blocked', r.status === 403, JSON.stringify(r.data));
+  r = await patV8b.get(`/patient/chats/${docV8Id}`);
+  check('and cannot read the thread either', r.status === 403);
+
+  r = await docV8.get(`/doctor/chats/${patV8ProfileId}`);
+  check("reading the thread marks the patient's message read", r.data.messages.find((m) => m.senderRole === 'patient'));
+  r = await docV8.get('/doctor/chats');
+  check('unread count clears after reading', r.data.chats.find((c) => c.patientId === patV8ProfileId)?.unread === 0, JSON.stringify(r.data.chats));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

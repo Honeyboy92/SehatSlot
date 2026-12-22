@@ -1,27 +1,33 @@
 import { FormEvent, useState } from 'react';
-import { Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, MessageSquare, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
 import { DoctorToday } from '../components/DoctorToday';
+import { DoctorChats } from '../components/ChatList';
 import { QueueConsole } from '../components/QueuePanels';
+import { useIsAppMode } from '../lib/appMode';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
-type Tab = 'today' | 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile';
+type Tab = 'today' | 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile' | 'chat';
 
 export default function DoctorDashboard() {
-  const [tab, setTab] = useState<Tab>('today');
+  const appMode = useIsAppMode();
+  const [sp, setSp] = useSearchParams();
+  const tab = (sp.get('tab') as Tab) || 'today';
+  const setTab = (t: Tab) => setSp({ tab: t }, { replace: true });
   const profile = useLoad(() => api.get<{ profile: any }>('/doctor/profile'));
   const p = profile.data?.profile;
 
   return (
-    <Container className="py-8">
-      <PageHeader title={p ? `Dr. ${p.fullName.replace(/^dr\.?\s*/i, '')}` : 'Doctor dashboard'} subtitle="Manage your schedule, patients and prescriptions." />
+    <Container className={appMode ? 'py-4' : 'py-8'}>
+      {!appMode && <PageHeader title={p ? `Dr. ${p.fullName.replace(/^dr\.?\s*/i, '')}` : 'Doctor dashboard'} subtitle="Manage your schedule, patients and prescriptions." />}
       {p && !p.verified && (
         <div className="mb-6"><Alert kind="info">{p.rejected ? 'Your registration was not approved. Please contact support.' : 'Your account is awaiting verification by the SehatSlot team. You can complete your profile now; scheduling and prescriptions unlock once you are verified, and your profile is hidden from patients until then.'}</Alert></div>
       )}
-      {p && (
+      {p && !appMode && (
         <div className="card mb-6 flex flex-wrap items-center gap-4 p-5">
           <Avatar src={p.profilePicture} name={p.fullName} size={56} />
           <div className="min-w-0 flex-1"><div className="font-bold">{p.specialization}</div><div className="text-sm text-ink-500">{p.qualifications}</div></div>
@@ -29,23 +35,38 @@ export default function DoctorDashboard() {
           <Badge status={p.verified ? 'approved' : 'pending'}>{p.verified ? 'Verified' : 'Pending verification'}</Badge>
         </div>
       )}
-      <Tabs<Tab> value={tab} onChange={setTab} tabs={[
-        { id: 'today', label: 'Today', icon: <CalendarDays className="h-4 w-4" /> },
-        { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
-        { id: 'appointments', label: 'Appointments', icon: <ClipboardList className="h-4 w-4" /> },
-        { id: 'schedule', label: 'Schedule', icon: <CalendarClock className="h-4 w-4" /> },
-        { id: 'hospitals', label: 'Hospitals', icon: <Hospital className="h-4 w-4" /> },
-        { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
-        { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
-      ]} />
-      <div className="mt-5">
+      {!appMode && (
+        <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+          { id: 'today', label: 'Today', icon: <CalendarDays className="h-4 w-4" /> },
+          { id: 'queue', label: 'Live queue', icon: <Radio className="h-4 w-4" /> },
+          { id: 'appointments', label: 'Appointments', icon: <ClipboardList className="h-4 w-4" /> },
+          { id: 'chat', label: 'Chat', icon: <MessageSquare className="h-4 w-4" /> },
+          { id: 'schedule', label: 'Schedule', icon: <CalendarClock className="h-4 w-4" /> },
+          { id: 'hospitals', label: 'Hospitals', icon: <Hospital className="h-4 w-4" /> },
+          { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
+          { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
+        ]} />
+      )}
+      <div className={appMode ? '' : 'mt-5'}>
         {tab === 'today' && <DoctorToday />}
         {tab === 'queue' && <QueueConsole />}
         {tab === 'appointments' && <Appointments />}
+        {tab === 'chat' && <DoctorChats />}
         {tab === 'schedule' && <Schedule />}
         {tab === 'hospitals' && <Hospitals />}
         {tab === 'prescriptions' && <Prescriptions />}
-        {tab === 'profile' && p && <ProfileForm p={p} onSaved={profile.reload} />}
+        {tab === 'profile' && p && (
+          <div className="space-y-4">
+            {appMode && (
+              <div className="grid grid-cols-3 gap-2">
+                <button onClick={() => setTab('hospitals')} className="card flex flex-col items-center gap-1 p-3 text-center text-xs font-semibold"><Hospital className="h-5 w-5 text-sehat-700" />Hospitals</button>
+                <button onClick={() => setTab('prescriptions')} className="card flex flex-col items-center gap-1 p-3 text-center text-xs font-semibold"><Pill className="h-5 w-5 text-sehat-700" />Prescriptions</button>
+                <button onClick={() => setTab('queue')} className="card flex flex-col items-center gap-1 p-3 text-center text-xs font-semibold"><Radio className="h-5 w-5 text-sehat-700" />Live queue</button>
+              </div>
+            )}
+            <ProfileForm p={p} onSaved={profile.reload} />
+          </div>
+        )}
       </div>
     </Container>
   );

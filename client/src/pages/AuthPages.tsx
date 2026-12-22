@@ -5,12 +5,14 @@ import { api, toForm } from '../lib/api';
 import { dashboardPath, useAuth } from '../lib/auth';
 import { Alert, Button, Field, Input, Select, Textarea } from '../components/ui';
 import { Logo } from '../components/Layout';
+import { useIsAppMode } from '../lib/appMode';
 
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  const appMode = useIsAppMode();
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-gradient-to-br from-sehat-50 via-white to-sehat-100 px-4 py-10">
+    <div className={`flex items-center justify-center bg-gradient-to-br from-sehat-50 via-white to-sehat-100 px-4 py-10 ${appMode ? 'min-h-full' : 'min-h-[calc(100vh-4rem)]'}`}>
       <div className="w-full max-w-md">
-        <div className="mb-6 flex justify-center"><Link to="/"><Logo /></Link></div>
+        {!appMode && <div className="mb-6 flex justify-center"><Link to="/"><Logo /></Link></div>}
         <div className="card p-7">
           <h1 className="text-2xl font-extrabold">{title}</h1>
           <p className="mb-6 mt-1 text-sm text-ink-500">{subtitle}</p>

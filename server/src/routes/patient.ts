@@ -120,7 +120,7 @@ const APPT_SELECT = `
          a.reschedule_count AS "rescheduleCount", a.cancelled_at AS "cancelledAt", a.cancel_reason AS "cancelReason", a.confirmed_at AS "confirmedAt",
          a.doctor_id AS "doctorId", a.hospital_id AS "hospitalId",
          EXTRACT(EPOCH FROM (((a.appt_date + a.slot_time) AT TIME ZONE 'Asia/Karachi') - now()))/3600 AS "hoursToStart",
-         du.full_name AS "doctorName", d.specialization, h.name AS "hospitalName", h.location AS "hospitalLocation",
+         du.full_name AS "doctorName", d.specialization, h.name AS "hospitalName", h.location AS "hospitalLocation", h.code AS "hospitalCode",
          t.token_number AS "tokenNumber", t.status AS "tokenStatus", t.expires_at AS "expiresAt",
          (SELECT status FROM payments WHERE appointment_id=a.id ORDER BY id DESC LIMIT 1) AS "paymentStatus",
          r.status AS "refundStatus", r.refund_amount AS "refundAmount"
@@ -167,7 +167,7 @@ patientRouter.get('/appointments/:id/receipt', wrap(async (req, res) => {
             to_char(a.slot_time + make_interval(mins => a.duration_minutes),'HH24:MI') AS end_time, a.duration_minutes,
             a.fee, a.discount, a.amount_due, a.confirmed_at, a.reschedule_count,
             pu.full_name AS patient_name, p.patient_code, du.full_name AS doctor_name, d.specialization,
-            h.name AS hospital_name, h.address AS hospital_address, h.location AS hospital_location, h.phone AS hospital_phone,
+            h.name AS hospital_name, h.address AS hospital_address, h.location AS hospital_location, h.phone AS hospital_phone, h.code AS hospital_code,
             t.token_number, t.verification_code, t.status AS token_status, t.expires_at
      FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id
      JOIN doctors d ON d.user_id=a.doctor_id JOIN users du ON du.id=d.user_id JOIN hospitals h ON h.id=a.hospital_id
@@ -193,7 +193,7 @@ patientRouter.get('/appointments/:id/receipt', wrap(async (req, res) => {
       tokenNumber: a.token_number, tokenStatus: a.token_status, tokenValidUntil: a.expires_at, verificationCode: a.verification_code, qr,
       patient: { name: a.patient_name, code: a.patient_code },
       doctor: { name: a.doctor_name, specialization: a.specialization },
-      hospital: { name: a.hospital_name, address: [a.hospital_address, a.hospital_location].filter(Boolean).join(', '), phone: a.hospital_phone },
+      hospital: { name: a.hospital_name, address: [a.hospital_address, a.hospital_location].filter(Boolean).join(', '), phone: a.hospital_phone, code: a.hospital_code },
       appointment: { date: a.date, time: a.time, endTime: a.end_time, durationMinutes: a.duration_minutes, rescheduled: a.reschedule_count },
       payment: {
         fee: a.fee, discount: a.discount, total: a.amount_due, paid: pay?.amount ?? 0,
@@ -463,4 +463,48 @@ patientRouter.put('/appointments/:id/travel', wrap(async (req, res) => {
   const r = await q1(`UPDATE appointments SET travel_minutes=$3 WHERE id=$1 AND patient_id=$2 AND status IN ('confirmed','pending_verification','awaiting_payment') RETURNING id`, [req.params.id, req.user!.id, d.minutes]);
   if (!r) throw new HttpError(404, 'Appointment not found');
   res.json({ departure: await departureFor(req.user!.id, Number(req.params.id)) });
+}));
+
+// ---------- Chat (direct messages with a doctor the patient has actually booked with) ----------
+async function assertPatientDoctorLink(patientId: number, doctorId: number) {
+  const r = await q1(`SELECT 1 FROM appointments WHERE patient_id=$1 AND doctor_id=$2 LIMIT 1`, [patientId, doctorId]);
+  if (!r) throw new HttpError(403, 'You can only message a doctor you have booked an appointment with');
+}
+
+patientRouter.get('/chats', wrap(async (req, res) => {
+  res.json({
+    chats: await q(
+      `SELECT d.user_id AS "doctorId", u.full_name AS "doctorName", u.profile_picture AS "doctorPhoto", d.doctor_code AS "doctorCode", d.specialization,
+              m.body AS "lastMessage", m.created_at AS "lastAt", m.sender_role AS "lastSenderRole",
+              (SELECT COUNT(*)::int FROM chat_messages WHERE patient_id=$1 AND doctor_id=d.user_id AND sender_role='doctor' AND NOT read_by_patient) AS "unread"
+       FROM (SELECT DISTINCT doctor_id FROM appointments WHERE patient_id=$1) ap
+       JOIN doctors d ON d.user_id=ap.doctor_id JOIN users u ON u.id=d.user_id
+       LEFT JOIN LATERAL (SELECT body, created_at, sender_role FROM chat_messages WHERE patient_id=$1 AND doctor_id=d.user_id ORDER BY created_at DESC LIMIT 1) m ON TRUE
+       ORDER BY m.created_at DESC NULLS LAST, u.full_name`,
+      [req.user!.id]
+    ),
+  });
+}));
+
+patientRouter.get('/chats/:doctorId', wrap(async (req, res) => {
+  const doctorId = Number(req.params.doctorId);
+  await assertPatientDoctorLink(req.user!.id, doctorId);
+  const messages = await q(
+    `SELECT id, sender_role AS "senderRole", body, created_at AS "createdAt" FROM chat_messages WHERE patient_id=$1 AND doctor_id=$2 ORDER BY created_at`,
+    [req.user!.id, doctorId]
+  );
+  await q(`UPDATE chat_messages SET read_by_patient=TRUE WHERE patient_id=$1 AND doctor_id=$2 AND sender_role='doctor' AND NOT read_by_patient`, [req.user!.id, doctorId]);
+  const doctor = await q1(`SELECT u.full_name AS "fullName", d.doctor_code AS "doctorCode" FROM doctors d JOIN users u ON u.id=d.user_id WHERE d.user_id=$1`, [doctorId]);
+  res.json({ messages, doctor });
+}));
+
+patientRouter.post('/chats/:doctorId/messages', wrap(async (req, res) => {
+  const doctorId = Number(req.params.doctorId);
+  await assertPatientDoctorLink(req.user!.id, doctorId);
+  const d = validate(z.object({ body: z.string().trim().min(1).max(3000) }), req.body);
+  const r = await q1<any>(
+    `INSERT INTO chat_messages (patient_id, doctor_id, sender_role, body) VALUES ($1,$2,'patient',$3) RETURNING id, created_at AS "createdAt"`,
+    [req.user!.id, doctorId, d.body]
+  );
+  res.status(201).json({ id: r!.id, createdAt: r!.createdAt });
 }));

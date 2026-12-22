@@ -1,17 +1,22 @@
 import { FormEvent, useState } from 'react';
-import { CheckCircle2, Footprints, Keyboard, Printer, ScanLine, UserCheck, UserMinus, UserPlus, Users, Undo2, Stethoscope } from 'lucide-react';
-import { api, qs } from '../lib/api';
+import { useSearchParams } from 'react-router-dom';
+import { CheckCircle2, Footprints, Keyboard, Printer, ScanLine, UserCheck, UserMinus, UserPlus, Users, Undo2, UserRound, Stethoscope } from 'lucide-react';
+import { api, qs, toForm } from '../lib/api';
 import { usePoll } from '../lib/poll';
 import { Container } from '../components/Layout';
 import { QrScanner } from '../components/QrScanner';
 import { StateChip } from '../components/QueuePanels';
-import { Alert, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Tabs, useLoad } from '../components/ui';
+import { useIsAppMode } from '../lib/appMode';
+import { Alert, Avatar, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Tabs, useLoad } from '../components/ui';
 import { fmtClock, fmtDate, fmtDateTime, fmtTime, fmtWait, rs, timeLeft } from '../lib/format';
 
-type Tab = 'checkin' | 'queue' | 'walkin';
+type Tab = 'checkin' | 'queue' | 'walkin' | 'profile';
 
 export default function ReceptionDashboard() {
-  const [tab, setTab] = useState<Tab>('checkin');
+  const appMode = useIsAppMode();
+  const [sp, setSp] = useSearchParams();
+  const tab = (sp.get('tab') as Tab) || 'checkin';
+  const setTab = (t: Tab) => setSp({ tab: t }, { replace: true });
   const [hospitalId, setHospitalId] = useState<number | null>(null);
   const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/reception/hospitals'));
   const hs = hospitals.data?.hospitals;
@@ -24,26 +29,63 @@ export default function ReceptionDashboard() {
     return <Container className="py-8"><PageHeader title="Reception desk" /><div className="card"><Empty icon={<Users className="h-8 w-8" />} title="No hospital assigned yet" hint="An administrator must assign at least one hospital to your account before you can use the desk." /></div></Container>;
   }
   return (
-    <Container className="py-8">
-      <PageHeader title="Reception desk" subtitle="Check patients in, register walk-ins and keep the waiting room moving. Confirmed appointments are never reordered or cancelled from here."
-        action={hs.length > 1 ? <Select className="!w-auto" aria-label="Hospital" value={hid ?? ''} onChange={(e) => setHospitalId(Number(e.target.value))}>{hs.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select> : <div className="rounded-xl bg-sehat-50 px-4 py-2 text-sm font-semibold text-sehat-800">{hs[0].name}</div>} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Waiting (arrived)" value={b?.stats.arrived ?? '-'} icon={<UserCheck className="h-5 w-5" />} />
-        <StatCard label="Booked, not yet arrived" value={b?.stats.notArrived ?? '-'} tone="amber" icon={<Users className="h-5 w-5" />} />
-        <StatCard label="In consultation" value={b?.stats.inConsultation ?? '-'} tone="blue" icon={<Stethoscope className="h-5 w-5" />} />
-        <StatCard label="Walk-ins today" value={b?.stats.walkIns ?? '-'} tone="red" icon={<Footprints className="h-5 w-5" />} />
-      </div>
-      <Tabs<Tab> value={tab} onChange={setTab} tabs={[
-        { id: 'checkin', label: 'Scan & check in', icon: <ScanLine className="h-4 w-4" /> },
-        { id: 'queue', label: 'Waiting queue', icon: <Users className="h-4 w-4" />, count: b?.stats.waiting },
-        { id: 'walkin', label: 'Register walk-in', icon: <UserPlus className="h-4 w-4" /> },
-      ]} />
-      <div className="mt-5">
+    <Container className={appMode ? 'py-4' : 'py-8'}>
+      {!appMode && (
+        <>
+          <PageHeader title="Reception desk" subtitle="Check patients in, register walk-ins and keep the waiting room moving. Confirmed appointments are never reordered or cancelled from here."
+            action={hs.length > 1 ? <Select className="!w-auto" aria-label="Hospital" value={hid ?? ''} onChange={(e) => setHospitalId(Number(e.target.value))}>{hs.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select> : <div className="rounded-xl bg-sehat-50 px-4 py-2 text-sm font-semibold text-sehat-800">{hs[0].name}</div>} />
+          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Waiting (arrived)" value={b?.stats.arrived ?? '-'} icon={<UserCheck className="h-5 w-5" />} />
+            <StatCard label="Booked, not yet arrived" value={b?.stats.notArrived ?? '-'} tone="amber" icon={<Users className="h-5 w-5" />} />
+            <StatCard label="In consultation" value={b?.stats.inConsultation ?? '-'} tone="blue" icon={<Stethoscope className="h-5 w-5" />} />
+            <StatCard label="Walk-ins today" value={b?.stats.walkIns ?? '-'} tone="red" icon={<Footprints className="h-5 w-5" />} />
+          </div>
+          <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+            { id: 'checkin', label: 'Scan & check in', icon: <ScanLine className="h-4 w-4" /> },
+            { id: 'queue', label: 'Waiting queue', icon: <Users className="h-4 w-4" />, count: b?.stats.waiting },
+            { id: 'walkin', label: 'Register walk-in', icon: <UserPlus className="h-4 w-4" /> },
+            { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
+          ]} />
+        </>
+      )}
+      {appMode && hs.length > 1 && tab !== 'profile' && (
+        <Select className="mb-3" aria-label="Hospital" value={hid ?? ''} onChange={(e) => setHospitalId(Number(e.target.value))}>{hs.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</Select>
+      )}
+      {appMode && tab === 'queue' && (
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          <StatCard label="Waiting" value={b?.stats.arrived ?? '-'} icon={<UserCheck className="h-5 w-5" />} />
+          <StatCard label="Not arrived" value={b?.stats.notArrived ?? '-'} tone="amber" icon={<Users className="h-5 w-5" />} />
+        </div>
+      )}
+      <div className={appMode ? '' : 'mt-5'}>
         {tab === 'checkin' && <CheckIn onDone={board.refresh} />}
         {tab === 'queue' && <QueueBoard board={b} loading={board.loading} error={board.error} onChange={board.refresh} />}
         {tab === 'walkin' && hid && <WalkIn hospitalId={hid} onDone={board.refresh} />}
+        {tab === 'profile' && <ReceptionProfile />}
       </div>
     </Container>
+  );
+}
+
+function ReceptionProfile() {
+  const { data, loading, error, reload } = useLoad(() => api.get<{ profile: any }>('/reception/profile'));
+  const [fullName, setFullName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const p = data?.profile;
+  if (loading) return <Spinner />;
+  if (error) return <Alert>{error}</Alert>;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await api.put('/reception/profile', toForm({ fullName: fullName || p.fullName })); reload(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="card space-y-4 p-5">
+      <div className="flex items-center gap-3"><Avatar src={p.profilePicture} name={p.fullName} size={48} /><div><div className="font-bold">{p.fullName}</div><div className="text-xs text-ink-500">{p.email}</div></div></div>
+      <Field label="Full name"><Input defaultValue={p.fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
+      {err && <Alert>{err}</Alert>}
+      <Button loading={busy}>Save changes</Button>
+    </form>
   );
 }
 
