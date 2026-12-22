@@ -1091,5 +1091,36 @@ console.log('V6: notifications and travel-time departure suggestion');
 }
 
 
+console.log('V7: admin role');
+{
+  const admin = new Client(), admin2 = new Client();
+  r = await founder.post('/admin/admins', { fullName: 'Test Admin', email: `admin-${run}@test.pk`, password: 'AdminPassw0rd123' });
+  check('founder creates an admin account', r.status === 201, JSON.stringify(r.data));
+  r = await accountant.post('/admin/admins', { fullName: 'Nope', email: `admin2-${run}@test.pk`, password: 'AdminPassw0rd123' });
+  check('accountant cannot create an admin', r.status === 403);
+  r = await admin.post('/auth/login', { email: `admin-${run}@test.pk`, password: 'AdminPassw0rd123' });
+  check('admin logs in', r.status === 200 && r.data.user.role === 'admin', JSON.stringify(r.data));
+
+  r = await admin.get('/admin/stats');
+  check('admin can read founder-style analytics', r.status === 200, JSON.stringify(r.data));
+  r = await admin.form('POST', '/admin/hospitals', { name: `Admin Hospital ${run}`, type: 'private', location: 'Clifton', address: 'Beach Ave', details: 'Test', phone: '021222' });
+  check('admin can create a hospital like the founder', r.status === 201, JSON.stringify(r.data));
+  r = await admin.post('/admin/accountants', { fullName: 'By Admin', email: `acc2-${run}@test.pk`, password: 'AccountantPass123' });
+  check('admin can create an accountant', r.status === 201, JSON.stringify(r.data));
+
+  r = await admin.post('/admin/admins', { fullName: 'Escalation', email: `admin3-${run}@test.pk`, password: 'AdminPassw0rd123' });
+  check('admin cannot create another admin (no self-escalation)', r.status === 403);
+  r = await admin.get('/admin/admins');
+  check('admin cannot list admin accounts', r.status === 403);
+  const founderId = (JSON.parse(sql(`select json_agg(row_to_json(u)) from (select id from users where role='founder' limit 1) u`)) || [{}])[0].id;
+  r = await admin.post(`/admin/users/${founderId}/active`, { active: false });
+  check('admin cannot deactivate the founder', r.status === 403, JSON.stringify(r.data));
+  const adminUserId = (JSON.parse(sql(`select json_agg(row_to_json(u)) from (select id from users where email='admin-${run}@test.pk') u`)))[0].id;
+  r = await founder.post(`/admin/users/${adminUserId}/active`, { active: false });
+  check('founder CAN deactivate an admin', r.status === 200, JSON.stringify(r.data));
+  r = await admin2.post('/auth/login', { email: `admin-${run}@test.pk`, password: 'AdminPassw0rd123' });
+  check('deactivated admin loses login', r.status === 403, JSON.stringify(r.data));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
