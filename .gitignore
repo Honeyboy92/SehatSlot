@@ -4,3 +4,12 @@ dist
 server/uploads/*
 !server/uploads/.gitkeep
 *.log
+
+# Android build output (the GitHub Actions workflow rebuilds this from source)
+mobile/android/app/build
+mobile/android/build
+mobile/android/.gradle
+mobile/android/local.properties
+mobile/android/captures
+mobile/android/*.iml
+mobile/android/.idea

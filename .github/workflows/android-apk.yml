@@ -1,0 +1,75 @@
+name: Build Android APK
+
+# Builds the SehatSlot Android app (a thin native wrapper around the live
+# https://sehatslot.vercel.app site - every feature works because it IS the live site).
+# Runs on GitHub's own servers, which already have the Android SDK installed, so no
+# extra setup is needed here. Trigger it from the Actions tab ("Run workflow"), or it
+# runs automatically whenever mobile/ changes on main.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install mobile dependencies
+        run: npm install
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Build debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Find APK
+        id: apk
+        run: echo "path=$(find mobile/android/app/build/outputs/apk/debug -name '*.apk' | head -1)" >> "$GITHUB_OUTPUT"
+        working-directory: ${{ github.workspace }}
+
+      - name: Upload APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SehatSlot-debug-apk
+          path: ${{ steps.apk.outputs.path }}
+          retention-days: 90
+
+      - name: Attach APK to a GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mobile-${{ github.run_number }}
+          name: SehatSlot Android app (build ${{ github.run_number }})
+          body: |
+            Installable SehatSlot Android app (debug-signed APK).
+            This is a thin wrapper around the live site https://sehatslot.vercel.app,
+            so every feature works exactly as on the website and always reflects the
+            latest deployed version - no need to rebuild for ordinary website updates.
+
+            To install: download SehatSlot.apk below onto your Android phone, open it,
+            and allow "install from this source" when prompted (it isn't on the Play
+            Store, so Android will ask once).
+          files: ${{ steps.apk.outputs.path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

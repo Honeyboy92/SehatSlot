@@ -1,0 +1,12 @@
+{
+  "appId": "pk.sehatslot.app",
+  "appName": "SehatSlot",
+  "webDir": "www",
+  "server": {
+    "url": "https://sehatslot.vercel.app",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
