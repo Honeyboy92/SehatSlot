@@ -8,6 +8,8 @@ import { DoctorToday } from '../components/DoctorToday';
 import { DoctorChats } from '../components/ChatList';
 import { QueueConsole } from '../components/QueuePanels';
 import { useIsAppMode } from '../lib/appMode';
+import { HeroHeader } from '../components/HeroHeader';
+import { HomeTile } from '../components/HomeTile';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
@@ -20,6 +22,10 @@ export default function DoctorDashboard() {
   const setTab = (t: Tab) => setSp({ tab: t }, { replace: true });
   const profile = useLoad(() => api.get<{ profile: any }>('/doctor/profile'));
   const p = profile.data?.profile;
+
+  if (appMode && tab === 'today' && p) {
+    return <DoctorHome p={p} onNavigate={setTab} />;
+  }
 
   return (
     <Container className={appMode ? 'py-4' : 'py-8'}>
@@ -69,6 +75,26 @@ export default function DoctorDashboard() {
         )}
       </div>
     </Container>
+  );
+}
+
+function DoctorHome({ p, onNavigate }: { p: any; onNavigate: (t: Tab) => void }) {
+  return (
+    <div>
+      <HeroHeader name={p.fullName.replace(/^dr\.?\s*/i, 'Dr. ')} idLabel="Doctor ID" idValue={p.doctorCode} photo={p.profilePicture}
+        extra={!p.verified ? <Badge status="pending">Awaiting verification</Badge> : undefined} />
+      <div className="space-y-4 p-4">
+        <DoctorToday />
+        <section className="grid grid-cols-3 gap-3">
+          <HomeTile icon={Radio} label="Live queue" hint="Right now" tone="green" onClick={() => onNavigate('queue')} />
+          <HomeTile icon={ClipboardList} label="Patients" hint="Appointments" tone="light" onClick={() => onNavigate('appointments')} />
+          <HomeTile icon={MessageSquare} label="Chat" hint="Your patients" tone="light" onClick={() => onNavigate('chat')} />
+          <HomeTile icon={CalendarClock} label="Schedule" hint="Timings" tone="light" onClick={() => onNavigate('schedule')} />
+          <HomeTile icon={Hospital} label="Hospitals" hint="Where you work" tone="light" onClick={() => onNavigate('hospitals')} />
+          <HomeTile icon={Pill} label="Prescriptions" hint="Written" tone="light" onClick={() => onNavigate('prescriptions')} />
+        </section>
+      </div>
+    </div>
   );
 }
 

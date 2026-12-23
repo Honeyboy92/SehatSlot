@@ -64,7 +64,10 @@ const PAGE_TITLES: Record<string, string> = {
 
 /** Screens that draw their own big hero header (avatar, name, bell) instead of AppShell's slim top bar. */
 export function hasCustomHeader(pathname: string, search: string): boolean {
-  if (pathname === '/patient') return (new URLSearchParams(search).get('tab') || 'home') === 'home';
+  const tab = new URLSearchParams(search).get('tab') || '';
+  if (pathname === '/patient') return (tab || 'home') === 'home';
+  if (pathname === '/doctor') return (tab || 'today') === 'today';
+  if (pathname === '/reception') return (tab || 'checkin') === 'checkin';
   return false;
 }
 

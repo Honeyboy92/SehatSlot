@@ -7,6 +7,8 @@ import { Container } from '../components/Layout';
 import { QrScanner } from '../components/QrScanner';
 import { StateChip } from '../components/QueuePanels';
 import { useIsAppMode } from '../lib/appMode';
+import { HeroHeader } from '../components/HeroHeader';
+import { HomeTile } from '../components/HomeTile';
 import { Alert, Avatar, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Tabs, useLoad } from '../components/ui';
 import { fmtClock, fmtDate, fmtDateTime, fmtTime, fmtWait, rs, timeLeft } from '../lib/format';
 
@@ -23,11 +25,17 @@ export default function ReceptionDashboard() {
   const hid = hospitalId ?? hs?.[0]?.id ?? null;
   const board = usePoll(() => (hid ? api.get<any>(`/reception/board${qs({ hospitalId: hid })}`) : Promise.resolve(null)), 5000, [hid]);
   const b = board.data;
+  const me = useLoad(() => api.get<{ profile: any }>('/reception/profile'));
 
   if (hospitals.loading) return <Container className="py-8"><Spinner /></Container>;
   if (!hs?.length) {
     return <Container className="py-8"><PageHeader title="Reception desk" /><div className="card"><Empty icon={<Users className="h-8 w-8" />} title="No hospital assigned yet" hint="An administrator must assign at least one hospital to your account before you can use the desk." /></div></Container>;
   }
+
+  if (appMode && tab === 'checkin' && me.data?.profile) {
+    return <ReceptionHome p={me.data.profile} hospitalName={hs.length === 1 ? hs[0].name : undefined} b={b} onNavigate={setTab} onDone={board.refresh} />;
+  }
+
   return (
     <Container className={appMode ? 'py-4' : 'py-8'}>
       {!appMode && (
@@ -64,6 +72,26 @@ export default function ReceptionDashboard() {
         {tab === 'profile' && <ReceptionProfile />}
       </div>
     </Container>
+  );
+}
+
+function ReceptionHome({ p, hospitalName, b, onNavigate, onDone }: { p: any; hospitalName?: string; b: any; onNavigate: (t: Tab) => void; onDone: () => void }) {
+  return (
+    <div>
+      <HeroHeader name={p.fullName} idLabel="Reception" idValue={hospitalName} photo={p.profilePicture}
+        extra={<div className="grid grid-cols-2 gap-2 text-center">
+          <div className="rounded-xl bg-white/10 px-3 py-2"><div className="text-lg font-extrabold">{b?.stats.arrived ?? '-'}</div><div className="text-[11px] text-white/80">Waiting</div></div>
+          <div className="rounded-xl bg-white/10 px-3 py-2"><div className="text-lg font-extrabold">{b?.stats.walkIns ?? '-'}</div><div className="text-[11px] text-white/80">Walk-ins today</div></div>
+        </div>} />
+      <div className="space-y-4 p-4">
+        <CheckIn onDone={onDone} />
+        <section className="grid grid-cols-3 gap-3">
+          <HomeTile icon={Users} label="Queue" hint="Waiting room" tone="green" onClick={() => onNavigate('queue')} />
+          <HomeTile icon={UserPlus} label="Walk-in" hint="Register" tone="light" onClick={() => onNavigate('walkin')} />
+          <HomeTile icon={UserRound} label="Profile" hint="Your account" tone="light" onClick={() => onNavigate('profile')} />
+        </section>
+      </div>
+    </div>
   );
 }
 
