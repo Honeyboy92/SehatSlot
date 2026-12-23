@@ -1,7 +1,8 @@
-import { Calendar, ClipboardList, Home, MessageSquare, ScanLine, User, UserPlus, Users, Wallet } from 'lucide-react';
+import { Calendar, ClipboardList, Home, MessageSquare, QrCode, ScanLine, User, UserPlus, Users, Wallet } from 'lucide-react';
 import type { Role } from './auth';
 
-export interface AppTab { to: string; label: string; icon: typeof Home; match: (search: string) => boolean; raised?: boolean }
+export interface AppTab { to: string; label: string; icon: typeof Home; match: (search: string) => boolean }
+export interface AppFab { icon: typeof Home; kind: 'patient-qr' | 'scanner' }
 
 const patientTab = (tab: string) => (search: string) => new URLSearchParams(search).get('tab') === tab || (tab === 'home' && !search);
 
@@ -28,7 +29,7 @@ export function getBottomTabs(role: Role): AppTab[] | null {
       ];
     case 'receptionist':
       return [
-        { to: '/reception?tab=checkin', label: 'Scanner', icon: ScanLine, match: (s) => (new URLSearchParams(s).get('tab') || 'checkin') === 'checkin', raised: true },
+        { to: '/reception?tab=checkin', label: 'Scanner', icon: ScanLine, match: (s) => (new URLSearchParams(s).get('tab') || 'checkin') === 'checkin' },
         { to: '/reception?tab=queue', label: 'Queue', icon: Users, match: (s) => new URLSearchParams(s).get('tab') === 'queue' },
         { to: '/reception?tab=walkin', label: 'Walk-in', icon: UserPlus, match: (s) => new URLSearchParams(s).get('tab') === 'walkin' },
         { to: '/reception?tab=profile', label: 'Profile', icon: User, match: (s) => new URLSearchParams(s).get('tab') === 'profile' },
@@ -36,6 +37,13 @@ export function getBottomTabs(role: Role): AppTab[] | null {
     default:
       return null;
   }
+}
+
+/** Floating center button overlapping the bottom bar - role-aware, hidden entirely for roles with no quick QR action. */
+export function getFab(role: Role): AppFab | null {
+  if (role === 'patient') return { icon: QrCode, kind: 'patient-qr' };
+  if (role === 'receptionist') return { icon: ScanLine, kind: 'scanner' };
+  return null;
 }
 
 export const DASHBOARD_ROOTS = ['/patient', '/doctor', '/reception', '/accountant', '/refunds', '/founder'];
