@@ -1,0 +1,62 @@
+name: Build Android Native App (Kotlin/Compose)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile-native/**'
+      - '.github/workflows/android-native-ci.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-native
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Unit tests (AuthRepository against MockWebServer)
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: mobile-native/app/build/reports/tests/testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sehatslot-native-debug-apk
+          path: mobile-native/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK as a GitHub Release asset
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-mobile-${{ github.run_number }}
+          name: SehatSlot Native (Phase 2) build ${{ github.run_number }}
+          files: mobile-native/app/build/outputs/apk/debug/app-debug.apk
+          body: |
+            Native Kotlin + Jetpack Compose app - Phase 2 (auth + role-gated nav shell).
+            Commit: ${{ github.sha }}
