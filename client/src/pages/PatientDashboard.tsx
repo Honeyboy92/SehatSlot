@@ -11,6 +11,7 @@ import { QueueStatusBadge, QueueTracker, Tracker } from '../components/QueueTrac
 import { usePoll } from '../lib/poll';
 import { useIsAppMode } from '../lib/appMode';
 import { RefChips } from '../components/RefChips';
+import { HeroHeader } from '../components/HeroHeader';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, useLoad } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
 
@@ -23,6 +24,10 @@ export default function PatientDashboard() {
   const setTab = (t: Tab) => setSp({ tab: t }, { replace: true });
   const profile = useLoad(() => api.get<{ profile: any; subscription: any }>('/patient/profile'));
   const p = profile.data?.profile;
+
+  if (appMode && tab === 'home') {
+    return <PatientHome profile={p} subscription={profile.data?.subscription} onNavigate={setTab} />;
+  }
 
   return (
     <Container className={appMode ? 'py-4' : 'py-8'}>
@@ -50,7 +55,6 @@ export default function PatientDashboard() {
         </>
       )}
       <div className={appMode ? '' : 'mt-5'}>
-        {tab === 'home' && <PatientHome profile={p} subscription={profile.data?.subscription} onNavigate={setTab} />}
         {tab === 'queue' && <LiveQueue />}
         {tab === 'appointments' && <Appointments paid={sp.get('paid') === '1'} appMode={appMode} />}
         {tab === 'payments' && <Payments />}
@@ -65,37 +69,47 @@ export default function PatientDashboard() {
   );
 }
 
+function HomeTile({ icon: Icon, label, hint, tone = 'green', onClick, to }: { icon: typeof CalendarCheck; label: string; hint: string; tone?: 'green' | 'light'; onClick?: () => void; to?: string }) {
+  const badge = tone === 'green' ? 'bg-sehat-600 text-white' : 'bg-sehat-50 text-sehat-700';
+  const body = (
+    <div className="card flex h-full flex-col items-center gap-2 p-3.5 text-center">
+      <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${badge}`}><Icon className="h-5 w-5" /></span>
+      <div><div className="text-sm font-bold leading-tight">{label}</div><div className="mt-0.5 text-[11px] leading-tight text-ink-500">{hint}</div></div>
+    </div>
+  );
+  return to ? <Link to={to} className="block h-full">{body}</Link> : <button onClick={onClick} className="block h-full w-full">{body}</button>;
+}
+
 function PatientHome({ profile: p, subscription, onNavigate }: { profile: any; subscription: any; onNavigate: (t: Tab) => void }) {
   const live = usePoll(() => api.get<{ today: string; items: Tracker[]; upcomingLater: number }>('/patient/queue'), 15000);
   if (!p) return <Spinner />;
   const today = live.data?.items ?? [];
   return (
-    <div className="space-y-4">
-      <div className="card flex items-center gap-3 p-4">
-        <Avatar src={p.profilePicture} name={p.fullName} size={48} />
-        <div className="min-w-0 flex-1"><div className="font-bold">{p.fullName}</div><div className="text-xs text-ink-500">{p.email}</div></div>
-      </div>
-      <RefChips items={[{ label: 'Patient Code', value: p.patientCode }, { label: 'Plan', value: subscription?.plan || 'None' }]} />
-      {today.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-base font-bold">Today - Live queue</h2>
-          {today.map((t) => (
-            <div key={t.appointmentId} className="card space-y-2 p-4">
-              <div className="flex items-center justify-between text-sm font-semibold"><span>{t.hospitalName}</span><Link to="/patient?tab=appointments" className="text-sehat-700 underline">Details</Link></div>
-              <QueueTracker t={t} fetchedAt={live.fetchedAt} />
-            </div>
-          ))}
+    <div>
+      <HeroHeader name={p.fullName} idLabel="Patient ID" idValue={p.patientCode} photo={p.profilePicture}
+        extra={<RefChips items={[{ label: 'Plan', value: subscription?.plan || 'None' }]} />} />
+      <div className="space-y-4 p-4">
+        {today.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-base font-bold">Today - Live queue</h2>
+            {today.map((t) => (
+              <div key={t.appointmentId} className="card space-y-2 p-4">
+                <div className="flex items-center justify-between text-sm font-semibold"><span>{t.hospitalName}</span><Link to="/patient?tab=appointments" className="text-sehat-700 underline">Details</Link></div>
+                <QueueTracker t={t} fetchedAt={live.fetchedAt} />
+              </div>
+            ))}
+          </section>
+        )}
+        <section className="grid grid-cols-3 gap-3">
+          <HomeTile icon={CalendarCheck} label="Bookings" hint="QR & queue" tone="green" onClick={() => onNavigate('appointments')} />
+          <HomeTile icon={MessageSquare} label="Chat" hint="Your doctor" tone="light" onClick={() => onNavigate('chat')} />
+          <HomeTile icon={CreditCard} label="Payments" hint="& receipts" tone="light" onClick={() => onNavigate('payments')} />
+          <HomeTile icon={Pill} label="Prescriptions" hint="From doctors" tone="light" onClick={() => onNavigate('prescriptions')} />
+          <HomeTile icon={RotateCcw} label="Refunds" hint="& contact us" tone="light" onClick={() => onNavigate('refunds')} />
+          <HomeTile icon={Crown} label="Subscription" hint="Plans" tone="light" onClick={() => onNavigate('subscription')} />
+          <HomeTile icon={CalendarCheck} label="Book new" hint="Find a doctor" tone="green" to="/doctors" />
         </section>
-      )}
-      <section className="grid grid-cols-2 gap-3">
-        <button onClick={() => onNavigate('appointments')} className="card flex flex-col items-start gap-1 p-4 text-left"><CalendarCheck className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Bookings</span><span className="text-xs text-ink-500">QR tokens & queue</span></button>
-        <button onClick={() => onNavigate('chat')} className="card flex flex-col items-start gap-1 p-4 text-left"><MessageSquare className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Chat</span><span className="text-xs text-ink-500">Message your doctor</span></button>
-        <button onClick={() => onNavigate('payments')} className="card flex flex-col items-start gap-1 p-4 text-left"><CreditCard className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Payments</span><span className="text-xs text-ink-500">History & receipts</span></button>
-        <button onClick={() => onNavigate('prescriptions')} className="card flex flex-col items-start gap-1 p-4 text-left"><Pill className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Prescriptions</span><span className="text-xs text-ink-500">From your doctors</span></button>
-        <button onClick={() => onNavigate('refunds')} className="card flex flex-col items-start gap-1 p-4 text-left"><RotateCcw className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Refunds</span><span className="text-xs text-ink-500">Status & contact us</span></button>
-        <button onClick={() => onNavigate('subscription')} className="card flex flex-col items-start gap-1 p-4 text-left"><Crown className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Subscription</span><span className="text-xs text-ink-500">Plans & billing</span></button>
-        <Link to="/doctors" className="card flex flex-col items-start gap-1 p-4 text-left"><CalendarCheck className="h-5 w-5 text-sehat-700" /><span className="font-semibold">Book new</span><span className="text-xs text-ink-500">Find a doctor</span></Link>
-      </section>
+      </div>
     </div>
   );
 }

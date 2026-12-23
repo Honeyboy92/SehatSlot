@@ -53,11 +53,11 @@ export function Badge({ status, children }: { status: string; children?: ReactNo
   );
 }
 
-export function Avatar({ src, name, size = 40 }: { src?: string | null; name: string; size?: number }) {
+export function Avatar({ src, name, size = 40, className = '' }: { src?: string | null; name: string; size?: number; className?: string }) {
   const [failed, setFailed] = useState(false);
-  if (src && !failed) return <img src={src} alt={name} onError={() => setFailed(true)} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
+  if (src && !failed) return <img src={src} alt={name} onError={() => setFailed(true)} className={`shrink-0 rounded-full object-cover ${className}`} style={{ width: size, height: size }} />;
   return (
-    <div className="flex shrink-0 items-center justify-center rounded-full bg-sehat-100 font-display font-bold text-sehat-700" style={{ width: size, height: size, fontSize: size / 2.6 }} aria-label={name}>
+    <div className={`flex shrink-0 items-center justify-center rounded-full bg-sehat-100 font-display font-bold text-sehat-700 ${className}`} style={{ width: size, height: size, fontSize: size / 2.6 }} aria-label={name}>
       {initials(name)}
     </div>
   );

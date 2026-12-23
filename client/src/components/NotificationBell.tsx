@@ -28,7 +28,7 @@ function pushBrowserNotification(n: Notif) {
   } catch { /* unsupported or blocked - the in-app bell is the reliable channel */ }
 }
 
-export function NotificationBell() {
+export function NotificationBell({ light }: { light?: boolean } = {}) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const seen = useRef<Set<number>>(new Set());
@@ -64,7 +64,7 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={ref}>
       <button
-        className="btn-ghost relative !p-2"
+        className={`relative !p-2 ${light ? 'rounded-full p-2 text-white hover:bg-white/10' : 'btn-ghost'}`}
         aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
         onClick={() => setOpen((o) => !o)}
       >

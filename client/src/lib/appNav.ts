@@ -1,7 +1,7 @@
 import { Calendar, ClipboardList, Home, MessageSquare, ScanLine, User, UserPlus, Users, Wallet } from 'lucide-react';
 import type { Role } from './auth';
 
-export interface AppTab { to: string; label: string; icon: typeof Home; match: (search: string) => boolean }
+export interface AppTab { to: string; label: string; icon: typeof Home; match: (search: string) => boolean; raised?: boolean }
 
 const patientTab = (tab: string) => (search: string) => new URLSearchParams(search).get('tab') === tab || (tab === 'home' && !search);
 
@@ -28,7 +28,7 @@ export function getBottomTabs(role: Role): AppTab[] | null {
       ];
     case 'receptionist':
       return [
-        { to: '/reception?tab=checkin', label: 'Scanner', icon: ScanLine, match: (s) => (new URLSearchParams(s).get('tab') || 'checkin') === 'checkin' },
+        { to: '/reception?tab=checkin', label: 'Scanner', icon: ScanLine, match: (s) => (new URLSearchParams(s).get('tab') || 'checkin') === 'checkin', raised: true },
         { to: '/reception?tab=queue', label: 'Queue', icon: Users, match: (s) => new URLSearchParams(s).get('tab') === 'queue' },
         { to: '/reception?tab=walkin', label: 'Walk-in', icon: UserPlus, match: (s) => new URLSearchParams(s).get('tab') === 'walkin' },
         { to: '/reception?tab=profile', label: 'Profile', icon: User, match: (s) => new URLSearchParams(s).get('tab') === 'profile' },
@@ -53,6 +53,12 @@ const PAGE_TITLES: Record<string, string> = {
   '/': 'SehatSlot', '/login': 'Log in', '/register': 'Create account', '/doctors': 'Find Doctors', '/hospitals': 'Hospitals',
   '/plans': 'Plans', '/about': 'About', '/contact': 'Contact', '/refund-policy': 'Refund Policy',
 };
+
+/** Screens that draw their own big hero header (avatar, name, bell) instead of AppShell's slim top bar. */
+export function hasCustomHeader(pathname: string, search: string): boolean {
+  if (pathname === '/patient') return (new URLSearchParams(search).get('tab') || 'home') === 'home';
+  return false;
+}
 
 export function appTitle(pathname: string, search: string): string {
   const root = DASHBOARD_ROOTS.find((r) => pathname === r);
