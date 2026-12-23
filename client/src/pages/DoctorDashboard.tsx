@@ -10,6 +10,7 @@ import { QueueConsole } from '../components/QueuePanels';
 import { useIsAppMode } from '../lib/appMode';
 import { HeroHeader } from '../components/HeroHeader';
 import { HomeTile } from '../components/HomeTile';
+import { RefChips } from '../components/RefChips';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
@@ -56,7 +57,7 @@ export default function DoctorDashboard() {
       <div className={appMode ? '' : 'mt-5'}>
         {tab === 'today' && <DoctorToday />}
         {tab === 'queue' && <QueueConsole />}
-        {tab === 'appointments' && <Appointments />}
+        {tab === 'appointments' && <Appointments appMode={appMode} />}
         {tab === 'chat' && <DoctorChats />}
         {tab === 'schedule' && <Schedule />}
         {tab === 'hospitals' && <Hospitals />}
@@ -98,17 +99,54 @@ function DoctorHome({ p, onNavigate }: { p: any; onNavigate: (t: Tab) => void })
   );
 }
 
-function Appointments() {
+function AppointmentCard({ a, scope, onAccept, onPrescribe }: { a: any; scope: 'upcoming' | 'history'; onAccept: (id: number) => void; onPrescribe: (a: any) => void }) {
+  return (
+    <div className="card space-y-2.5 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-bold">{a.patientName}</div>
+          <div className="font-mono text-xs text-ink-500">{a.patientCode}{a.age != null && ` · ${a.age} yrs`}</div>
+        </div>
+        <Badge status={a.status} />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
+        <span className="font-semibold text-ink-700">{fmtDate(a.date)} · {fmtTime(a.time)}{a.endTime ? `–${fmtTime(a.endTime)}` : ''}</span>
+        <span>{a.hospitalName}</span>
+      </div>
+      <RefChips items={[{ label: 'Booking Ref', value: a.bookingCode }, { label: 'Status', value: a.doctorAccepted ? 'Accepted' : undefined }]} />
+      <div className="flex flex-wrap gap-2 pt-1">
+        {scope === 'upcoming' && !a.doctorAccepted && <Button className="!px-3 !py-1.5" onClick={() => onAccept(a.id)}><Check className="h-4 w-4" /> Accept</Button>}
+        <Button variant="secondary" className="!px-3 !py-1.5" onClick={() => onPrescribe({ patientCode: a.patientCode, appointmentId: a.id })}><Pill className="h-4 w-4" /> Prescribe</Button>
+      </div>
+    </div>
+  );
+}
+
+function Appointments({ appMode }: { appMode?: boolean }) {
   const [scope, setScope] = useState<'upcoming' | 'history'>('upcoming');
   const { data, loading, error, reload } = useLoad(() => api.get<{ appointments: any[] }>(`/doctor/appointments?scope=${scope}`), [scope]);
   const [err, setErr] = useState('');
   const [rx, setRx] = useState<any | null>(null);
   const accept = async (id: number) => { setErr(''); try { await api.post(`/doctor/appointments/${id}/accept`); reload(); } catch (e: any) { setErr(e.message); } };
+  const scopeSwitch = <div className="flex gap-1 rounded-xl bg-gray-100 p-1">{(['upcoming', 'history'] as const).map((s) => <button key={s} onClick={() => setScope(s)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${scope === s ? 'bg-white text-sehat-700 shadow-sm' : 'text-ink-500'}`}>{s}</button>)}</div>;
+
+  if (appMode) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{scope === 'upcoming' ? 'Upcoming' : 'History'}</h2>{scopeSwitch}</div>
+        {err && <Alert>{err}</Alert>}
+        {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.appointments.length === 0 ? <div className="card"><Empty icon={<ClipboardList className="h-8 w-8" />} title="No appointments" hint="Paid bookings appear here." /></div> : (
+          data!.appointments.map((a) => <AppointmentCard key={a.id} a={a} scope={scope} onAccept={accept} onPrescribe={setRx} />)
+        )}
+        {rx && <PrescriptionModal initial={rx} onClose={() => setRx(null)} />}
+      </div>
+    );
+  }
   return (
     <div className="card">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
         <h2 className="text-lg font-bold">{scope === 'upcoming' ? 'Upcoming patient bookings' : 'Appointment history'}</h2>
-        <div className="flex gap-1 rounded-xl bg-gray-100 p-1">{(['upcoming', 'history'] as const).map((s) => <button key={s} onClick={() => setScope(s)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${scope === s ? 'bg-white text-sehat-700 shadow-sm' : 'text-ink-500'}`}>{s}</button>)}</div>
+        {scopeSwitch}
       </div>
       {err && <div className="p-4"><Alert>{err}</Alert></div>}
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.appointments.length === 0 ? <Empty icon={<ClipboardList className="h-8 w-8" />} title="No appointments" hint="Paid bookings appear here." /> : (
