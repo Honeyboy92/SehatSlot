@@ -20,26 +20,31 @@ interface AuthApi {
     @POST("auth/login")
     suspend fun login(@Body body: LoginRequest): Response<UserResponse>
 
+    // NOTE: these take pre-named MultipartBody.Part values (built by AuthRepository.part()), so the
+    // @Part annotations below must NOT also carry a string name - Retrofit throws
+    // "@Part parameters using the MultipartBody.Part must not include a part name in the annotation"
+    // if both are given. This was a real runtime bug caught only once a test actually exercised
+    // registration (see AuthRepositoryTest's doctor-registration test / Phase 2 verification report).
     @Multipart
     @POST("auth/register/patient")
     suspend fun registerPatient(
-        @Part("fullName") fullName: MultipartBody.Part,
-        @Part("email") email: MultipartBody.Part,
-        @Part("password") password: MultipartBody.Part,
-        @Part("age") age: MultipartBody.Part,
+        @Part fullName: MultipartBody.Part,
+        @Part email: MultipartBody.Part,
+        @Part password: MultipartBody.Part,
+        @Part age: MultipartBody.Part,
         @Part profilePicture: MultipartBody.Part?,
     ): Response<RegisterResponse>
 
     @Multipart
     @POST("auth/register/doctor")
     suspend fun registerDoctor(
-        @Part("fullName") fullName: MultipartBody.Part,
-        @Part("email") email: MultipartBody.Part,
-        @Part("password") password: MultipartBody.Part,
-        @Part("specialization") specialization: MultipartBody.Part,
-        @Part("qualifications") qualifications: MultipartBody.Part,
-        @Part("affiliation") affiliation: MultipartBody.Part,
-        @Part("experienceYears") experienceYears: MultipartBody.Part,
+        @Part fullName: MultipartBody.Part,
+        @Part email: MultipartBody.Part,
+        @Part password: MultipartBody.Part,
+        @Part specialization: MultipartBody.Part,
+        @Part qualifications: MultipartBody.Part,
+        @Part affiliation: MultipartBody.Part,
+        @Part experienceYears: MultipartBody.Part,
         @Part profilePicture: MultipartBody.Part?,
     ): Response<RegisterResponse>
 
