@@ -12,11 +12,15 @@ android {
         applicationId = "com.sehatslot.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.2.0-phase2"
+        versionCode = 2
+        versionName = "0.3.0-update-system"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Live production API - same backend the website and Capacitor app already use. Never embed secrets here.
         buildConfigField("String", "API_BASE_URL", "\"https://sehatslot.vercel.app/api/\"")
+        // The ONE place the update-manifest location is configured (condition #14: never hardcode
+        // release URLs around the app - everything else reads the manifest's own apkUrl field).
+        // raw.githubusercontent.com is used instead of the backend/website per condition #13.
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"https://raw.githubusercontent.com/Honeyboy92/SehatSlot/main/mobile-native/update/manifest.json\"")
     }
 
     buildTypes {

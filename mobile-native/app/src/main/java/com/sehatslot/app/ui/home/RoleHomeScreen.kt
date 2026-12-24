@@ -14,7 +14,7 @@ import com.sehatslot.app.data.dto.UserDto
  * queue, scanner, reports, etc.) reusing the same AuthRepository/session plumbing built here.
  */
 @Composable
-fun RoleHomeScreen(user: UserDto, onLogout: () -> Unit) {
+fun RoleHomeScreen(user: UserDto, onLogout: () -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("Welcome, ${user.fullName}", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
@@ -24,6 +24,8 @@ fun RoleHomeScreen(user: UserDto, onLogout: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         Text("This role's full native dashboard is built in a later phase.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(24.dp))
+        TextButton(onClick = onSettings) { Text("Settings") }
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onLogout) { Text("Log out") }
     }
 }

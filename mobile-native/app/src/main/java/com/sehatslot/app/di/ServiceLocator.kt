@@ -5,6 +5,11 @@ import com.sehatslot.app.BuildConfig
 import com.sehatslot.app.data.AuthApi
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.PersistentCookieJar
+import com.sehatslot.app.data.update.ApkDownloader
+import com.sehatslot.app.data.update.ApkInstaller
+import com.sehatslot.app.data.update.ApkVerifier
+import com.sehatslot.app.data.update.UpdateManifestFetcher
+import com.sehatslot.app.data.update.UpdateRepository
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -24,10 +29,16 @@ object ServiceLocator {
 
     @Volatile private var cookieJar: PersistentCookieJar? = null
     @Volatile private var repo: AuthRepository? = null
+    @Volatile private var updateRepo: UpdateRepository? = null
 
     fun authRepository(context: Context): AuthRepository =
         repo ?: synchronized(this) {
             repo ?: build(context).also { repo = it }
+        }
+
+    fun updateRepository(context: Context): UpdateRepository =
+        updateRepo ?: synchronized(this) {
+            updateRepo ?: buildUpdateRepository(context).also { updateRepo = it }
         }
 
     private fun build(context: Context): AuthRepository {
@@ -47,5 +58,22 @@ object ServiceLocator {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
         return AuthRepository(retrofit.create(AuthApi::class.java), jar)
+    }
+
+    private fun buildUpdateRepository(context: Context): UpdateRepository {
+        // No cookie jar needed - the manifest/APK hosts (raw.githubusercontent.com, GitHub Releases)
+        // are unauthenticated public reads, unrelated to the backend session.
+        val client = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+        val appContext = context.applicationContext
+        return UpdateRepository(
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            fetcher = UpdateManifestFetcher(client, BuildConfig.UPDATE_MANIFEST_URL),
+            downloader = ApkDownloader(appContext, client),
+            verifier = ApkVerifier(appContext),
+            installer = ApkInstaller(appContext),
+        )
     }
 }

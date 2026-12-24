@@ -1,0 +1,10 @@
+{
+  "versionCode": 1,
+  "versionName": "0.2.0-phase2",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-4/app-debug.apk",
+  "releaseNotes": "Phase 2: real login/registration, encrypted session storage, role-aware session restore.",
+  "mandatory": false,
+  "minSupportedVersionCode": 1,
+  "sha256": "08da88ce7f3292e0aa4d4652b9018bac77f376d1a31a1bb683fb79e45697f020",
+  "packageName": "com.sehatslot.app"
+}

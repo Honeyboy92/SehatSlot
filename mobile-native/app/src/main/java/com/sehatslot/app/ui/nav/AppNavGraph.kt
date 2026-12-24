@@ -16,17 +16,23 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.SessionState
+import com.sehatslot.app.data.update.UpdateRepository
 import com.sehatslot.app.ui.auth.AuthViewModel
 import com.sehatslot.app.ui.auth.AuthViewModelFactory
 import com.sehatslot.app.ui.auth.LoginScreen
 import com.sehatslot.app.ui.auth.RegisterScreen
 import com.sehatslot.app.ui.home.RoleHomeScreen
+import com.sehatslot.app.ui.settings.SettingsScreen
+import com.sehatslot.app.ui.update.UpdateDialogHost
+import com.sehatslot.app.ui.update.UpdateViewModel
+import com.sehatslot.app.ui.update.UpdateViewModelFactory
 
 private object Routes {
     const val SPLASH = "splash"
     const val LOGIN = "login"
     const val REGISTER = "register"
     const val HOME = "home"
+    const val SETTINGS = "settings"
 }
 
 /**
@@ -35,12 +41,16 @@ private object Routes {
  * checked server-side regardless of what this nav state thinks the role is.
  */
 @Composable
-fun AppNavGraph(authRepository: AuthRepository) {
+fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateRepository) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
+    val updateVm: UpdateViewModel = viewModel(factory = UpdateViewModelFactory(updateRepository))
     val session by vm.session.collectAsState()
 
     LaunchedEffect(Unit) { vm.restoreSession() }
+    // Requirement #1: automatic check at launch, independent of login state. This never installs
+    // anything by itself - at most it shows UpdateDialogHost, which always waits for a tap.
+    LaunchedEffect(Unit) { updateVm.checkForUpdate() }
 
     LaunchedEffect(session) {
         when (session) {
@@ -63,10 +73,15 @@ fun AppNavGraph(authRepository: AuthRepository) {
         composable(Routes.HOME) {
             val s = session
             if (s is SessionState.LoggedIn) {
-                RoleHomeScreen(user = s.user, onLogout = { vm.logout() })
+                RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
             }
         }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(updateVm = updateVm, onBack = { navController.popBackStack() })
+        }
     }
+
+    UpdateDialogHost(updateVm)
 }
 
 private fun navigateTo(nav: NavHostController, route: String) {

@@ -16,10 +16,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val authRepository = ServiceLocator.authRepository(applicationContext)
+        val updateRepository = ServiceLocator.updateRepository(applicationContext)
         setContent {
             SehatSlotTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    AppNavGraph(authRepository = authRepository)
+                    AppNavGraph(authRepository = authRepository, updateRepository = updateRepository)
                 }
             }
         }
