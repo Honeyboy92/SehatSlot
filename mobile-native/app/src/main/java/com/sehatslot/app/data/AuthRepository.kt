@@ -19,10 +19,12 @@ sealed interface SessionState {
     data class LoggedIn(val user: UserDto) : SessionState
 }
 
-/** Result of a registration call: either the account is active immediately, or the server wants an email code first. */
+/** Result of a registration call - three shapes, confirmed against the real backend (see RegisterResponse). */
 sealed interface RegisterOutcome {
     data class LoggedIn(val user: UserDto) : RegisterOutcome
     data class VerificationRequired(val email: String) : RegisterOutcome
+    /** Doctor signup: never auto-logged-in, pending founder verification - no cookie is set for this outcome. */
+    data class DoctorPendingVerification(val doctorCode: String, val message: String) : RegisterOutcome
 }
 
 class AuthRepository(private val api: AuthApi, private val cookieStore: SessionCookieStore) {
@@ -89,6 +91,14 @@ class AuthRepository(private val api: AuthApi, private val cookieStore: SessionC
         )
     }
 
+    /**
+     * NOTE (verified against the live backend, see Phase 2 report): `/auth/logout` only clears the
+     * cookie on the server's response - it does not revoke the underlying JWT, which is stateless
+     * and stays valid for up to 7 days. This client clears its own stored cookie so this device
+     * stops sending it, but a copy of the raw token captured before logout would still be accepted
+     * by the API until it naturally expires. That is a backend-side gap (no revocation list), not
+     * something this Android client can fix, and is reported rather than silently patched around.
+     */
     suspend fun logout() {
         runCatching { api.logout() }
         cookieStore.clear()
@@ -111,6 +121,7 @@ class AuthRepository(private val api: AuthApi, private val cookieStore: SessionC
                     Result.success(RegisterOutcome.LoggedIn(body.user))
                 }
                 body.verificationRequired == true && body.email != null -> Result.success(RegisterOutcome.VerificationRequired(body.email))
+                body.doctorCode != null -> Result.success(RegisterOutcome.DoctorPendingVerification(body.doctorCode, body.message ?: "Registration received."))
                 else -> Result.failure(Exception("Unexpected response from server"))
             }
         },

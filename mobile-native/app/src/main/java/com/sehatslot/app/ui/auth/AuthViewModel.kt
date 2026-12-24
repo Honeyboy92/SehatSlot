@@ -15,6 +15,8 @@ data class AuthUiState(
     val error: String? = null,
     /** Set right after a successful register() call that needs an email code before login completes. */
     val pendingVerificationEmail: String? = null,
+    /** Set after a doctor registration: the account exists but is not logged in until founder verification. */
+    val doctorRegistrationNotice: String? = null,
 )
 
 class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
@@ -75,12 +77,15 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 
     fun clearError() { _ui.value = _ui.value.copy(error = null) }
 
+    fun dismissDoctorNotice() { _ui.value = _ui.value.copy(doctorRegistrationNotice = null) }
+
     private fun applyRegisterOutcome(r: Result<RegisterOutcome>) {
         r.fold(
             onSuccess = { outcome ->
                 _ui.value = when (outcome) {
-                    is RegisterOutcome.LoggedIn -> _ui.value.copy(loading = false, error = null, pendingVerificationEmail = null)
+                    is RegisterOutcome.LoggedIn -> _ui.value.copy(loading = false, error = null, pendingVerificationEmail = null, doctorRegistrationNotice = null)
                     is RegisterOutcome.VerificationRequired -> _ui.value.copy(loading = false, error = null, pendingVerificationEmail = outcome.email)
+                    is RegisterOutcome.DoctorPendingVerification -> _ui.value.copy(loading = false, error = null, doctorRegistrationNotice = "${outcome.message} Your Doctor ID is ${outcome.doctorCode}.")
                 }
             },
             onFailure = { _ui.value = _ui.value.copy(loading = false, error = it.message) },

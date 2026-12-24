@@ -27,10 +27,19 @@ fun RegisterScreen(vm: AuthViewModel, onBackToLogin: () -> Unit) {
     var code by remember { mutableStateOf("") }
 
     val pendingEmail = ui.pendingVerificationEmail
+    val doctorNotice = ui.doctorRegistrationNotice
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
         Text("Create account", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(16.dp))
+
+        if (doctorNotice != null) {
+            // Doctors are never auto-logged-in (founder must verify them first) - confirmed against the real backend.
+            Text(doctorNotice)
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = { vm.dismissDoctorNotice(); onBackToLogin() }, modifier = Modifier.fillMaxWidth()) { Text("Back to login") }
+            return@Column
+        }
 
         if (pendingEmail != null) {
             Text("We sent a 6-digit code to $pendingEmail. Enter it below to finish creating your account.")

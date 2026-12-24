@@ -1,27 +1,31 @@
 package com.sehatslot.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKeys
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 
-/**
- * File-backed CookieJar so the `sehatslot_session` httpOnly JWT cookie set by POST /auth/login
- * survives an app restart (condition #4: session restoration). OkHttp's default CookieJar is
- * in-memory only and would force a fresh login every time the app process is killed.
- *
- * Stored as plain SharedPreferences for Phase 2. This holds the same signed, httpOnly, 7-day JWT
- * that a browser would already hold in its cookie store - not a new secret - but it is unencrypted
- * on disk, so moving it to EncryptedSharedPreferences/Keystore-backed storage is flagged as a
- * Phase 10 (security hardening) follow-up rather than silently treated as done.
- */
 /** Narrow interface AuthRepository depends on, so it can be unit-tested on the plain JVM without an Android Context. */
 interface SessionCookieStore {
     fun clear()
 }
 
+/**
+ * CookieJar so the `sehatslot_session` httpOnly JWT cookie set by POST /auth/login survives an
+ * app restart (restoreSession() re-checks /auth/me using whatever this jar returns). OkHttp's
+ * default CookieJar is in-memory only and would force a fresh login on every process restart.
+ *
+ * Backed by EncryptedSharedPreferences: the file-encryption key is generated inside the Android
+ * Keystore (AES256-GCM, hardware-backed where the device supports it) via MasterKeys, and never
+ * leaves the Keystore itself - only the already-encrypted cookie bytes are written to disk. This
+ * replaces the plain-SharedPreferences version from the first Phase 2 pass per the explicit
+ * instruction not to defer this to a later phase.
+ */
 class PersistentCookieJar(context: Context) : CookieJar, SessionCookieStore {
-    private val prefs = context.applicationContext.getSharedPreferences("sehatslot_cookies", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = buildEncryptedPrefs(context.applicationContext)
 
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -63,4 +67,19 @@ class PersistentCookieJar(context: Context) : CookieJar, SessionCookieStore {
     }
 
     private fun cookieKey(host: String, name: String) = "$host|$name|"
+
+    companion object {
+        private const val FILE_NAME = "sehatslot_cookies_enc"
+
+        private fun buildEncryptedPrefs(context: Context): SharedPreferences {
+            val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+            return EncryptedSharedPreferences.create(
+                FILE_NAME,
+                masterKeyAlias,
+                context,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
+    }
 }

@@ -105,6 +105,22 @@ class AuthRepositoryTest {
         assertEquals(SessionState.LoggedOut, repo.session.value)
     }
 
+    @Test
+    fun `doctor registration never logs in and surfaces the pending-verification message (regression - this was missed on the first pass)`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(201)
+                .setBody("""{"message":"Registration received. The SehatSlot team will verify your credentials before your profile appears publicly. You can log in meanwhile.","doctorCode":"SP-D-75194321"}"""),
+        )
+
+        val result = repo.registerDoctor("Dr. Bilal", "bilal@example.com", "TestPass123", "Cardiology", "MBBS, FCPS", "Test Hospital", 10)
+
+        assertTrue(result.isSuccess)
+        val outcome = result.getOrNull()
+        assertTrue(outcome is RegisterOutcome.DoctorPendingVerification)
+        assertEquals("SP-D-75194321", (outcome as RegisterOutcome.DoctorPendingVerification).doctorCode)
+        assertFalse("no cookie is set for a pending-doctor registration, so this must not flip to LoggedIn", repo.session.value is SessionState.LoggedIn)
+    }
+
     private fun Response(code: Int, body: String) = MockResponse().setResponseCode(code).setBody(body)
 }
 
