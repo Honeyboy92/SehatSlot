@@ -1,10 +1,10 @@
 {
-  "versionCode": 1,
-  "versionName": "0.2.0-phase2",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-4/app-debug.apk",
-  "releaseNotes": "Phase 2: real login/registration, encrypted session storage, role-aware session restore.",
+  "versionCode": 2,
+  "versionName": "0.3.0-update-system",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-5/app-debug.apk",
+  "releaseNotes": "Adds in-app update checking: SehatSlot can now notify you of new versions, download them with a progress bar, verify them, and install safely without losing your login or data.",
   "mandatory": false,
   "minSupportedVersionCode": 1,
-  "sha256": "08da88ce7f3292e0aa4d4652b9018bac77f376d1a31a1bb683fb79e45697f020",
+  "sha256": "98259af3ad1e83eb6eaade70625f182dc263e31669a9e7b16c94d1f0f3b55f6e",
   "packageName": "com.sehatslot.app"
 }
