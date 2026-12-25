@@ -59,10 +59,17 @@ data class DoctorDayDto(val date: String, val hasSchedule: Boolean, val availabl
 @Serializable
 data class DoctorDaysResponse(val days: List<DoctorDayDto>)
 
+/** Mirrors slots.ts's Slot interface exactly: state is one of available/booked/held/past/full/blocked,
+ * and `available` is the server's own precomputed "state == available" check - the client must not
+ * re-derive bookability from the state string itself. */
 @Serializable
 data class SlotDto(
     val time: String,
-    val status: String, // open | held | booked | past (mirrors computeAvailability's slot shape)
+    val end: String,
+    val durationMinutes: Int,
+    val scheduleId: Int,
+    val state: String,
+    val available: Boolean,
 )
 
 /** Mirrors computeAvailability's response shape from server/src/slots.ts - tokensAvailable/tokensTotal

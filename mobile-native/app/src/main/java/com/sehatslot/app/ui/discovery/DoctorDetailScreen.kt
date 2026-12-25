@@ -19,21 +19,17 @@ import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.discovery.DoctorDayDto
 import com.sehatslot.app.data.discovery.HospitalRefDto
 import com.sehatslot.app.data.discovery.SlotDto
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DoctorDetailScreen(repository: DiscoveryRepository, doctorId: Int, onBack: () -> Unit, onBookSlot: (hospitalId: Int, date: String, time: String) -> Unit) {
     val vm: DoctorDetailViewModel = viewModel(factory = DoctorDetailViewModelFactory(repository, doctorId))
     val state by vm.state.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(doctorId) { vm.load() }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Doctor Profile") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
@@ -86,7 +82,6 @@ fun DoctorDetailScreen(repository: DiscoveryRepository, doctorId: Int, onBack: (
                                         val h = state.selectedHospital!!.id
                                         val date = state.selectedDate!!
                                         onBookSlot(h, date, slot.time)
-                                        scope.launch { snackbarHostState.showSnackbar("Booking for ${slot.time} on $date opens in the next update.") }
                                     })
                                 }
                             }
@@ -117,8 +112,10 @@ private fun DayChip(day: DoctorDayDto, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun SlotButton(slot: SlotDto, onClick: () -> Unit) {
-    val bookable = slot.status == "open"
-    OutlinedButton(onClick = onClick, enabled = bookable) {
+    // `available` is the server's own precomputed bookability check (slots.ts) - never re-derive
+    // it from `state` client-side, since the state vocabulary may grow without this screen's
+    // knowledge (e.g. a future "break" state should still just mean "not bookable").
+    OutlinedButton(onClick = onClick, enabled = slot.available) {
         Text(slot.time, style = MaterialTheme.typography.bodySmall)
     }
 }

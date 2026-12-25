@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.SessionState
+import com.sehatslot.app.data.booking.BookingRepository
 import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileRepository
 import com.sehatslot.app.data.update.UpdateRepository
@@ -23,6 +24,10 @@ import com.sehatslot.app.ui.auth.AuthViewModel
 import com.sehatslot.app.ui.auth.AuthViewModelFactory
 import com.sehatslot.app.ui.auth.LoginScreen
 import com.sehatslot.app.ui.auth.RegisterScreen
+import com.sehatslot.app.ui.booking.AppointmentDetailScreen
+import com.sehatslot.app.ui.booking.AppointmentListScreen
+import com.sehatslot.app.ui.booking.BookingConfirmScreen
+import com.sehatslot.app.ui.booking.PaymentScreen
 import com.sehatslot.app.ui.discovery.DoctorDetailScreen
 import com.sehatslot.app.ui.discovery.DoctorSearchScreen
 import com.sehatslot.app.ui.home.RoleHomeScreen
@@ -32,6 +37,8 @@ import com.sehatslot.app.ui.settings.SettingsScreen
 import com.sehatslot.app.ui.update.UpdateDialogHost
 import com.sehatslot.app.ui.update.UpdateViewModel
 import com.sehatslot.app.ui.update.UpdateViewModelFactory
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 private object Routes {
     const val SPLASH = "splash"
@@ -42,6 +49,20 @@ private object Routes {
     const val FIND_DOCTORS = "find_doctors"
     const val DOCTOR_DETAIL = "doctor_detail/{doctorId}"
     fun doctorDetail(id: Int) = "doctor_detail/$id"
+
+    const val BOOKING_CONFIRM = "booking_confirm/{doctorId}/{hospitalId}/{date}/{time}"
+    fun bookingConfirm(doctorId: Int, hospitalId: Int, date: String, time: String) =
+        "booking_confirm/$doctorId/$hospitalId/${enc(date)}/${enc(time)}"
+
+    const val BOOKING_PAYMENT = "booking_payment/{appointmentId}/{amountDue}/{holdMinutes}"
+    fun bookingPayment(appointmentId: Int, amountDue: Int, holdMinutes: Int) = "booking_payment/$appointmentId/$amountDue/$holdMinutes"
+
+    const val APPOINTMENTS = "appointments"
+    const val APPOINTMENT_DETAIL = "appointment_detail/{appointmentId}"
+    fun appointmentDetail(id: Int) = "appointment_detail/$id"
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    fun dec(s: String) = URLDecoder.decode(s, "UTF-8")
 }
 
 /**
@@ -55,6 +76,7 @@ fun AppNavGraph(
     updateRepository: UpdateRepository,
     profileRepository: ProfileRepository,
     discoveryRepository: DiscoveryRepository,
+    bookingRepository: BookingRepository,
 ) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
@@ -97,6 +119,7 @@ fun AppNavGraph(
                         onLogout = { vm.logout() },
                         onSettings = { navController.navigate(Routes.SETTINGS) },
                         onFindDoctors = { navController.navigate(Routes.FIND_DOCTORS) },
+                        onMyAppointments = { navController.navigate(Routes.APPOINTMENTS) },
                     )
                     "doctor" -> DoctorProfileScreen(
                         repository = profileRepository,
@@ -125,11 +148,71 @@ fun AppNavGraph(
                     repository = discoveryRepository,
                     doctorId = doctorId,
                     onBack = { navController.popBackStack() },
-                    // Booking (Milestone 3: slot locking, payment, QR token) is its own pass -
-                    // this is a real tap on a real open slot, not a stub button, but it does not
-                    // yet create anything server-side; surfacing that honestly beats faking a booking.
-                    onBookSlot = { _, _, _ -> },
+                    onBookSlot = { hospitalId, date, time ->
+                        navController.navigate(Routes.bookingConfirm(doctorId, hospitalId, date, time))
+                    },
                 )
+            }
+        }
+        composable(Routes.BOOKING_CONFIRM) { backStackEntry ->
+            val args = backStackEntry.arguments
+            val doctorId = args?.getString("doctorId")?.toIntOrNull()
+            val hospitalId = args?.getString("hospitalId")?.toIntOrNull()
+            val date = args?.getString("date")?.let { Routes.dec(it) }
+            val time = args?.getString("time")?.let { Routes.dec(it) }
+            if (doctorId != null && hospitalId != null && date != null && time != null) {
+                BookingConfirmScreen(
+                    discoveryRepository = discoveryRepository,
+                    bookingRepository = bookingRepository,
+                    doctorId = doctorId,
+                    hospitalId = hospitalId,
+                    date = date,
+                    time = time,
+                    onBack = { navController.popBackStack() },
+                    onReserved = { appointmentId, amountDue, requiresPayment, holdMinutes ->
+                        if (requiresPayment) {
+                            navController.navigate(Routes.bookingPayment(appointmentId, amountDue, holdMinutes)) {
+                                popUpTo(Routes.FIND_DOCTORS)
+                            }
+                        } else {
+                            // Fully discounted (amountDue == 0): patient.ts issues the token immediately,
+                            // nothing to pay - go straight to the confirmed appointment and its QR token.
+                            navController.navigate(Routes.appointmentDetail(appointmentId)) { popUpTo(Routes.FIND_DOCTORS) }
+                        }
+                    },
+                )
+            }
+        }
+        composable(Routes.BOOKING_PAYMENT) { backStackEntry ->
+            val args = backStackEntry.arguments
+            val appointmentId = args?.getString("appointmentId")?.toIntOrNull()
+            val amountDue = args?.getString("amountDue")?.toIntOrNull()
+            val holdMinutes = args?.getString("holdMinutes")?.toIntOrNull()
+            if (appointmentId != null && amountDue != null && holdMinutes != null) {
+                PaymentScreen(
+                    repository = bookingRepository,
+                    appointmentId = appointmentId,
+                    amountDue = amountDue,
+                    holdMinutes = holdMinutes,
+                    onBack = { navController.popBackStack() },
+                    onSubmitted = {
+                        navController.navigate(Routes.appointmentDetail(appointmentId)) { popUpTo(Routes.HOME) }
+                    },
+                    onExpiredRestart = { navController.navigate(Routes.FIND_DOCTORS) { popUpTo(Routes.HOME) } },
+                )
+            }
+        }
+        composable(Routes.APPOINTMENTS) {
+            AppointmentListScreen(
+                repository = bookingRepository,
+                onBack = { navController.popBackStack() },
+                onOpenAppointment = { id -> navController.navigate(Routes.appointmentDetail(id)) },
+            )
+        }
+        composable(Routes.APPOINTMENT_DETAIL) { backStackEntry ->
+            val id = backStackEntry.arguments?.getString("appointmentId")?.toIntOrNull()
+            if (id != null) {
+                AppointmentDetailScreen(repository = bookingRepository, appointmentId = id, onBack = { navController.popBackStack() })
             }
         }
     }

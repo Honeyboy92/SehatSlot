@@ -5,6 +5,8 @@ import com.sehatslot.app.BuildConfig
 import com.sehatslot.app.data.AuthApi
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.PersistentCookieJar
+import com.sehatslot.app.data.booking.BookingApi
+import com.sehatslot.app.data.booking.BookingRepository
 import com.sehatslot.app.data.discovery.DiscoveryApi
 import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileApi
@@ -34,6 +36,7 @@ object ServiceLocator {
     @Volatile private var repo: AuthRepository? = null
     @Volatile private var profileRepo: ProfileRepository? = null
     @Volatile private var discoveryRepo: DiscoveryRepository? = null
+    @Volatile private var bookingRepo: BookingRepository? = null
     @Volatile private var updateRepo: UpdateRepository? = null
 
     fun authRepository(context: Context): AuthRepository =
@@ -53,6 +56,13 @@ object ServiceLocator {
     fun discoveryRepository(context: Context): DiscoveryRepository =
         discoveryRepo ?: synchronized(this) {
             discoveryRepo ?: DiscoveryRepository(backendRetrofit(context).create(DiscoveryApi::class.java)).also { discoveryRepo = it }
+        }
+
+    /** Booking needs the authenticated session cookie (patientRouter.use(requireRole('patient'))),
+     * same client as auth/profile. */
+    fun bookingRepository(context: Context): BookingRepository =
+        bookingRepo ?: synchronized(this) {
+            bookingRepo ?: BookingRepository(backendRetrofit(context).create(BookingApi::class.java)).also { bookingRepo = it }
         }
 
     fun updateRepository(context: Context): UpdateRepository =
