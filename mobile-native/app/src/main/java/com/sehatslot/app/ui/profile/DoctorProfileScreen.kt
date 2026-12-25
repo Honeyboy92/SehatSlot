@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sehatslot.app.data.profile.ProfileRepository
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DoctorProfileScreen(
     repository: ProfileRepository,
@@ -77,6 +78,7 @@ private fun DoctorViewCard(state: ProfileUiState, onEdit: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VerificationBadge(verified: Boolean, rejected: Boolean) {
     val (text, color) = when {
