@@ -23,6 +23,9 @@ interface BookingApi {
     @GET("patient/appointments")
     suspend fun getAppointments(): Response<AppointmentsResponse>
 
+    @GET("patient/payments")
+    suspend fun getPayments(): Response<PatientPaymentsResponse>
+
     @GET("patient/appointments/{id}")
     suspend fun getAppointment(@Path("id") id: Int): Response<AppointmentDetailResponse>
 

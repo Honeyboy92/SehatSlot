@@ -17,6 +17,8 @@ class BookingRepository(private val api: BookingApi) {
 
     suspend fun getAppointments(): Result<List<AppointmentDto>> = call { api.getAppointments() }.map { it.appointments }
 
+    suspend fun getPayments(): Result<PatientPaymentsResponse> = call { api.getPayments() }
+
     suspend fun getAppointment(id: Int): Result<AppointmentDetailResponse> = call { api.getAppointment(id) }
 
     suspend fun getToken(id: Int): Result<TokenDto> = call { api.getToken(id) }.map { it.token }

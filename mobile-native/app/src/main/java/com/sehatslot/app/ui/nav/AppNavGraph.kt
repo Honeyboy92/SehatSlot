@@ -19,6 +19,7 @@ import com.sehatslot.app.data.SessionState
 import com.sehatslot.app.data.booking.BookingRepository
 import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileRepository
+import com.sehatslot.app.data.staff.StaffRepository
 import com.sehatslot.app.data.update.UpdateRepository
 import com.sehatslot.app.ui.auth.AuthViewModel
 import com.sehatslot.app.ui.auth.AuthViewModelFactory
@@ -27,6 +28,7 @@ import com.sehatslot.app.ui.auth.RegisterScreen
 import com.sehatslot.app.ui.booking.AppointmentDetailScreen
 import com.sehatslot.app.ui.booking.AppointmentListScreen
 import com.sehatslot.app.ui.booking.BookingConfirmScreen
+import com.sehatslot.app.ui.booking.PatientPaymentsScreen
 import com.sehatslot.app.ui.booking.PaymentScreen
 import com.sehatslot.app.ui.discovery.DoctorDetailScreen
 import com.sehatslot.app.ui.discovery.DoctorSearchScreen
@@ -34,6 +36,7 @@ import com.sehatslot.app.ui.home.RoleHomeScreen
 import com.sehatslot.app.ui.profile.DoctorProfileScreen
 import com.sehatslot.app.ui.profile.PatientProfileScreen
 import com.sehatslot.app.ui.settings.SettingsScreen
+import com.sehatslot.app.ui.staff.AccountantHomeScreen
 import com.sehatslot.app.ui.update.UpdateDialogHost
 import com.sehatslot.app.ui.update.UpdateViewModel
 import com.sehatslot.app.ui.update.UpdateViewModelFactory
@@ -60,6 +63,7 @@ private object Routes {
     const val APPOINTMENTS = "appointments"
     const val APPOINTMENT_DETAIL = "appointment_detail/{appointmentId}"
     fun appointmentDetail(id: Int) = "appointment_detail/$id"
+    const val MY_PAYMENTS = "my_payments"
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     fun dec(s: String) = URLDecoder.decode(s, "UTF-8")
@@ -77,6 +81,7 @@ fun AppNavGraph(
     profileRepository: ProfileRepository,
     discoveryRepository: DiscoveryRepository,
     bookingRepository: BookingRepository,
+    staffRepository: StaffRepository,
 ) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
@@ -120,6 +125,7 @@ fun AppNavGraph(
                         onSettings = { navController.navigate(Routes.SETTINGS) },
                         onFindDoctors = { navController.navigate(Routes.FIND_DOCTORS) },
                         onMyAppointments = { navController.navigate(Routes.APPOINTMENTS) },
+                        onMyPayments = { navController.navigate(Routes.MY_PAYMENTS) },
                     )
                     "doctor" -> DoctorProfileScreen(
                         repository = profileRepository,
@@ -127,6 +133,10 @@ fun AppNavGraph(
                         onLogout = { vm.logout() },
                         onSettings = { navController.navigate(Routes.SETTINGS) },
                     )
+                    // Milestone 4/8: accountant gets the real payment-verification + refund-view +
+                    // reports dashboard. Receptionist/Admin/Founder stay on the Phase 2 placeholder
+                    // until their own milestones (6/7/9).
+                    "accountant" -> AccountantHomeScreen(repository = staffRepository, onLogout = { vm.logout() })
                     else -> RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
                 }
             }
@@ -214,6 +224,9 @@ fun AppNavGraph(
             if (id != null) {
                 AppointmentDetailScreen(repository = bookingRepository, appointmentId = id, onBack = { navController.popBackStack() })
             }
+        }
+        composable(Routes.MY_PAYMENTS) {
+            PatientPaymentsScreen(repository = bookingRepository, onBack = { navController.popBackStack() })
         }
     }
 

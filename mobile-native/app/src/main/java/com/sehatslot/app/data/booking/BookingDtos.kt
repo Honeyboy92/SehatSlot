@@ -116,3 +116,19 @@ data class ReceiptDto(
 
 @Serializable
 data class ReceiptResponse(val receipt: ReceiptDto)
+
+@Serializable
+data class PatientPaymentDto(
+    val id: Int, val amount: Int, val reference: String, val status: String, val receiptNo: String? = null,
+    val reviewNote: String? = null, val createdAt: String, val reviewedAt: String? = null,
+    val method: String? = null, val appointmentId: Int, val date: String, val doctorName: String,
+)
+
+@Serializable
+data class PatientSubscriptionPaymentDto(
+    val id: Int, val plan: String, val amount: Int, val status: String, val reference: String,
+    val createdAt: String, val startsAt: String? = null, val endsAt: String? = null,
+)
+
+@Serializable
+data class PatientPaymentsResponse(val payments: List<PatientPaymentDto>, val subscriptionPayments: List<PatientSubscriptionPaymentDto> = emptyList())

@@ -11,6 +11,8 @@ import com.sehatslot.app.data.discovery.DiscoveryApi
 import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileApi
 import com.sehatslot.app.data.profile.ProfileRepository
+import com.sehatslot.app.data.staff.StaffApi
+import com.sehatslot.app.data.staff.StaffRepository
 import com.sehatslot.app.data.update.ApkDownloader
 import com.sehatslot.app.data.update.ApkInstaller
 import com.sehatslot.app.data.update.ApkVerifier
@@ -37,6 +39,7 @@ object ServiceLocator {
     @Volatile private var profileRepo: ProfileRepository? = null
     @Volatile private var discoveryRepo: DiscoveryRepository? = null
     @Volatile private var bookingRepo: BookingRepository? = null
+    @Volatile private var staffRepo: StaffRepository? = null
     @Volatile private var updateRepo: UpdateRepository? = null
 
     fun authRepository(context: Context): AuthRepository =
@@ -63,6 +66,13 @@ object ServiceLocator {
     fun bookingRepository(context: Context): BookingRepository =
         bookingRepo ?: synchronized(this) {
             bookingRepo ?: BookingRepository(backendRetrofit(context).create(BookingApi::class.java)).also { bookingRepo = it }
+        }
+
+    /** Accountant-only endpoints (staff.ts: requireRole('accountant','founder')) - same
+     * authenticated client as auth/profile/booking. */
+    fun staffRepository(context: Context): StaffRepository =
+        staffRepo ?: synchronized(this) {
+            staffRepo ?: StaffRepository(backendRetrofit(context).create(StaffApi::class.java)).also { staffRepo = it }
         }
 
     fun updateRepository(context: Context): UpdateRepository =

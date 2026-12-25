@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         val profileRepository = ServiceLocator.profileRepository(applicationContext)
         val discoveryRepository = ServiceLocator.discoveryRepository(applicationContext)
         val bookingRepository = ServiceLocator.bookingRepository(applicationContext)
+        val staffRepository = ServiceLocator.staffRepository(applicationContext)
         setContent {
             SehatSlotTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
                         profileRepository = profileRepository,
                         discoveryRepository = discoveryRepository,
                         bookingRepository = bookingRepository,
+                        staffRepository = staffRepository,
                     )
                 }
             }

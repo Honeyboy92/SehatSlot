@@ -22,9 +22,11 @@ fun PatientProfileScreen(
     onSettings: () -> Unit,
     onFindDoctors: () -> Unit,
     onMyAppointments: () -> Unit,
+    onMyPayments: () -> Unit,
 ) {
     val vm: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(repository))
     val state by vm.state.collectAsState()
+    var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.loadPatientProfile() }
 
@@ -34,9 +36,15 @@ fun PatientProfileScreen(
                 title = { Text("My Profile") },
                 actions = {
                     TextButton(onClick = onFindDoctors) { Text("Find Doctors") }
-                    TextButton(onClick = onMyAppointments) { Text("Appointments") }
-                    TextButton(onClick = onSettings) { Text("Settings") }
-                    TextButton(onClick = onLogout) { Text("Log out") }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Appointments") }, onClick = { menuOpen = false; onMyAppointments() })
+                            DropdownMenuItem(text = { Text("Payments") }, onClick = { menuOpen = false; onMyPayments() })
+                            DropdownMenuItem(text = { Text("Settings") }, onClick = { menuOpen = false; onSettings() })
+                            DropdownMenuItem(text = { Text("Log out") }, onClick = { menuOpen = false; onLogout() })
+                        }
+                    }
                 },
             )
         },

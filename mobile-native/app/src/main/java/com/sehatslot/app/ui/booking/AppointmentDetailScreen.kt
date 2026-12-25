@@ -62,6 +62,12 @@ fun AppointmentDetailScreen(repository: BookingRepository, appointmentId: Int, o
                             Text("Your token is being generated.", style = MaterialTheme.typography.bodySmall)
                         }
 
+                        a.refundStatus?.let { rs ->
+                            Spacer(Modifier.height(16.dp))
+                            Text("Refund", style = MaterialTheme.typography.titleMedium)
+                            Text("Status: $rs" + (a.refundAmount?.let { " - PKR $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                        }
+
                         state.message?.let {
                             Spacer(Modifier.height(12.dp))
                             Text(it, color = MaterialTheme.colorScheme.primary)
