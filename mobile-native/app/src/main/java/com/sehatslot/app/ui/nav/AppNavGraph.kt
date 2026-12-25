@@ -16,12 +16,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.SessionState
+import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileRepository
 import com.sehatslot.app.data.update.UpdateRepository
 import com.sehatslot.app.ui.auth.AuthViewModel
 import com.sehatslot.app.ui.auth.AuthViewModelFactory
 import com.sehatslot.app.ui.auth.LoginScreen
 import com.sehatslot.app.ui.auth.RegisterScreen
+import com.sehatslot.app.ui.discovery.DoctorDetailScreen
+import com.sehatslot.app.ui.discovery.DoctorSearchScreen
 import com.sehatslot.app.ui.home.RoleHomeScreen
 import com.sehatslot.app.ui.profile.DoctorProfileScreen
 import com.sehatslot.app.ui.profile.PatientProfileScreen
@@ -36,6 +39,9 @@ private object Routes {
     const val REGISTER = "register"
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val FIND_DOCTORS = "find_doctors"
+    const val DOCTOR_DETAIL = "doctor_detail/{doctorId}"
+    fun doctorDetail(id: Int) = "doctor_detail/$id"
 }
 
 /**
@@ -44,7 +50,12 @@ private object Routes {
  * checked server-side regardless of what this nav state thinks the role is.
  */
 @Composable
-fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateRepository, profileRepository: ProfileRepository) {
+fun AppNavGraph(
+    authRepository: AuthRepository,
+    updateRepository: UpdateRepository,
+    profileRepository: ProfileRepository,
+    discoveryRepository: DiscoveryRepository,
+) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
     val updateVm: UpdateViewModel = viewModel(factory = UpdateViewModelFactory(updateRepository))
@@ -85,6 +96,7 @@ fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateReposito
                         onBack = {},
                         onLogout = { vm.logout() },
                         onSettings = { navController.navigate(Routes.SETTINGS) },
+                        onFindDoctors = { navController.navigate(Routes.FIND_DOCTORS) },
                     )
                     "doctor" -> DoctorProfileScreen(
                         repository = profileRepository,
@@ -98,6 +110,27 @@ fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateReposito
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(updateVm = updateVm, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.FIND_DOCTORS) {
+            DoctorSearchScreen(
+                repository = discoveryRepository,
+                onBack = { navController.popBackStack() },
+                onOpenDoctor = { id -> navController.navigate(Routes.doctorDetail(id)) },
+            )
+        }
+        composable(Routes.DOCTOR_DETAIL) { backStackEntry ->
+            val doctorId = backStackEntry.arguments?.getString("doctorId")?.toIntOrNull()
+            if (doctorId != null) {
+                DoctorDetailScreen(
+                    repository = discoveryRepository,
+                    doctorId = doctorId,
+                    onBack = { navController.popBackStack() },
+                    // Booking (Milestone 3: slot locking, payment, QR token) is its own pass -
+                    // this is a real tap on a real open slot, not a stub button, but it does not
+                    // yet create anything server-side; surfacing that honestly beats faking a booking.
+                    onBookSlot = { _, _, _ -> },
+                )
+            }
         }
     }
 

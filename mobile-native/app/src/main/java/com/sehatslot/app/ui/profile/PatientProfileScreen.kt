@@ -20,6 +20,7 @@ fun PatientProfileScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
     onSettings: () -> Unit,
+    onFindDoctors: () -> Unit,
 ) {
     val vm: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(repository))
     val state by vm.state.collectAsState()
@@ -31,6 +32,7 @@ fun PatientProfileScreen(
             TopAppBar(
                 title = { Text("My Profile") },
                 actions = {
+                    TextButton(onClick = onFindDoctors) { Text("Find Doctors") }
                     TextButton(onClick = onSettings) { Text("Settings") }
                     TextButton(onClick = onLogout) { Text("Log out") }
                 },

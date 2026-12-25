@@ -18,10 +18,16 @@ class MainActivity : ComponentActivity() {
         val authRepository = ServiceLocator.authRepository(applicationContext)
         val updateRepository = ServiceLocator.updateRepository(applicationContext)
         val profileRepository = ServiceLocator.profileRepository(applicationContext)
+        val discoveryRepository = ServiceLocator.discoveryRepository(applicationContext)
         setContent {
             SehatSlotTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    AppNavGraph(authRepository = authRepository, updateRepository = updateRepository, profileRepository = profileRepository)
+                    AppNavGraph(
+                        authRepository = authRepository,
+                        updateRepository = updateRepository,
+                        profileRepository = profileRepository,
+                        discoveryRepository = discoveryRepository,
+                    )
                 }
             }
         }

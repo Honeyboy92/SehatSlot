@@ -5,6 +5,8 @@ import com.sehatslot.app.BuildConfig
 import com.sehatslot.app.data.AuthApi
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.PersistentCookieJar
+import com.sehatslot.app.data.discovery.DiscoveryApi
+import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileApi
 import com.sehatslot.app.data.profile.ProfileRepository
 import com.sehatslot.app.data.update.ApkDownloader
@@ -31,6 +33,7 @@ object ServiceLocator {
     @Volatile private var backendRetrofit: Retrofit? = null
     @Volatile private var repo: AuthRepository? = null
     @Volatile private var profileRepo: ProfileRepository? = null
+    @Volatile private var discoveryRepo: DiscoveryRepository? = null
     @Volatile private var updateRepo: UpdateRepository? = null
 
     fun authRepository(context: Context): AuthRepository =
@@ -42,6 +45,13 @@ object ServiceLocator {
     fun profileRepository(context: Context): ProfileRepository =
         profileRepo ?: synchronized(this) {
             profileRepo ?: ProfileRepository(backendRetrofit(context).create(ProfileApi::class.java)).also { profileRepo = it }
+        }
+
+    /** /api/public/* endpoints need no session cookie, but reusing the same client is harmless
+     * (an anonymous request just carries no cookie) and avoids a third OkHttp client. */
+    fun discoveryRepository(context: Context): DiscoveryRepository =
+        discoveryRepo ?: synchronized(this) {
+            discoveryRepo ?: DiscoveryRepository(backendRetrofit(context).create(DiscoveryApi::class.java)).also { discoveryRepo = it }
         }
 
     fun updateRepository(context: Context): UpdateRepository =
