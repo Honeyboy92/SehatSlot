@@ -16,12 +16,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.SessionState
+import com.sehatslot.app.data.profile.ProfileRepository
 import com.sehatslot.app.data.update.UpdateRepository
 import com.sehatslot.app.ui.auth.AuthViewModel
 import com.sehatslot.app.ui.auth.AuthViewModelFactory
 import com.sehatslot.app.ui.auth.LoginScreen
 import com.sehatslot.app.ui.auth.RegisterScreen
 import com.sehatslot.app.ui.home.RoleHomeScreen
+import com.sehatslot.app.ui.profile.DoctorProfileScreen
+import com.sehatslot.app.ui.profile.PatientProfileScreen
 import com.sehatslot.app.ui.settings.SettingsScreen
 import com.sehatslot.app.ui.update.UpdateDialogHost
 import com.sehatslot.app.ui.update.UpdateViewModel
@@ -41,7 +44,7 @@ private object Routes {
  * checked server-side regardless of what this nav state thinks the role is.
  */
 @Composable
-fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateRepository) {
+fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateRepository, profileRepository: ProfileRepository) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
     val updateVm: UpdateViewModel = viewModel(factory = UpdateViewModelFactory(updateRepository))
@@ -73,7 +76,24 @@ fun AppNavGraph(authRepository: AuthRepository, updateRepository: UpdateReposito
         composable(Routes.HOME) {
             val s = session
             if (s is SessionState.LoggedIn) {
-                RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
+                // Phase 3: patient and doctor get their real native profile screen as Home; every
+                // other role keeps the Phase 2 placeholder until its own Phase builds the real
+                // dashboard (Receptionist/Admin/Accountant/Founder - see RoleHomeScreen's KDoc).
+                when (s.user.role) {
+                    "patient" -> PatientProfileScreen(
+                        repository = profileRepository,
+                        onBack = {},
+                        onLogout = { vm.logout() },
+                        onSettings = { navController.navigate(Routes.SETTINGS) },
+                    )
+                    "doctor" -> DoctorProfileScreen(
+                        repository = profileRepository,
+                        onBack = {},
+                        onLogout = { vm.logout() },
+                        onSettings = { navController.navigate(Routes.SETTINGS) },
+                    )
+                    else -> RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
+                }
             }
         }
         composable(Routes.SETTINGS) {

@@ -5,6 +5,8 @@ import com.sehatslot.app.BuildConfig
 import com.sehatslot.app.data.AuthApi
 import com.sehatslot.app.data.AuthRepository
 import com.sehatslot.app.data.PersistentCookieJar
+import com.sehatslot.app.data.profile.ProfileApi
+import com.sehatslot.app.data.profile.ProfileRepository
 import com.sehatslot.app.data.update.ApkDownloader
 import com.sehatslot.app.data.update.ApkInstaller
 import com.sehatslot.app.data.update.ApkVerifier
@@ -19,21 +21,27 @@ import retrofit2.Retrofit
 import java.util.concurrent.TimeUnit
 
 /**
- * Minimal, hand-written DI container for Phase 2 (login/register/session only). Hilt was
- * deliberately left out of this phase to keep the first CI build as low-risk as possible; it can
- * be introduced in a later phase once the native build is proven green, without changing this
- * public surface much (ServiceLocator.authRepository is the one thing screens depend on).
+ * Minimal, hand-written DI container. Hilt was deliberately left out to keep the first CI build
+ * low-risk; it can be introduced later without changing this public surface much.
  */
 object ServiceLocator {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     @Volatile private var cookieJar: PersistentCookieJar? = null
+    @Volatile private var backendRetrofit: Retrofit? = null
     @Volatile private var repo: AuthRepository? = null
+    @Volatile private var profileRepo: ProfileRepository? = null
     @Volatile private var updateRepo: UpdateRepository? = null
 
     fun authRepository(context: Context): AuthRepository =
         repo ?: synchronized(this) {
-            repo ?: build(context).also { repo = it }
+            repo ?: AuthRepository(backendRetrofit(context).create(AuthApi::class.java), cookieJarFor(context)).also { repo = it }
+        }
+
+    /** Reuses the same cookie-authenticated client as AuthRepository - these are authenticated endpoints. */
+    fun profileRepository(context: Context): ProfileRepository =
+        profileRepo ?: synchronized(this) {
+            profileRepo ?: ProfileRepository(backendRetrofit(context).create(ProfileApi::class.java)).also { profileRepo = it }
         }
 
     fun updateRepository(context: Context): UpdateRepository =
@@ -41,8 +49,16 @@ object ServiceLocator {
             updateRepo ?: buildUpdateRepository(context).also { updateRepo = it }
         }
 
-    private fun build(context: Context): AuthRepository {
-        val jar = PersistentCookieJar(context).also { cookieJar = it }
+    private fun cookieJarFor(context: Context): PersistentCookieJar =
+        cookieJar ?: synchronized(this) { cookieJar ?: PersistentCookieJar(context.applicationContext).also { cookieJar = it } }
+
+    private fun backendRetrofit(context: Context): Retrofit =
+        backendRetrofit ?: synchronized(this) {
+            backendRetrofit ?: buildBackendRetrofit(context).also { backendRetrofit = it }
+        }
+
+    private fun buildBackendRetrofit(context: Context): Retrofit {
+        val jar = cookieJarFor(context)
         val logging = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
         }
@@ -52,12 +68,11 @@ object ServiceLocator {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()
-        val retrofit = Retrofit.Builder()
+        return Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
-        return AuthRepository(retrofit.create(AuthApi::class.java), jar)
     }
 
     private fun buildUpdateRepository(context: Context): UpdateRepository {
