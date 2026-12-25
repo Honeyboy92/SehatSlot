@@ -47,8 +47,9 @@ object ServiceLocator {
             profileRepo ?: ProfileRepository(backendRetrofit(context).create(ProfileApi::class.java)).also { profileRepo = it }
         }
 
-    /** /api/public/* endpoints need no session cookie, but reusing the same client is harmless
-     * (an anonymous request just carries no cookie) and avoids a third OkHttp client. */
+    /** The public discovery endpoints under /api/public need no session cookie, but reusing the
+     * same client is harmless (an anonymous request just carries no cookie) and avoids a third
+     * OkHttp client. */
     fun discoveryRepository(context: Context): DiscoveryRepository =
         discoveryRepo ?: synchronized(this) {
             discoveryRepo ?: DiscoveryRepository(backendRetrofit(context).create(DiscoveryApi::class.java)).also { discoveryRepo = it }
