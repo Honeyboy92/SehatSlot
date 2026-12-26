@@ -1,0 +1,80 @@
+// Only starts a disposable loopback PostgreSQL cluster. Never uses the configured application DB.
+const {test}=require('node:test')
+const {execFileSync}=require('node:child_process')
+const {join}=require('node:path')
+const fs=require('node:fs')
+const assert=require('node:assert/strict')
+const express=require('express')
+const bin=process.env.TEST_PG_BIN
+test('concurrent booking, payment, review, check-in, refund and prescription', {skip:!bin}, async t=>{
+ const dir=fs.mkdtempSync(join(require('node:os').tmpdir(),'ss-test-'))
+ const pass=require('node:crypto').randomBytes(32).toString('hex')
+ const port=45000+Math.floor(Math.random()*5000)
+ function pg(cmd,args){execFileSync(join(bin,cmd),args,{windowsHide:true,stdio:'ignore',timeout:60000})}
+ const secret=dir+'.pw'
+ fs.writeFileSync(secret,pass+'\n',{mode:0o600,flag:'wx'})
+ try {pg('initdb',['-D',dir,'-U','testonly','-A','scram-sha-256','--pwfile='+secret,'--no-locale','-E','UTF8'])} finally {fs.unlinkSync(secret)}
+ pg('pg_ctl',['-D',dir,'-l',join(dir,'test.log'),'-o','-h 127.0.0.1 -p '+port,'-w','start'])
+ let pool,server
+ t.after(async()=>{
+   if(server) server.close()
+   if(pool) await pool.end()
+   pg('pg_ctl',['-D',dir,'-m','fast','-w','stop'])
+ })
+ process.env.DATABASE_URL='postgres://testonly:'+pass+'@127.0.0.1:'+port+'/postgres'
+ process.env.NODE_ENV='test'
+ pool=require('../dist/db').pool
+ require('../dist/notify').flushEmails=async()=>{}
+ const q=sql=>pool.query(sql)
+ const peers=await Promise.all([q('select pg_backend_pid() pid,pg_sleep(0.1)'),q('select pg_backend_pid() pid,pg_sleep(0.1)')])
+ assert.notEqual(peers[0].rows[0].pid,peers[1].rows[0].pid)
+ await q(fs.readFileSync('src/schema.sql','utf8'))
+ await q(`INSERT INTO users(role,full_name,email) VALUES ('patient','A','a@test.invalid'),('patient','B','b@test.invalid'),('doctor','C','c@test.invalid'),('accountant','D','d@test.invalid'),('receptionist','E','e@test.invalid'),('founder','F','f@test.invalid');
+ INSERT INTO hospitals(name,type,location) VALUES ('One','private','A');
+ INSERT INTO receptionist_hospitals VALUES(5,1);
+ INSERT INTO doctors(user_id,doctor_code,specialization,qualifications,verified,consultation_fee) VALUES(3,'D123','Test','Test',true,500);
+ INSERT INTO patients(user_id,patient_code) VALUES(1,'PT001'),(2,'PT002');
+ INSERT INTO doctor_hospitals(doctor_id,hospital_id) VALUES(3,1);
+ INSERT INTO schedules(doctor_id,hospital_id,day_of_week,start_time,end_time) SELECT 3,1,i,'09:00','12:00' FROM generate_series(0,6)i;
+ INSERT INTO payment_methods(name,kind,account_title,account_number) VALUES('Test','bank','Test','123456')`)
+ const app=express()
+ app.use(express.json(),(req,res,next)=>{const id=Number(req.get('actor'));req.user={id,role:['','patient','patient','doctor','accountant','receptionist','founder'][id]};next()})
+ for(const name of ['patient','staff','doctor','reception','refunds']) app.use('/'+name,require('../dist/routes/'+name)[name+'Router'])
+ app.use((e,req,res,next)=>res.status(e.status||500).json({error:e.message}))
+ server=app.listen(0,'127.0.0.1')
+ await new Promise(r=>server.once('listening',r))
+ async function post(actor,path,data){
+   const form=data instanceof FormData
+   const r=await fetch('http://127.0.0.1:'+server.address().port+path,{method:'POST',headers:{actor:String(actor),...form?{}:{'content-type':'application/json'}},body:form?data:JSON.stringify(data)})
+   return {actor,status:r.status,data:await r.json()}
+ }
+ async function race(label,first,second,expected=201){
+   const responses=await Promise.all([first,second])
+   assert.deepEqual(responses.map(r=>r.status).sort(),[expected,409],JSON.stringify(responses))
+   console.log(label,expected,409)
+   return responses.find(r=>r.status===expected)
+ }
+ const date=(await q("SELECT ((now() AT TIME ZONE 'Asia/Karachi')::date+1)::text d")).rows[0].d
+ const book=actor=>post(actor,'/patient/appointments',{doctorId:3,hospitalId:1,date,time:'10:00'})
+ const winner=await race('same slot',book(1),book(2))
+ const id=winner.data.appointmentId
+ function pay(){
+   const f=new FormData()
+   f.set('screenshot',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')],{type:'image/png'}),'test.png')
+   f.set('methodId','1');f.set('reference','TESTREF')
+   return post(winner.actor,'/patient/appointments/'+id+'/pay',f)
+ }
+ await race('payment',pay(),pay())
+ const approve=()=>post(4,'/staff/payments/1/decision',{decision:'approve',receivedAmount:500,verifiedInProvider:true})
+ await race('approval',approve(),approve(),200)
+ const token=(await q('SELECT verification_code FROM tokens')).rows[0].verification_code
+ await q("UPDATE appointments SET appt_date=(now() AT TIME ZONE 'Asia/Karachi')::date;UPDATE tokens SET expires_at=now()+interval '1 hour'")
+ const scan=()=>post(5,'/reception/check-in',{code:token,method:'qr'})
+ await race('QR',scan(),scan(),200)
+ const rx=()=>post(3,'/doctor/prescriptions',{patientCode:'PT00'+winner.actor,appointmentId:id,items:[{medicine:'Test',dosage:'Test',duration:'Test'}]})
+ await race('prescription',rx(),rx())
+ await q(`INSERT INTO refunds(appointment_id,patient_id,original_amount,refund_amount,due_by,status,payout_method,payout_account,payout_title)
+ SELECT id,patient_id,500,500,now()+interval '1 day','approved','bank','123456789','Test' FROM appointments`)
+ const payout=()=>post(6,'/refunds/refunds/1/action',{action:'start_processing',payoutReference:'FAKEREF'})
+ await race('refund',payout(),payout(),200)
+})
