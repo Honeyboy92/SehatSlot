@@ -2,7 +2,7 @@ name: Build Android Native App (Kotlin/Compose)
 
 on:
   push:
-    branches: [main]
+    branches: [main, platform-checks]
     paths:
       - 'mobile-native/**'
       - '.github/workflows/android-native-ci.yml'
@@ -51,7 +51,7 @@ jobs:
           path: mobile-native/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish APK as a GitHub Release asset
-        if: success()
+        if: success() && github.ref == 'refs/heads/main' && vars.PUBLISH_NATIVE_DEBUG == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: native-mobile-${{ github.run_number }}

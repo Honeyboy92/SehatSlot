@@ -101,6 +101,8 @@ object ServiceLocator {
     private fun cookieJarFor(context: Context): PersistentCookieJar =
         cookieJar ?: synchronized(this) { cookieJar ?: PersistentCookieJar(context.applicationContext).also { cookieJar = it } }
 
+    fun operations(context: Context) = backendRetrofit(context).create(com.sehatslot.app.ui.operations.OperationsApi::class.java)
+
     private fun backendRetrofit(context: Context): Retrofit =
         backendRetrofit ?: synchronized(this) {
             backendRetrofit ?: buildBackendRetrofit(context).also { backendRetrofit = it }

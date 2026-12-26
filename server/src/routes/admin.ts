@@ -70,7 +70,7 @@ adminRouter.post('/users/:id/active', wrap(async (req, res) => {
   if (Number(req.params.id) === req.user!.id) throw new HttpError(400, 'You cannot deactivate your own account');
   const target = await q1<{ role: string }>('SELECT role FROM users WHERE id=$1', [req.params.id]);
   if (!target) throw new HttpError(404, 'User not found');
-  if ((target.role === 'founder' || target.role === 'admin') && req.user!.role !== 'founder') {
+  if ((target.role === 'founder' || target.role === 'hospital_admin' || target.role === 'admin') && req.user!.role !== 'founder') {
     throw new HttpError(403, 'Only the founder can activate or deactivate a founder or admin account');
   }
   const r = await q('UPDATE users SET is_active=$1 WHERE id=$2 RETURNING id', [active, req.params.id]);

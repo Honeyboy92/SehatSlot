@@ -18,6 +18,7 @@ import { staffRouter, filesRouter } from './routes/staff';
 import { receptionRouter } from './routes/reception';
 import { supportRouter } from './routes/support';
 import { refundsRouter } from './routes/refunds';
+import { hospitalRouter } from './routes/hospital';
 import { adminRouter } from './routes/admin';
 import { assistantRouter } from './routes/assistant';
 import { rateLimit } from 'express-rate-limit';
@@ -79,6 +80,7 @@ export function createApp() {
   app.use('/api/reception', receptionRouter);
   app.use('/api/staff', staffRouter);
   app.use('/api/files', filesRouter);
+  app.use('/api/hospital', hospitalRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/assistant', assistantRouter);
 
