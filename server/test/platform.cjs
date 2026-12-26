@@ -17,6 +17,7 @@ test('hospital isolation, finance, confirmed chat, prescription history and sess
  INSERT INTO schedules(doctor_id,hospital_id,day_of_week,start_time,end_time) VALUES(3,1,2,'09:00','10:00'),(3,2,2,'11:00','12:00');`)
  pool.query=async(sql,p)=>{const r=await db.query(sql,p);return {...r,rowCount:r.affectedRows||r.rows.length}}
  pool.connect=async()=>({query:pool.query,release(){}})
+ require('../dist/notify').flushEmails=async()=>{}
  const app=express()
  app.use(express.json(),(req,res,next)=>{req.user={id:({patient:5,doctor:3,founder:4,accountant:6})[req.get('role')]||1,role:req.get('role')};next()})
  app.use('/patient',require('../dist/routes/patient').patientRouter)
@@ -88,7 +89,34 @@ test('hospital isolation, finance, confirmed chat, prescription history and sess
  assert.equal((await call('/doctor/chats',200,undefined,'doctor')).chats[0].unread,1)
  await call('/doctor/chats/5',200,undefined,'doctor')
  assert.equal((await call('/patient/chats/3',200,undefined,'patient')).messages[0].read,true)
+ await db.exec(`UPDATE appointments SET appt_date=(now() AT TIME ZONE 'Asia/Karachi')::date;
+ INSERT INTO tokens(appointment_id,token_number,verification_code,expires_at) VALUES (1,'T1','VALID123',now()+interval '1 hour');
+ INSERT INTO receptionist_hospitals(user_id,hospital_id) VALUES(1,1)`)
+ const scan={code:'VALID123',method:'qr'}
+ await call('/reception/check-in',400,{...scan,appointmentId:1},'receptionist')
+ await call('/reception/check-in',400,{method:'qr',appointmentId:1},'receptionist')
+ await call('/reception/check-in',200,scan,'receptionist')
+ await call('/reception/check-in',409,scan,'receptionist')
+ await call('/reception/check-in',409,{code:'VALID123',method:'code'},'receptionist')
  await db.exec("UPDATE appointments SET status='cancelled'")
+ await db.exec(`INSERT INTO appointments(patient_id,doctor_id,hospital_id,appt_date,slot_time,fee,amount_due,hold_until)
+ VALUES(5,3,1,current_date,'14:00',500,500,now()-interval '1 minute')`)
+ assert.equal(await require('../dist/booking').releaseExpiredHolds(pool,{patientId:5}),1)
+ const slot="INSERT INTO appointments(patient_id,doctor_id,hospital_id,appt_date,slot_time,fee,amount_due) VALUES(5,3,1,current_date,'14:00',500,500)"
+ const race=await Promise.allSettled([db.query(slot),db.query(slot)])
+ assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+ assert.ok(['23505','23P01'].includes(race.find(r=>r.status==='rejected').reason.code))
+ await db.exec(`INSERT INTO payments(appointment_id,patient_id,amount,status) VALUES(1,5,500,'approved');
+ INSERT INTO refunds(appointment_id,patient_id,original_amount,refund_amount,due_by,status,payout_method,payout_account,payout_title)
+ VALUES(1,5,500,500,now()+interval '1 day','approved','bank','123456789','Test')`)
+ const refund='/refund-team/refunds/1/action'
+ const payout={action:'start_processing',payoutReference:'TESTREF'}
+ await call(refund,200,payout,'founder')
+ await call(refund,409,payout,'founder')
+ await call(refund,400,{action:'mark_processed'},'founder')
+ await call(refund,200,{action:'mark_processed',payoutVerified:true},'founder')
+ await call(refund,409,{action:'mark_processed',payoutVerified:true},'founder')
+ await call('/staff/payments/1/decision',409,{decision:'approve',verifiedInProvider:true,receivedAmount:500},'accountant')
  assert.equal((await call('/patient/chats',200,undefined,'patient')).chats.length,0)
  await call('/patient/chats/3/messages',403,msg,'patient')
  assert.equal((await db.query('select is_active from schedules where id=2')).rows[0].is_active,true)

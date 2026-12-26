@@ -41,7 +41,7 @@ staffRouter.post('/payments/:id/decision', wrap(async (req, res) => {
   }), req.body);
   if (d.decision === 'reject' && d.note.length < 3) throw new HttpError(400, 'Please give a short reason so the patient can fix the problem');
   await tx(async (c) => {
-    const cur = await c.query(`SELECT p.id, p.amount, p.status, p.appointment_id, a.status AS appt_status FROM payments p JOIN appointments a ON a.id=p.appointment_id WHERE p.id=$1 FOR UPDATE OF p`, [req.params.id]);
+    const cur = await c.query(`SELECT p.id, p.patient_id, p.amount, p.status, p.appointment_id, a.status AS appt_status FROM payments p JOIN appointments a ON a.id=p.appointment_id WHERE p.id=$1 FOR UPDATE OF a,p`, [req.params.id]);
     const p0 = cur.rows[0];
     if (!p0) throw new HttpError(404, 'Payment not found');
     if (p0.status !== 'pending') throw new HttpError(409, 'This payment has already been reviewed');
@@ -142,7 +142,7 @@ staffRouter.post('/verify/decision', wrap(async (req, res) => {
   if (d.decision === 'reject' && d.note.length < 3) throw new HttpError(400, 'Please give a reason for rejecting this token');
   if (d.decision === 'approve') {
     // Approving only checks the patient in (same rules as the receptionist desk); the visit itself is completed by the doctor.
-    await checkIn({ code, by: req.user!.id, method: 'staff', requireToday: false });
+    await checkIn({ code, by: req.user!.id, method: 'staff' });
   } else {
     await tx(async (c) => {
       const upd = await c.query(
@@ -303,7 +303,7 @@ async function sendScreenshot(table: 'payments' | 'subscriptions', req: any, res
   if (!/^[0-9a-f-]{36}$/.test(row.screenshot)) throw new HttpError(404, 'Screenshot not found');
   const f = await q1<any>(`SELECT mime, data FROM files WHERE id=$1 AND folder='payments'`, [row.screenshot]);
   if (!f) throw new HttpError(404, 'Screenshot not found');
-  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Type', f.mime);
   res.send(f.data);
 }

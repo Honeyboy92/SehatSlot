@@ -17,8 +17,7 @@ export interface CheckInOpts {
   method: ArrivalMethod;
   /** receptionists may only check in bookings of their own hospitals */
   hospitalIds?: number[];
-  /** the legacy accountant verification accepts any day */
-  requireToday?: boolean;
+
 }
 
 /**
@@ -27,6 +26,8 @@ export interface CheckInOpts {
  */
 export async function checkIn(o: CheckInOpts) {
   return tx(async (c) => {
+    if (o.code && o.appointmentId) throw new HttpError(400,'Use one check-in identifier');
+    if (!o.code && (o.method==='qr' || o.method==='code')) throw new HttpError(400,'Token code required');
     let id = o.appointmentId;
     if (!id) {
       const t = await c.query(`SELECT appointment_id FROM tokens WHERE verification_code=$1`, [normalizeCode(o.code || '')]);
@@ -47,10 +48,13 @@ export async function checkIn(o: CheckInOpts) {
     if (a.status === 'expired' || (a.token_status === 'active' && a.token_past)) throw new HttpError(409, 'This token has expired and can no longer be used.');
     if (a.status !== 'confirmed' || !a.token_id) throw new HttpError(409, `This booking is ${String(a.status).replace('_', ' ')} and cannot be checked in.`);
     if (a.token_status === 'rejected') throw new HttpError(409, 'This token was rejected.');
-    if (a.token_status !== 'active' && a.token_status !== 'used') throw new HttpError(409, 'This token is not valid.');
-    if (o.requireToday !== false && !a.is_today) throw new HttpError(409, `This appointment is for ${a.date}, not today.`);
+    if (a.token_status !== 'active') throw new HttpError(409, 'This token is not valid.');
+    if (!a.is_today) throw new HttpError(409, `This appointment is for ${a.date}, not today.`);
     await c.query(`UPDATE appointments SET arrived_at=now(), arrived_by=$2, arrival_method=$3 WHERE id=$1`, [a.id, o.by, o.method]);
-    await c.query(`UPDATE tokens SET status='used', verified_by=COALESCE(verified_by,$2), verified_at=COALESCE(verified_at, now()) WHERE appointment_id=$1 AND status='active'`, [a.id, o.by]);
+    const token = await c.query(`UPDATE tokens SET status='used', verified_by=COALESCE(verified_by,$2), verified_at=COALESCE(verified_at, now())
+      WHERE appointment_id=$1 AND status='active' AND expires_at>clock_timestamp()
+        AND ($3::text IS NULL OR verification_code=$3) RETURNING id`, [a.id, o.by, o.code?normalizeCode(o.code):null]);
+    if (!token.rowCount) throw new HttpError(409,'Token no longer valid');
     await logEvent(c, a.id, 'arrived', { method: o.method, by: o.by });
     return a.id as number;
   });

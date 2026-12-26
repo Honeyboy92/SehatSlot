@@ -322,9 +322,9 @@ patientRouter.post('/appointments/:id/pay', paymentLimiter, paymentUpload.single
   await releaseExpiredHolds(pool, { patientId: req.user!.id }); // a timed-out hold is released, never paid into
   try {
     await tx(async (c) => {
-      const a = await c.query(`SELECT id, amount_due, status FROM appointments WHERE id=$1 AND patient_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      const a = await c.query(`SELECT id, amount_due, status,hold_until<=clock_timestamp() AS timed_out FROM appointments WHERE id=$1 AND patient_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
       if (!a.rows[0]) throw new HttpError(404, 'Appointment not found');
-      if (a.rows[0].status === 'cancelled') throw new HttpError(409, 'Your slot hold expired and the slot was released. Please book again.');
+      if (a.rows[0].timed_out || a.rows[0].status === 'cancelled') throw new HttpError(409, 'Your slot hold expired and the slot was released. Please book again.');
       if (a.rows[0].status !== 'awaiting_payment') throw new HttpError(409, 'This appointment is not waiting for payment');
       await c.query(
         `INSERT INTO payments (appointment_id, patient_id, method_id, amount, reference, screenshot, payer_account, paid_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -360,7 +360,9 @@ patientRouter.get('/payments', wrap(async (req, res) => {
 // ---------- Refunds ----------
 // ---------- Prescriptions ----------
 const RX = `
-  SELECT pr.id, pr.created_at AS "createdAt", pr.diagnosis_notes AS notes, du.full_name AS "doctorName", d.specialization,
+  SELECT pr.id,pr.amends_id AS "amendsId",pr.amendment_reason AS "amendmentReason",
+         (SELECT next.id FROM prescriptions next WHERE next.amends_id=pr.id) AS "supersededBy",
+         pr.created_at AS "createdAt", pr.diagnosis_notes AS notes, du.full_name AS "doctorName", d.specialization,
          COALESCE((SELECT json_agg(json_build_object('medicine',i.medicine,'dosage',i.dosage,'instructions',i.instructions,'duration',i.duration) ORDER BY i.id)
                    FROM prescription_items i WHERE i.prescription_id=pr.id),'[]'::json) AS items
   FROM prescriptions pr JOIN doctors d ON d.user_id=pr.doctor_id JOIN users du ON du.id=d.user_id`;
