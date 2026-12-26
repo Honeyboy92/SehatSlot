@@ -37,6 +37,11 @@ export async function pushChat(messageId:number,recipient:number){
     AND NOT EXISTS(SELECT 1 FROM revoked_sessions WHERE token_hash=d.session_hash)
     ORDER BY updated_at DESC LIMIT 8`,[recipient]);
   if(!devices.length) return;
+  const access=await senderToken();
+  await sendToDevices(messageId,recipient,devices,access);
+}
+
+async function senderToken(){
   if(!auth) {
     auth=new IdentityPoolClient({
       type:'external_account',
@@ -50,6 +55,24 @@ export async function pushChat(messageId:number,recipient:number){
   }
   const {token:access}=await auth.getAccessToken();
   if(!access) throw Error('Missing sender authorization');
+  return access;
+}
+
+export async function verifySender(){
+  try{
+    const access=await senderToken();
+    const r=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{
+      method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
+      signal:AbortSignal.timeout(5000),
+      body:JSON.stringify({validate_only:true,message:{topic:'sehatslot-validation-only',data:{probe:'true'}}})
+    });
+    return r.status;
+  }catch(e){
+    const reason=e instanceof Error?e.message:'';
+    return reason.includes('OIDC')?'oidc':reason.includes('audience')?'audience':reason.includes('attribute')?'condition':reason.includes('permission')?'permission':'sender-unavailable';
+  }
+}
+async function sendToDevices(messageId:number,recipient:number,devices:{token:string}[],access:string){
   await Promise.all(devices.map(async({token})=>{
     const r=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{
       method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},

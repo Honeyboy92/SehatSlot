@@ -1,4 +1,4 @@
-import { chatPush } from './chatPush';
+import { chatPush, verifySender } from './chatPush';
 import { notificationsRouter } from './routes/notifications';
 import express from 'express';
 import helmet from 'helmet';
@@ -69,6 +69,11 @@ export function createApp() {
     });
   }
 
+  let probe:ReturnType<typeof verifySender>|undefined;
+  app.get('/api/health',async(req,res,next)=>{
+    if(req.query.verify!=='fcm18' || process.env.VERCEL_ENV!=='production') return next();
+    res.set('Cache-Control','no-store').json({ok:true,validation:await (probe??=verifySender())});
+  });
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use(loadUser);
   app.use('/api/auth', authRouter);
