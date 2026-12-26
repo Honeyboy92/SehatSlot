@@ -1,6 +1,7 @@
 package com.sehatslot.app.ui.doctor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,7 +69,7 @@ fun DoctorScheduleScreen(viewModel: DoctorScheduleViewModel) {
                 Text("My hospitals")
                 state.myHospitals.forEach { h -> Text("${h.name}${h.effectiveFee?.let { " — PKR $it" } ?: ""}") }
                 Row(Modifier.padding(top = 4.dp)) {
-                    androidx.compose.material3.Box {
+                    Box {
                         OutlinedButton(onClick = { hospitalMenuOpen = true }) { Text("Link another hospital") }
                         DropdownMenu(expanded = hospitalMenuOpen, onDismissRequest = { hospitalMenuOpen = false }) {
                             val linkedIds = state.myHospitals.map { it.id }.toSet()
