@@ -19,6 +19,7 @@ import com.sehatslot.app.data.SessionState
 import com.sehatslot.app.data.booking.BookingRepository
 import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileRepository
+import com.sehatslot.app.data.doctor.DoctorRepository
 import com.sehatslot.app.data.staff.StaffRepository
 import com.sehatslot.app.data.update.UpdateRepository
 import com.sehatslot.app.ui.auth.AuthViewModel
@@ -32,6 +33,9 @@ import com.sehatslot.app.ui.booking.PatientPaymentsScreen
 import com.sehatslot.app.ui.booking.PaymentScreen
 import com.sehatslot.app.ui.discovery.DoctorDetailScreen
 import com.sehatslot.app.ui.discovery.DoctorSearchScreen
+import com.sehatslot.app.ui.doctor.DoctorAppointmentDetailScreen
+import com.sehatslot.app.ui.doctor.DoctorAppointmentDetailViewModelFactory
+import com.sehatslot.app.ui.doctor.DoctorHomeScreen
 import com.sehatslot.app.ui.home.RoleHomeScreen
 import com.sehatslot.app.ui.profile.DoctorProfileScreen
 import com.sehatslot.app.ui.profile.PatientProfileScreen
@@ -65,6 +69,10 @@ private object Routes {
     fun appointmentDetail(id: Int) = "appointment_detail/$id"
     const val MY_PAYMENTS = "my_payments"
 
+    const val DOCTOR_PROFILE = "doctor_profile"
+    const val DOCTOR_APPOINTMENT_DETAIL = "doctor_appointment_detail/{appointmentId}"
+    fun doctorAppointmentDetail(id: Int) = "doctor_appointment_detail/$id"
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     fun dec(s: String) = URLDecoder.decode(s, "UTF-8")
 }
@@ -82,6 +90,7 @@ fun AppNavGraph(
     discoveryRepository: DiscoveryRepository,
     bookingRepository: BookingRepository,
     staffRepository: StaffRepository,
+    doctorRepository: DoctorRepository,
 ) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
@@ -127,11 +136,14 @@ fun AppNavGraph(
                         onMyAppointments = { navController.navigate(Routes.APPOINTMENTS) },
                         onMyPayments = { navController.navigate(Routes.MY_PAYMENTS) },
                     )
-                    "doctor" -> DoctorProfileScreen(
-                        repository = profileRepository,
-                        onBack = {},
-                        onLogout = { vm.logout() },
-                        onSettings = { navController.navigate(Routes.SETTINGS) },
+                    // Milestone 5: doctor gets the real schedule/appointments/patients dashboard.
+                    // The existing Milestone 1-2 DoctorProfileScreen is preserved, reachable via
+                    // the profile icon in the dashboard's top bar (Routes.DOCTOR_PROFILE).
+                    "doctor" -> DoctorHomeScreen(
+                        repository = doctorRepository,
+                        onOpenDayDetail = { id -> navController.navigate(Routes.doctorAppointmentDetail(id)) },
+                        onOpenAppointmentsDetail = { id -> navController.navigate(Routes.doctorAppointmentDetail(id)) },
+                        onOpenProfile = { navController.navigate(Routes.DOCTOR_PROFILE) },
                     )
                     // Milestone 4/8: accountant gets the real payment-verification + refund-view +
                     // reports dashboard. Receptionist/Admin/Founder stay on the Phase 2 placeholder
@@ -227,6 +239,24 @@ fun AppNavGraph(
         }
         composable(Routes.MY_PAYMENTS) {
             PatientPaymentsScreen(repository = bookingRepository, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.DOCTOR_PROFILE) {
+            DoctorProfileScreen(
+                repository = profileRepository,
+                onBack = { navController.popBackStack() },
+                onLogout = { vm.logout() },
+                onSettings = { navController.navigate(Routes.SETTINGS) },
+            )
+        }
+        composable(Routes.DOCTOR_APPOINTMENT_DETAIL) { backStackEntry ->
+            val id = backStackEntry.arguments?.getString("appointmentId")?.toIntOrNull()
+            if (id != null) {
+                val detailVm = viewModel<com.sehatslot.app.ui.doctor.DoctorAppointmentDetailViewModel>(
+                    factory = DoctorAppointmentDetailViewModelFactory(doctorRepository, id),
+                    key = "doctor_appt_detail_$id",
+                )
+                DoctorAppointmentDetailScreen(viewModel = detailVm, onBack = { navController.popBackStack() })
+            }
         }
     }
 
