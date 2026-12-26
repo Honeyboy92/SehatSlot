@@ -1,3 +1,4 @@
+delete process.env.VERCEL_ENV
 const {PGlite}=require('@electric-sql/pglite')
 const {btree_gist}=require('@electric-sql/pglite/contrib/btree_gist')
 const {test}=require('node:test')

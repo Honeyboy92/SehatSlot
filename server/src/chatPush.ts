@@ -1,5 +1,6 @@
 import {Router} from 'express';
-import {GoogleAuth} from 'google-auth-library';
+import {IdentityPoolClient} from 'google-auth-library';
+import {getVercelOidcToken} from '@vercel/oidc';
 import {z} from 'zod';
 import {q,q1} from './db';
 import {requireRole,validate} from './middleware';
@@ -28,21 +29,26 @@ chatPush.post('/received',wrap(async(req,res)=>{
   res.set('Cache-Control','no-store').json({display:!!row});
 }));
 
-let auth:GoogleAuth|undefined;
+const project='sehatslot-android-92';
+let auth:IdentityPoolClient|undefined;
 export async function pushChat(messageId:number,recipient:number){
-  const project=process.env.FCM_PROJECT_ID;
-  const config=process.env.FCM_CREDENTIALS_JSON;
-  if(!project || !config || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) return;
+  if(process.env.VERCEL_ENV!=='production') return;
   const devices=await q(`SELECT token FROM chat_devices d WHERE user_id=$1 AND expires_at>now()
     AND NOT EXISTS(SELECT 1 FROM revoked_sessions WHERE token_hash=d.session_hash)
     ORDER BY updated_at DESC LIMIT 8`,[recipient]);
   if(!devices.length) return;
   if(!auth) {
-    const credentials=JSON.parse(config);
-    if(credentials.type!=='service_account' || credentials.project_id!==project) throw Error('Invalid sender project');
-    auth=new GoogleAuth({credentials,scopes:['https://www.googleapis.com/auth/firebase.messaging']});
+    auth=new IdentityPoolClient({
+      type:'external_account',
+      audience:'//iam.googleapis.com/projects/744101103968/locations/global/workloadIdentityPools/sehatslot-vercel/providers/production',
+      subject_token_type:'urn:ietf:params:oauth:token-type:jwt',
+      token_url:'https://sts.googleapis.com/v1/token',
+      subject_token_supplier:{getSubjectToken:async()=>getVercelOidcToken()},
+      service_account_impersonation_url:'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/chat-push@sehatslot-android-92.iam.gserviceaccount.com:generateAccessToken',
+      scopes:['https://www.googleapis.com/auth/firebase.messaging']
+    });
   }
-  const access=await auth.getAccessToken();
+  const {token:access}=await auth.getAccessToken();
   if(!access) throw Error('Missing sender authorization');
   await Promise.all(devices.map(async({token})=>{
     const r=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{

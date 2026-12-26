@@ -23,7 +23,7 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  })
  process.env.DATABASE_URL='postgres://testonly:'+pass+'@127.0.0.1:'+port+'/postgres'
  process.env.NODE_ENV='test'
- delete process.env.FCM_CREDENTIALS_JSON
+ delete process.env.VERCEL_ENV
  pool=require('../dist/db').pool
  require('../dist/notify').flushEmails=async()=>{}
  const q=sql=>pool.query(sql)
