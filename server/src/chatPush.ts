@@ -69,7 +69,12 @@ export async function verifySender(){
     return r.status;
   }catch(e){
     const reason=e instanceof Error?e.message:'';
-    return reason.includes('OIDC')?'oidc':reason.includes('audience')?'audience':reason.includes('attribute')?'condition':reason.includes('permission')?'permission':'sender-unavailable';
+    const info=(e as any)?.response?.data;
+    const msg=[reason,info?.error_description,info?.error?.message].join(' ').toLowerCase();
+    const hints=['issuer','audience','attribute','permission','invalid_grant','invalid_target','oidc','unauthorized','invalid_request','credential','disabled','token','not found','cannot','policy','forbidden','environment','scope','signature','format','undefined','client'].filter(k=>msg.includes(k));
+    const jwt=await getVercelOidcToken().catch(()=>'');
+    const claims=jwt?JSON.parse(Buffer.from(jwt.split('.')[1],'base64url').toString()):{};
+    return {hints,status:(e as any)?.response?.status,issuer:claims.iss==='https://oidc.vercel.com/honeyboy92s-projects',audience:claims.aud==='https://vercel.com/honeyboy92s-projects',project:claims.project_id==='prj_NflvwL1ETdfaljvkC8AzqyIQPKXr',team:claims.owner_id==='team_mEX3HrDquwEnmtMP0cfjqqC0',production:claims.environment==='production'};
   }
 }
 async function sendToDevices(messageId:number,recipient:number,devices:{token:string}[],access:string){
