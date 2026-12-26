@@ -1,6 +1,7 @@
 package com.sehatslot.app.ui.doctor
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -58,7 +59,7 @@ fun DoctorHomeScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
             TabRow(selectedTabIndex = tab, modifier = Modifier) {
                 TAB_TITLES.forEachIndexed { idx, title ->
                     Tab(selected = tab == idx, onClick = { tab = idx }, text = { Text(title) })

@@ -39,6 +39,7 @@ import com.google.mlkit.vision.common.InputImage
  * here calls the network - a decoded value is just handed to [onScanned], which the caller feeds
  * into reception.ts's existing GET /reception/lookup like any manually typed code. */
 @Composable
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
 fun QrScannerView(
     modifier: Modifier = Modifier,
     onScanned: (String) -> Unit,
