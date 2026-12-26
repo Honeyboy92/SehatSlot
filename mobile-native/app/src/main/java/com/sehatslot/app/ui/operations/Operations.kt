@@ -13,6 +13,9 @@ import kotlinx.serialization.json.*
 import retrofit2.http.*
 
 interface OperationsApi {
+    @Multipart @POST("patient/subscriptions")
+    suspend fun purchase(@Part plan: okhttp3.MultipartBody.Part,@Part method: okhttp3.MultipartBody.Part,
+        @Part reference: okhttp3.MultipartBody.Part,@Part receipt: okhttp3.MultipartBody.Part): JsonObject
     @GET suspend fun read(@Url path: String): JsonObject
     @POST suspend fun post(@Url path: String, @Body data: JsonObject): JsonObject
     @PUT suspend fun put(@Url path: String, @Body data: JsonObject): JsonObject
@@ -95,6 +98,7 @@ fun Operations(start: String, title: String, back: ()->Unit) {
                         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             when(path) {
                                 "hospital/desk" -> Desk(result,submit)
+                                "patient/subscriptions" -> Membership(api,result,open)
                                 "staff/reports" -> Finance(result,open)
                                 "refund-team/refunds" -> RefundDesk(result,submit)
                                 else -> if(path.contains("/complaints")) Support(path,result,open,submit) else Admin(path,result,open,submit)

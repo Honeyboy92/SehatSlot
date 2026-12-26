@@ -33,7 +33,7 @@ fun DoctorHomeScreen(
     onOpenAppointmentsDetail: (Int) -> Unit,
     onOpenProfile: () -> Unit,
 ) {
-    var chat by remember { mutableStateOf(false) }
+    var chat by remember { androidx.compose.runtime.mutableStateOf(false) }
     if(chat) {
         androidx.activity.compose.BackHandler {chat=false}
         com.sehatslot.app.ui.operations.Operations("doctor/chats","Messages"){chat=false}

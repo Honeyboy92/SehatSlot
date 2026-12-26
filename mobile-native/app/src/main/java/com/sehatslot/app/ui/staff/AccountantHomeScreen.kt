@@ -122,7 +122,7 @@ private fun PaymentCard(p: PaymentReviewDto, deciding: Boolean, onDecide: (Int, 
 @Composable
 private fun SubscriptionsTab(
     subs: List<SubscriptionReviewDto>, status: String, decidingId: Int?,
-    onStatusChange: (String) -> Unit, onDecide: (Int, Boolean) -> Unit,
+    onStatusChange: (String) -> Unit, onDecide: (Int, Boolean, Int?) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         StatusFilterRow(listOf("pending", "active", "rejected", "expired"), status, onStatusChange)
@@ -136,10 +136,12 @@ private fun SubscriptionsTab(
                             Text("${s.patientName} - ${s.plan}", fontWeight = FontWeight.SemiBold)
                             Text("PKR ${s.amount} - Ref ${s.reference}", style = MaterialTheme.typography.bodySmall)
                             if (s.status == "pending") {
+                                var verified by remember(s.id) {mutableStateOf("")}
+                                com.sehatslot.app.ui.operations.Input("Amount verified in provider statement",verified){verified=it}
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { onDecide(s.id, true) }, enabled = decidingId != s.id, modifier = Modifier.weight(1f)) { Text("Approve") }
-                                    OutlinedButton(onClick = { onDecide(s.id, false) }, enabled = decidingId != s.id, modifier = Modifier.weight(1f)) { Text("Reject") }
+                                    Button(onClick = { onDecide(s.id, true,verified.toIntOrNull()) }, enabled = verified.toIntOrNull()==s.amount && decidingId != s.id, modifier = Modifier.weight(1f)) { Text("Approve") }
+                                    OutlinedButton(onClick = { onDecide(s.id, false,null) }, enabled = decidingId != s.id, modifier = Modifier.weight(1f)) { Text("Reject") }
                                 }
                             } else {
                                 Text("Status: ${s.status}", style = MaterialTheme.typography.bodySmall)

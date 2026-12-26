@@ -106,16 +106,17 @@ staffRouter.get('/subscriptions', wrap(async (req, res) => {
 }));
 
 staffRouter.post('/subscriptions/:id/decision', wrap(async (req, res) => {
-  const d = validate(z.object({ decision: z.enum(['approve', 'reject']) }), req.body);
+  const d = validate(z.object({ decision: z.enum(['approve', 'reject']),verifiedAmount:z.number().int().positive().optional() }), req.body);
+  if (d.decision==='approve' && !d.verifiedAmount) throw new HttpError(400,'Verify the received amount in the provider statement');
   await tx(async (c) => {
     const s = await c.query(
-      `UPDATE subscriptions s SET status=$2,
+      `UPDATE subscriptions s SET status=$2, reviewed_by=$3,reviewed_at=now(),verified_amount=$4,
               starts_at = CASE WHEN $2='active' THEN now() END,
               ends_at   = CASE WHEN $2='active' THEN now() + (sp.duration_days || ' days')::interval END
-       FROM subscription_plans sp WHERE s.id=$1 AND s.status='pending' AND sp.id=s.plan_id RETURNING s.patient_id`,
-      [req.params.id, d.decision === 'approve' ? 'active' : 'rejected']
+       FROM subscription_plans sp WHERE s.id=$1 AND s.status='pending' AND sp.id=s.plan_id AND ($2='rejected' OR s.amount=$4) RETURNING s.patient_id`,
+      [req.params.id, d.decision === 'approve' ? 'active' : 'rejected',req.user!.id,d.decision==='approve'?d.verifiedAmount:null]
     );
-    if (!s.rows[0]) throw new HttpError(409, 'This subscription has already been reviewed');
+    if (!s.rows[0]) throw new HttpError(409, 'Already reviewed or received amount does not match');
     if (d.decision === 'approve') {
       // A new plan replaces the patient's previous active one.
       await c.query(`UPDATE subscriptions SET status='expired' WHERE patient_id=$1 AND status='active' AND id<>$2`, [s.rows[0].patient_id, req.params.id]);

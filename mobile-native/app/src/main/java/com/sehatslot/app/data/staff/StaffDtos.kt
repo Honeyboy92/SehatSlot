@@ -33,7 +33,7 @@ data class SubscriptionReviewDto(
 data class SubscriptionsReviewResponse(val subscriptions: List<SubscriptionReviewDto>)
 
 @Serializable
-data class SubscriptionDecisionRequest(val decision: String)
+data class SubscriptionDecisionRequest(val decision: String, val verifiedAmount:Int?=null)
 
 @Serializable
 data class RefundViewDto(

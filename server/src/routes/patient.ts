@@ -420,10 +420,11 @@ patientRouter.post('/subscriptions', paymentLimiter, paymentUpload.single('scree
   if (!pm) throw new HttpError(400, 'Selected payment method is not available');
   const pending = await q1(`SELECT 1 FROM subscriptions WHERE patient_id=$1 AND status='pending'`, [req.user!.id]);
   if (pending) throw new HttpError(409, 'You already have a subscription payment waiting for verification');
-  await q(
-    `INSERT INTO subscriptions (patient_id, plan_id, amount, payment_method_id, screenshot, reference) VALUES ($1,$2,$3,$4,$5,$6)`,
+  const inserted = await q(
+    `INSERT INTO subscriptions (patient_id, plan_id, amount, payment_method_id, screenshot, reference) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
     [req.user!.id, plan.id, plan.price, d.methodId, req.file.filename, d.reference]
   );
+  if (!inserted.length) throw new HttpError(409,'A pending payment or payment reference already exists');
   await audit(req.user!.id, 'subscription_requested', `plan ${plan.id}`);
   res.status(201).json({ ok: true });
 }));

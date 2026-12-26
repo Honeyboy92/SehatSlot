@@ -112,7 +112,9 @@ export function SubscriptionsPanel({ onChange }: { onChange?: () => void }) {
   const [err, setErr] = useState('');
   const decide = async (id: number, decision: 'approve' | 'reject') => {
     setErr('');
-    try { await api.post(`/staff/subscriptions/${id}/decision`, { decision }); reload(); onChange?.(); } catch (e: any) { setErr(e.message); reload(); }
+    const verifiedAmount = decision === 'approve' ? Number(window.prompt('Enter the amount received after verifying the reference in the provider statement')) : undefined;
+    if (decision === 'approve' && (!verifiedAmount || !Number.isInteger(verifiedAmount))) return;
+    try { await api.post(`/staff/subscriptions/${id}/decision`, { decision, verifiedAmount }); reload(); onChange?.(); } catch (e: any) { setErr(e.message); reload(); }
   };
   return (
     <div className="card">

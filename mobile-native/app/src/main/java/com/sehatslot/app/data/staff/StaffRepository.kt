@@ -13,8 +13,8 @@ class StaffRepository(private val api: StaffApi) {
 
     suspend fun getSubscriptions(status: String): Result<List<SubscriptionReviewDto>> = call { api.getSubscriptions(status) }.map { it.subscriptions }
 
-    suspend fun decideSubscription(id: Int, approve: Boolean): Result<Unit> =
-        call { api.decideSubscription(id, SubscriptionDecisionRequest(if (approve) "approve" else "reject")) }.map { }
+    suspend fun decideSubscription(id: Int, approve: Boolean, verifiedAmount:Int?=null): Result<Unit> =
+        call { api.decideSubscription(id, SubscriptionDecisionRequest(if (approve) "approve" else "reject", verifiedAmount)) }.map { }
 
     suspend fun getRefunds(status: String): Result<List<RefundViewDto>> = call { api.getRefunds(status) }.map { it.refunds }
 

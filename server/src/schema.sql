@@ -531,3 +531,8 @@ ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS delivered_at timestamptz;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS request_id uuid;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_request ON chat_messages(patient_id,doctor_id,sender_role,request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_chat_access ON appointments(patient_id,doctor_id) WHERE status='confirmed';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_plan ON subscriptions(patient_id) WHERE status='pending';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_plan_reference ON subscriptions(payment_method_id,lower(trim(reference))) WHERE status<>'rejected' AND reference IS NOT NULL;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS reviewed_by integer REFERENCES users(id);
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS verified_amount integer;

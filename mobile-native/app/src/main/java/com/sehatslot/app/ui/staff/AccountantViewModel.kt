@@ -114,10 +114,10 @@ class AccountantViewModel(private val repository: StaffRepository) : ViewModel()
         }
     }
 
-    fun decideSubscription(id: Int, approve: Boolean) {
+    fun decideSubscription(id: Int, approve: Boolean, amount:Int?) {
         _state.update { it.copy(decidingId = id, error = null, message = null) }
         viewModelScope.launch {
-            repository.decideSubscription(id, approve).fold(
+            repository.decideSubscription(id, approve, amount).fold(
                 onSuccess = {
                     _state.update { it.copy(decidingId = null, message = if (approve) "Subscription approved." else "Subscription rejected.") }
                     loadSubscriptions(_state.value.subscriptionStatus)
