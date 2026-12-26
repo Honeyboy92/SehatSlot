@@ -33,6 +33,12 @@ fun DoctorHomeScreen(
     onOpenAppointmentsDetail: (Int) -> Unit,
     onOpenProfile: () -> Unit,
 ) {
+    var chat by remember { mutableStateOf(false) }
+    if(chat) {
+        androidx.activity.compose.BackHandler {chat=false}
+        com.sehatslot.app.ui.operations.Operations("doctor/chats","Messages"){chat=false}
+        return
+    }
     var tab by remember { mutableIntStateOf(0) }
     val dayVm: DoctorDayViewModel = viewModel(factory = DoctorDayViewModelFactory(repository))
     val apptsVm: DoctorAppointmentsViewModel = viewModel(factory = DoctorAppointmentsViewModelFactory(repository))
@@ -44,6 +50,7 @@ fun DoctorHomeScreen(
             TopAppBar(
                 title = { Text("Doctor Dashboard") },
                 actions = {
+                    androidx.compose.material3.TextButton({chat=true}){Text("Chat")}
                     IconButton(onClick = onOpenProfile) {
                         Icon(Icons.Filled.AccountCircle, contentDescription = "My Profile")
                     }

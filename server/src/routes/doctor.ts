@@ -1,3 +1,4 @@
+import {chatRoutes} from '../chat';
 import { Router } from 'express';
 import { z } from 'zod';
 import { audit, q, q1, tx } from '../db';
@@ -576,45 +577,19 @@ doctorRouter.post('/absent', wrap(async (req, res) => {
 }));
 
 // ---------- Chat (direct messages with a patient who has actually booked with this doctor) ----------
-async function assertDoctorPatientLink(doctorId: number, patientId: number) {
-  const r = await q1('SELECT 1 FROM appointments WHERE doctor_id=$1 AND patient_id=$2 LIMIT 1', [doctorId, patientId]);
-  if (!r) throw new HttpError(403, 'You can only message a patient who has booked with you');
-}
-
 doctorRouter.get('/chats', wrap(async (req, res) => {
-  res.json({
+  res.set('Cache-Control','no-store').json({
     chats: await q(
       `SELECT p.user_id AS "patientId", u.full_name AS "patientName", u.profile_picture AS "patientPhoto", p.patient_code AS "patientCode",
               m.body AS "lastMessage", m.created_at AS "lastAt", m.sender_role AS "lastSenderRole",
               (SELECT COUNT(*)::int FROM chat_messages WHERE doctor_id=$1 AND patient_id=p.user_id AND sender_role='patient' AND NOT read_by_doctor) AS "unread"
-       FROM (SELECT DISTINCT patient_id FROM appointments WHERE doctor_id=$1) ap
+       FROM (SELECT DISTINCT patient_id FROM appointments WHERE doctor_id=$1 AND status='confirmed') ap
        JOIN patients p ON p.user_id=ap.patient_id JOIN users u ON u.id=p.user_id
        LEFT JOIN LATERAL (SELECT body, created_at, sender_role FROM chat_messages WHERE doctor_id=$1 AND patient_id=p.user_id ORDER BY created_at DESC LIMIT 1) m ON TRUE
-       ORDER BY m.created_at DESC NULLS LAST, u.full_name`,
+       WHERE u.is_active AND EXISTS (SELECT 1 FROM doctors eligible WHERE eligible.user_id=$1 AND eligible.verified) ORDER BY m.created_at DESC NULLS LAST, u.full_name`,
       [req.user!.id]
     ),
   });
 }));
 
-doctorRouter.get('/chats/:patientId', wrap(async (req, res) => {
-  const patientId = Number(req.params.patientId);
-  await assertDoctorPatientLink(req.user!.id, patientId);
-  const messages = await q(
-    `SELECT id, sender_role AS "senderRole", body, created_at AS "createdAt" FROM chat_messages WHERE doctor_id=$1 AND patient_id=$2 ORDER BY created_at`,
-    [req.user!.id, patientId]
-  );
-  await q(`UPDATE chat_messages SET read_by_doctor=TRUE WHERE doctor_id=$1 AND patient_id=$2 AND sender_role='patient' AND NOT read_by_doctor`, [req.user!.id, patientId]);
-  const patient = await q1(`SELECT u.full_name AS "fullName", p.patient_code AS "patientCode" FROM patients p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1`, [patientId]);
-  res.json({ messages, patient });
-}));
-
-doctorRouter.post('/chats/:patientId/messages', wrap(async (req, res) => {
-  const patientId = Number(req.params.patientId);
-  await assertDoctorPatientLink(req.user!.id, patientId);
-  const d = validate(z.object({ body: z.string().trim().min(1).max(3000) }), req.body);
-  const r = await q1<any>(
-    `INSERT INTO chat_messages (patient_id, doctor_id, sender_role, body) VALUES ($1,$2,'doctor',$3) RETURNING id, created_at AS "createdAt"`,
-    [patientId, req.user!.id, d.body]
-  );
-  res.status(201).json({ id: r!.id, createdAt: r!.createdAt });
-}));
+chatRoutes(doctorRouter,'doctor');

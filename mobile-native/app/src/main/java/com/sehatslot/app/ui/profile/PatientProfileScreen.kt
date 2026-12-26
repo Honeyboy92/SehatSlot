@@ -28,6 +28,16 @@ fun PatientProfileScreen(
     val state by vm.state.collectAsState()
     var menuOpen by remember { mutableStateOf(false) }
 
+    var section by remember { mutableStateOf("") }
+    if(section.isNotBlank()){
+        androidx.activity.compose.BackHandler { section="" }
+        com.sehatslot.app.ui.operations.Operations(section,when(section){
+            "patient/chats" -> "Messages"
+            "patient/complaints" -> "Support"
+            else -> "Membership"
+        }){section=""}
+        return
+    }
     LaunchedEffect(Unit) { vm.loadPatientProfile() }
 
     Scaffold(
@@ -40,6 +50,8 @@ fun PatientProfileScreen(
                         IconButton(onClick = { menuOpen = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Appointments") }, onClick = { menuOpen = false; onMyAppointments() })
+                            DropdownMenuItem(text = { Text("Messages") }, onClick={menuOpen=false; section="patient/chats"})
+                            DropdownMenuItem(text = { Text("Support") }, onClick={menuOpen=false; section="patient/complaints"})
                             DropdownMenuItem(text = { Text("Payments") }, onClick = { menuOpen = false; onMyPayments() })
                             DropdownMenuItem(text = { Text("Settings") }, onClick = { menuOpen = false; onSettings() })
                             DropdownMenuItem(text = { Text("Log out") }, onClick = { menuOpen = false; onLogout() })

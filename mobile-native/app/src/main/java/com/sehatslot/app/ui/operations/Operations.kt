@@ -71,9 +71,14 @@ fun Operations(start: String, title: String, back: ()->Unit) {
     }
     LaunchedEffect(path,revision) {
         error=""
+        if(path.contains("/chats")) return@LaunchedEffect
         try { data=api.read(path) }
         catch(e:CancellationException) { throw e }
         catch(e:Exception) { error=messageFor(e) }
+    }
+    if(path.contains("/chats")){
+        Chat(path,api,open,close)
+        return
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
