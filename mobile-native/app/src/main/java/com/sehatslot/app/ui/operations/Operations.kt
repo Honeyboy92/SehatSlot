@@ -77,7 +77,7 @@ fun Operations(start: String, title: String, back: ()->Unit) {
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick=close,enabled=!busy){Text(if(stack.size==1 && start=="hospital/desk") "Log out" else "Back")}
+            TextButton(onClick=close,enabled=!busy){Text(if(stack.size==1 && start in listOf("hospital/desk","admin/stats","refund-team/refunds")) "Log out" else "Back")}
             TextButton(enabled=!busy,onClick={ data=null; revision++ }) { Text("Refresh") }
         }
         Text(title,style=MaterialTheme.typography.headlineSmall)
@@ -92,7 +92,7 @@ fun Operations(start: String, title: String, back: ()->Unit) {
                                 "hospital/desk" -> Desk(result,submit)
                                 "staff/reports" -> Finance(result,open)
                                 "refund-team/refunds" -> RefundDesk(result,submit)
-                                else -> Text("No records")
+                                else -> if(path.contains("/complaints")) Support(path,result,open,submit) else Admin(path,result,open,submit)
                             }
                         }
                     }

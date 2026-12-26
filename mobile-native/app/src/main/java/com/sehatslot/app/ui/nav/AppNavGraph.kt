@@ -156,6 +156,8 @@ fun AppNavGraph(
                     // QR/manual check-in, walk-ins). Admin/Founder stay on the Phase 2 placeholder
                     // until their own milestones (7/9).
                     "receptionist" -> ReceptionHomeScreen(repository = receptionRepository, onLogout = { vm.logout() })
+                    "founder" -> com.sehatslot.app.ui.operations.Operations("admin/stats", "Founder", { vm.logout() })
+                    "refund_team" -> com.sehatslot.app.ui.operations.Operations("refund-team/refunds", "Refund team", { vm.logout() })
                     "hospital_admin" -> com.sehatslot.app.ui.operations.Operations("hospital/desk", "Hospital", { vm.logout() })
                     else -> RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
                 }
