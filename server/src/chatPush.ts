@@ -37,11 +37,6 @@ export async function pushChat(messageId:number,recipient:number){
     AND NOT EXISTS(SELECT 1 FROM revoked_sessions WHERE token_hash=d.session_hash)
     ORDER BY updated_at DESC LIMIT 8`,[recipient]);
   if(!devices.length) return;
-  const access=await senderToken();
-  await sendToDevices(messageId,recipient,devices,access);
-}
-
-async function senderToken(){
   if(!auth) {
     auth=new IdentityPoolClient({
       type:'external_account',
@@ -55,29 +50,6 @@ async function senderToken(){
   }
   const {token:access}=await auth.getAccessToken();
   if(!access) throw Error('Missing sender authorization');
-  return access;
-}
-
-export async function verifySender(){
-  try{
-    const access=await senderToken();
-    const r=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{
-      method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
-      signal:AbortSignal.timeout(5000),
-      body:JSON.stringify({validate_only:true,message:{topic:'sehatslot-validation-only',data:{probe:'true'}}})
-    });
-    return r.status;
-  }catch(e){
-    const reason=e instanceof Error?e.message:'';
-    const info=(e as any)?.response?.data;
-    const msg=[reason,info?.error_description,info?.error?.message].join(' ').toLowerCase();
-    const hints=['issuer','audience','attribute','permission','invalid_grant','invalid_target','oidc','unauthorized','invalid_request','credential','disabled','token','not found','cannot','policy','forbidden','environment','scope','signature','format','undefined','client'].filter(k=>msg.includes(k));
-    const jwt=await getVercelOidcToken().catch(()=>'');
-    const claims=jwt?JSON.parse(Buffer.from(jwt.split('.')[1],'base64url').toString()):{};
-    return {hints,status:(e as any)?.response?.status,issuer:claims.iss==='https://oidc.vercel.com/honeyboy92s-projects',audience:claims.aud==='https://vercel.com/honeyboy92s-projects',project:claims.project_id==='prj_NflvwL1ETdfaljvkC8AzqyIQPKXr',team:claims.owner_id==='team_mEX3HrDquwEnmtMP0cfjqqC0',production:claims.environment==='production'};
-  }
-}
-async function sendToDevices(messageId:number,recipient:number,devices:{token:string}[],access:string){
   await Promise.all(devices.map(async({token})=>{
     const r=await fetch('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',{
       method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
