@@ -1,3 +1,4 @@
+import { chatPush } from './chatPush';
 import { notificationsRouter } from './routes/notifications';
 import express from 'express';
 import helmet from 'helmet';
@@ -72,6 +73,7 @@ export function createApp() {
   app.use(loadUser);
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
+  app.use('/api/chat-push',chatPush);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/patient', patientRouter);
   app.use('/api/patient', supportRouter);

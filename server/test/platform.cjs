@@ -20,6 +20,7 @@ test('hospital isolation, finance, confirmed chat, prescription history and sess
  require('../dist/notify').flushEmails=async()=>{}
  const app=express()
  app.use(express.json(),(req,res,next)=>{req.user={id:({patient:5,doctor:3,founder:4,accountant:6})[req.get('role')]||1,role:req.get('role')};next()})
+ app.use('/chat-push',require('../dist/chatPush').chatPush)
  app.use('/patient',require('../dist/routes/patient').patientRouter)
  app.use('/doctor',require('../dist/routes/doctor').doctorRouter)
  app.use('/refund-team',require('../dist/routes/refunds').refundsRouter)
@@ -79,14 +80,23 @@ test('hospital isolation, finance, confirmed chat, prescription history and sess
  const legacy=require('jsonwebtoken').sign({id:5,role:'patient'},require('../dist/env').env.jwtSecret,{expiresIn:'1h'})
  const fresh=auth.signSession({id:5,role:'patient'})
  const session=async token=>{const req={cookies:{[auth.COOKIE_NAME]:token}};await auth.loadUser(req,{},()=>{});return req}
- assert.equal((await session(legacy)).user.id,5)
+ const login=await session(legacy)
+ assert.equal(login.user.id,5)
+ await db.query("INSERT INTO chat_devices(token,user_id,session_hash,expires_at) VALUES('testonly',5,$1,now()+interval '1 hour')",[login.chatSession.hash])
  await auth.revokeSession(await session(legacy))
  assert.equal((await session(legacy)).user,undefined)
+ assert.equal((await db.query("SELECT 1 FROM chat_devices")).rows.length,0)
  assert.equal((await session(fresh)).user.id,5)
  const msg={body:'Hello',requestId:require('node:crypto').randomUUID()}
  const sent=await call('/patient/chats/3/messages',201,msg,'patient')
  assert.equal((await call('/patient/chats/3/messages',201,msg,'patient')).id,sent.id)
  assert.equal((await call('/doctor/chats',200,undefined,'doctor')).chats[0].unread,1)
+ const receipt='/chat-push/received'
+ const event={messageId:sent.id}
+ await call(receipt,403,event,'founder')
+ assert.equal((await call(receipt,200,event,'patient')).display,false)
+ assert.equal((await call(receipt,200,event,'doctor')).display,true)
+ assert.equal((await call(receipt,200,event,'doctor')).display,false)
  await call('/doctor/chats/5',200,undefined,'doctor')
  assert.equal((await call('/patient/chats/3',200,undefined,'patient')).messages[0].read,true)
  await db.exec(`UPDATE appointments SET appt_date=(now() AT TIME ZONE 'Asia/Karachi')::date;

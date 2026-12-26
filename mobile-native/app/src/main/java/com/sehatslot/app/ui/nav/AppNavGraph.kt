@@ -100,6 +100,9 @@ fun AppNavGraph(
     val updateVm: UpdateViewModel = viewModel(factory = UpdateViewModelFactory(updateRepository))
     val session by vm.session.collectAsState()
 
+    (session as? SessionState.LoggedIn)?.user?.let {
+        com.sehatslot.app.ChatAlerts(it.id,it.role)
+    }
     LaunchedEffect(Unit) { vm.restoreSession() }
     // Requirement #1: automatic check at launch, independent of login state. This never installs
     // anything by itself - at most it shows UpdateDialogHost, which always waits for a tap.

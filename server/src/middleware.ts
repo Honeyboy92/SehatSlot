@@ -19,6 +19,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      chatSession?: {hash:string;exp:number};
     }
   }
 }
@@ -39,6 +40,7 @@ export async function revokeSession(req:Request) {
   try { claims=jwt.verify(token,env.jwtSecret,{algorithms:['HS256']}); } catch { return; }
   if(typeof claims==='string' || !claims.exp) return;
   await q('INSERT INTO revoked_sessions(token_hash,expires_at) VALUES ($1,to_timestamp($2)) ON CONFLICT DO NOTHING',[fingerprint(token),claims.exp]);
+  await q('DELETE FROM chat_devices WHERE session_hash=$1 OR expires_at<=now()',[fingerprint(token)]);
   await q('DELETE FROM revoked_sessions WHERE expires_at<=now()');
 }
 
@@ -57,7 +59,8 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
   try {
     const token = req.cookies?.[COOKIE_NAME];
     if (!token) return next();
-    const payload = jwt.verify(token, env.jwtSecret,{algorithms:['HS256']}) as { id: number };
+    const payload = jwt.verify(token, env.jwtSecret,{algorithms:['HS256']}) as { id: number; exp?:number };
+    if(payload.exp) req.chatSession={hash:fingerprint(token),exp:payload.exp};
     const u = await q1<any>('SELECT id, role, full_name, email, is_active FROM users WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM revoked_sessions WHERE token_hash=$2)', [payload.id,fingerprint(token)]);
     if (u && u.is_active) req.user = { id: u.id, role: u.role, fullName: u.full_name, email: u.email };
   } catch {

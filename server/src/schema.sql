@@ -545,3 +545,13 @@ ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS amends_id integer REFERENCES 
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS amendment_reason text;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_prescription_issue ON prescriptions(appointment_id) WHERE amends_id IS NULL AND appointment_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_prescription_next ON prescriptions(amends_id) WHERE amends_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS chat_devices(
+ token text PRIMARY KEY,
+ user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ session_hash text NOT NULL,
+ expires_at timestamptz NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE chat_devices ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS chat_devices_user ON chat_devices(user_id,expires_at);
+CREATE INDEX IF NOT EXISTS chat_devices_session ON chat_devices(session_hash);

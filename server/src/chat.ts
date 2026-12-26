@@ -1,3 +1,4 @@
+import {pushChat} from './chatPush';
 import {Router} from 'express';
 import {z} from 'zod';
 import {tx} from './db';
@@ -42,11 +43,15 @@ export function chatRoutes(router:Router, role:'patient'|'doctor') {
       await requireLink(c,...pair);
       const r=await c.query(`INSERT INTO chat_messages(patient_id,doctor_id,sender_role,body,request_id)
         VALUES($1,$2,$3,$4,$5) ON CONFLICT (patient_id,doctor_id,sender_role,request_id) WHERE request_id IS NOT NULL
-        DO UPDATE SET request_id=excluded.request_id WHERE chat_messages.body=excluded.body RETURNING id,created_at AS "createdAt"`,
+        DO NOTHING RETURNING id,created_at AS "createdAt"`,
         [...pair,role,d.body,d.requestId??null]);
-      if(!r.rowCount) throw new HttpError(409,'Message request already used');
-      return r.rows[0];
+      if(r.rowCount) return {created:true,message:r.rows[0]};
+      const existing=await c.query(`SELECT id,created_at AS "createdAt" FROM chat_messages
+        WHERE patient_id=$1 AND doctor_id=$2 AND sender_role=$3 AND body=$4 AND request_id=$5`,[...pair,role,d.body,d.requestId]);
+      if(!existing.rowCount) throw new HttpError(409,'Message request already used');
+      return {created:false,message:existing.rows[0]};
     });
-    res.status(201).json(row);
+    if(row.created) await pushChat(row.message.id,patient?pair[1]:pair[0]).catch(()=>console.warn('Chat push unavailable'));
+    res.status(201).json(row.message);
   }));
 }

@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Needed to launch the system package-installer for a downloaded update APK (Android 8+). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Milestone 6: real QR scanning at the receptionist desk check-in flow. Manual code entry
@@ -20,6 +21,11 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.SehatSlot">
 
+        <service android:name=".ChatMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true"
