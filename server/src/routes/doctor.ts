@@ -327,8 +327,9 @@ doctorRouter.get('/patients/lookup', wrap(async (req, res) => {
   const { code } = validate(z.object({ code: z.string().trim().min(5).max(30) }), req.query);
   const p = await q1<any>(
     `SELECT u.id, u.full_name AS "fullName", u.profile_picture AS "profilePicture", p.patient_code AS "patientCode", p.age
-     FROM patients p JOIN users u ON u.id=p.user_id WHERE p.patient_code = upper($1) AND u.is_active`,
-    [code]
+     FROM patients p JOIN users u ON u.id=p.user_id WHERE p.patient_code = upper($1) AND u.is_active
+       AND EXISTS(SELECT 1 FROM appointments WHERE patient_id=p.user_id AND doctor_id=$2 AND status IN ('confirmed','completed'))`,
+    [code,req.user!.id]
   );
   if (!p) throw new HttpError(404, 'No patient found with this Patient ID');
   const visits = await q(
@@ -336,7 +337,7 @@ doctorRouter.get('/patients/lookup', wrap(async (req, res) => {
     [p.id, req.user!.id]
   );
   const prescriptions = await q(
-    `SELECT pr.id, pr.created_at AS "createdAt", pr.diagnosis_notes AS notes,
+    `SELECT pr.id,pr.amends_id AS "amendsId",pr.amendment_reason AS "amendmentReason", pr.created_at AS "createdAt", pr.diagnosis_notes AS notes,
             COALESCE((SELECT json_agg(json_build_object('medicine',i.medicine,'dosage',i.dosage,'duration',i.duration) ORDER BY i.id) FROM prescription_items i WHERE i.prescription_id=pr.id),'[]'::json) AS items
      FROM prescriptions pr WHERE pr.patient_id=$1 AND pr.doctor_id=$2 ORDER BY pr.id DESC LIMIT 10`,
     [p.id, req.user!.id]
@@ -347,6 +348,8 @@ doctorRouter.get('/patients/lookup', wrap(async (req, res) => {
 }));
 
 const rxSchema = z.object({
+  amendsId:z.number().int().positive().optional(),
+  amendmentReason:z.string().trim().min(3).max(400).optional(),
   patientCode: z.string().trim().min(5).max(30),
   appointmentId: z.coerce.number().int().positive().optional(),
   notes: z.string().trim().max(2000).optional().default(''),
@@ -368,15 +371,24 @@ doctorRouter.post('/prescriptions', wrap(async (req, res) => {
   const d = validate(rxSchema, req.body);
   const patient = await q1<any>('SELECT user_id FROM patients WHERE patient_code=upper($1)', [d.patientCode]);
   if (!patient) throw new HttpError(404, 'No patient found with this Patient ID');
-  if (d.appointmentId) {
-    const ok = await q1('SELECT 1 FROM appointments WHERE id=$1 AND doctor_id=$2 AND patient_id=$3', [d.appointmentId, req.user!.id, patient.user_id]);
-    if (!ok) throw new HttpError(400, 'That appointment does not belong to this doctor and patient');
-  }
   const id = await tx(async (c) => {
+    const appt=await c.query(`SELECT id FROM appointments WHERE doctor_id=$1 AND patient_id=$2
+      AND status IN ('confirmed','completed') AND ($3::int IS NULL OR id=$3) ORDER BY appt_date DESC,id DESC LIMIT 2 FOR UPDATE`,
+      [req.user!.id,patient.user_id,d.appointmentId??null]);
+    if(!appt.rowCount) throw new HttpError(403,'A qualifying visit is required');
+    if(appt.rowCount!==1) throw new HttpError(400,'Select the appointment for this prescription');
+    const visit=appt.rows[0].id;
+    if(d.amendsId){
+      if(!d.amendmentReason) throw new HttpError(400,'Amendment reason required');
+      const parent=await c.query('SELECT id FROM prescriptions WHERE id=$1 AND doctor_id=$2 AND patient_id=$3 AND appointment_id=$4 FOR UPDATE',[d.amendsId,req.user!.id,patient.user_id,visit]);
+      if(!parent.rowCount) throw new HttpError(403,'Invalid prescription history');
+    }
     const r = await c.query(
-      `INSERT INTO prescriptions (appointment_id, doctor_id, patient_id, diagnosis_notes) VALUES ($1,$2,$3,$4) RETURNING id`,
-      [d.appointmentId ?? null, req.user!.id, patient.user_id, d.notes || null]
+      `INSERT INTO prescriptions (appointment_id,doctor_id,patient_id,diagnosis_notes,amends_id,amendment_reason)
+       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
+      [visit, req.user!.id, patient.user_id, d.notes || null,d.amendsId??null,d.amendsId?d.amendmentReason:null]
     );
+    if(!r.rowCount) throw new HttpError(409,'Already issued. Amend the latest prescription instead.');
     for (const it of d.items) {
       await c.query(`INSERT INTO prescription_items (prescription_id, medicine, dosage, instructions, duration) VALUES ($1,$2,$3,$4,$5)`, [
         r.rows[0].id, it.medicine, it.dosage, it.instructions || null, it.duration,

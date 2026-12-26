@@ -5,11 +5,11 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const express=require('express')
 const {pool}=require('../dist/db')
-test('scoped hospital operations', async t=>{
+test('hospital isolation, finance, confirmed chat, prescription history and sessions', async t=>{
  const db=new PGlite({extensions:{btree_gist}})
  t.after(()=>db.close())
  await db.exec(fs.readFileSync('src/schema.sql','utf8'))
- await db.exec(fs.readFileSync('migrations/007.sql','utf8'))
+ for(const file of fs.readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('migrations/'+file,'utf8'))
  await db.exec(`INSERT INTO users(role,full_name,email) VALUES ('hospital_admin','A','a@test.example'),('receptionist','B','b@test.example'),('doctor','C','c@test.example'),('founder','D','d@test.example');
  INSERT INTO hospitals(name,type,location) VALUES ('One','private','A'),('Two','private','B');
  INSERT INTO hospital_managers VALUES(1,1,true,true);
@@ -22,6 +22,8 @@ test('scoped hospital operations', async t=>{
  app.use('/patient',require('../dist/routes/patient').patientRouter)
  app.use('/doctor',require('../dist/routes/doctor').doctorRouter)
  app.use('/refund-team',require('../dist/routes/refunds').refundsRouter)
+ app.use('/staff',require('../dist/routes/staff').staffRouter)
+ app.use('/reception',require('../dist/routes/reception').receptionRouter)
  app.use('/admin',require('../dist/routes/admin').adminRouter)
  app.use(require('../dist/routes/hospital').hospitalRouter)
  app.use((e,req,res,next)=>res.status(e.status||500).json({error:e.message}))
@@ -56,6 +58,30 @@ test('scoped hospital operations', async t=>{
  for(const role of ['admin','founder','hospital_admin','receptionist','accountant','doctor'])
    await call('/patient/chats/3',403,undefined,role)
  await db.exec("UPDATE appointments SET status='confirmed'")
+ const rx={patientCode:'PT123',appointmentId:1,items:[{medicine:'Sample',dosage:'Test',duration:'Test'}]}
+ const original=await call('/doctor/prescriptions',201,rx,'doctor')
+ await call('/doctor/prescriptions',409,rx,'doctor')
+ const amended={...rx,amendsId:original.prescriptionId,amendmentReason:'Corrected test note',notes:'Updated'}
+ await call('/doctor/prescriptions',201,amended,'doctor')
+ await call('/doctor/prescriptions',409,amended,'doctor')
+ assert.equal((await db.query('select count(*)::int n from prescriptions')).rows[0].n,2)
+ await call('/reception/check-in',404,{code:'WRONGTOKEN',method:'qr'},'receptionist')
+ await db.exec(`INSERT INTO subscription_plans(name,price,discount_percent,duration_days,benefits) VALUES ('Gold',990,10,30,'Test');
+ INSERT INTO subscriptions(patient_id,plan_id,status,amount,reference) VALUES(5,1,'pending',990,'Test')`)
+ const review='/staff/subscriptions/1/decision'
+ await call(review,403,{decision:'approve',verifiedAmount:990},'patient')
+ await call(review,400,{decision:'approve'},'accountant')
+ await call(review,409,{decision:'approve',verifiedAmount:100},'accountant')
+ await call(review,200,{decision:'approve',verifiedAmount:990},'accountant')
+ await call(review,409,{decision:'approve',verifiedAmount:990},'accountant')
+ const auth=require('../dist/middleware')
+ const legacy=require('jsonwebtoken').sign({id:5,role:'patient'},require('../dist/env').env.jwtSecret,{expiresIn:'1h'})
+ const fresh=auth.signSession({id:5,role:'patient'})
+ const session=async token=>{const req={cookies:{[auth.COOKIE_NAME]:token}};await auth.loadUser(req,{},()=>{});return req}
+ assert.equal((await session(legacy)).user.id,5)
+ await auth.revokeSession(await session(legacy))
+ assert.equal((await session(legacy)).user,undefined)
+ assert.equal((await session(fresh)).user.id,5)
  const msg={body:'Hello',requestId:require('node:crypto').randomUUID()}
  const sent=await call('/patient/chats/3/messages',201,msg,'patient')
  assert.equal((await call('/patient/chats/3/messages',201,msg,'patient')).id,sent.id)

@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import { q, q1, tx, audit } from '../db';
 import { env } from '../env';
 import {
-  COOKIE_NAME, imageUpload, requireAuth, setSessionCookie, signSession, uploadedPath, validate,
+  COOKIE_NAME, revokeSession, imageUpload, requireAuth, setSessionCookie, signSession, uploadedPath, validate,
 } from '../middleware';
 import { HttpError, isUniqueViolation, newPublicId, wrap } from '../util';
 import { mailEnabled, sendVerificationCode } from '../mailer';
@@ -271,10 +271,11 @@ async function createUniqueIdTx(c: any, userId: number) {
   throw new HttpError(500, 'Could not generate a unique Patient ID');
 }
 
-authRouter.post('/logout', (_req, res) => {
+authRouter.post('/logout', wrap(async (req, res) => {
+  await revokeSession(req);
   res.clearCookie(COOKIE_NAME, { path: '/' });
   res.json({ ok: true });
-});
+}));
 
 authRouter.get('/me', wrap(async (req, res) => {
   if (!req.user) return res.json({ user: null });
