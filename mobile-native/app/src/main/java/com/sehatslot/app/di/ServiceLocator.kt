@@ -13,6 +13,8 @@ import com.sehatslot.app.data.doctor.DoctorApi
 import com.sehatslot.app.data.doctor.DoctorRepository
 import com.sehatslot.app.data.profile.ProfileApi
 import com.sehatslot.app.data.profile.ProfileRepository
+import com.sehatslot.app.data.reception.ReceptionApi
+import com.sehatslot.app.data.reception.ReceptionRepository
 import com.sehatslot.app.data.staff.StaffApi
 import com.sehatslot.app.data.staff.StaffRepository
 import com.sehatslot.app.data.update.ApkDownloader
@@ -43,6 +45,7 @@ object ServiceLocator {
     @Volatile private var bookingRepo: BookingRepository? = null
     @Volatile private var staffRepo: StaffRepository? = null
     @Volatile private var doctorRepo: DoctorRepository? = null
+    @Volatile private var receptionRepo: ReceptionRepository? = null
     @Volatile private var updateRepo: UpdateRepository? = null
 
     fun authRepository(context: Context): AuthRepository =
@@ -82,6 +85,12 @@ object ServiceLocator {
     fun doctorRepository(context: Context): DoctorRepository =
         doctorRepo ?: synchronized(this) {
             doctorRepo ?: DoctorRepository(backendRetrofit(context).create(DoctorApi::class.java)).also { doctorRepo = it }
+        }
+
+    /** Receptionist-only endpoints (reception.ts: requireRole('receptionist')) - same authenticated client. */
+    fun receptionRepository(context: Context): ReceptionRepository =
+        receptionRepo ?: synchronized(this) {
+            receptionRepo ?: ReceptionRepository(backendRetrofit(context).create(ReceptionApi::class.java)).also { receptionRepo = it }
         }
 
     fun updateRepository(context: Context): UpdateRepository =

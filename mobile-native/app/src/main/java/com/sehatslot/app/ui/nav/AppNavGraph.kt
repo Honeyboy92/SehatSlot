@@ -20,6 +20,7 @@ import com.sehatslot.app.data.booking.BookingRepository
 import com.sehatslot.app.data.discovery.DiscoveryRepository
 import com.sehatslot.app.data.profile.ProfileRepository
 import com.sehatslot.app.data.doctor.DoctorRepository
+import com.sehatslot.app.data.reception.ReceptionRepository
 import com.sehatslot.app.data.staff.StaffRepository
 import com.sehatslot.app.data.update.UpdateRepository
 import com.sehatslot.app.ui.auth.AuthViewModel
@@ -39,6 +40,7 @@ import com.sehatslot.app.ui.doctor.DoctorHomeScreen
 import com.sehatslot.app.ui.home.RoleHomeScreen
 import com.sehatslot.app.ui.profile.DoctorProfileScreen
 import com.sehatslot.app.ui.profile.PatientProfileScreen
+import com.sehatslot.app.ui.reception.ReceptionHomeScreen
 import com.sehatslot.app.ui.settings.SettingsScreen
 import com.sehatslot.app.ui.staff.AccountantHomeScreen
 import com.sehatslot.app.ui.update.UpdateDialogHost
@@ -91,6 +93,7 @@ fun AppNavGraph(
     bookingRepository: BookingRepository,
     staffRepository: StaffRepository,
     doctorRepository: DoctorRepository,
+    receptionRepository: ReceptionRepository,
 ) {
     val navController = rememberNavController()
     val vm: AuthViewModel = viewModel(factory = AuthViewModelFactory(authRepository))
@@ -149,6 +152,10 @@ fun AppNavGraph(
                     // reports dashboard. Receptionist/Admin/Founder stay on the Phase 2 placeholder
                     // until their own milestones (6/7/9).
                     "accountant" -> AccountantHomeScreen(repository = staffRepository, onLogout = { vm.logout() })
+                    // Milestone 6: receptionist gets the real desk dashboard (live queue board,
+                    // QR/manual check-in, walk-ins). Admin/Founder stay on the Phase 2 placeholder
+                    // until their own milestones (7/9).
+                    "receptionist" -> ReceptionHomeScreen(repository = receptionRepository, onLogout = { vm.logout() })
                     else -> RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
                 }
             }
