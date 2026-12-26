@@ -25,8 +25,13 @@ fun AccountantHomeScreen(repository: StaffRepository, onLogout: () -> Unit) {
 
     LaunchedEffect(Unit) { vm.refreshCurrentTab() }
 
+    var ledger by remember { mutableStateOf(false) }
+    if (ledger) {
+        com.sehatslot.app.ui.operations.Operations("staff/reports","Finance") { ledger=false }
+        return
+    }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Accountant") }, actions = { TextButton(onClick = onLogout) { Text("Log out") } }) },
+        topBar = { TopAppBar(title = { Text("Accountant") }, actions = { TextButton(onClick={ledger=true}) { Text("Ledger") }; TextButton(onClick = onLogout) { Text("Log out") } }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TabRow(selectedTabIndex = state.tab.ordinal) {

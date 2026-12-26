@@ -90,6 +90,8 @@ fun Operations(start: String, title: String, back: ()->Unit) {
                         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             when(path) {
                                 "hospital/desk" -> Desk(result,submit)
+                                "staff/reports" -> Finance(result,open)
+                                "refund-team/refunds" -> RefundDesk(result,submit)
                                 else -> Text("No records")
                             }
                         }

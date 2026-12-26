@@ -52,10 +52,20 @@ adminRouter.get('/stats', wrap(async (_req, res) => {
 }));
 
 // ---------- Users ----------
+adminRouter.put('/accountants/:id/refunds',founderOnly,wrap(async(req,res)=>{
+  const {allow}=validate(z.object({allow:z.boolean()}),req.body);
+  await tx(async c=>{
+    const r=await c.query("UPDATE users SET refund_authorized=$1 WHERE id=$2 AND role='accountant'",[allow,req.params.id]);
+    if(!r.rowCount) throw new HttpError(404,'Accountant not found');
+    await c.query("INSERT INTO audit_log(user_id,action,detail) VALUES ($1,'refund_permission',$2)",[req.user!.id,JSON.stringify({accountant:req.params.id,allow})]);
+  });
+  res.json({ok:true});
+}));
+
 adminRouter.get('/users', wrap(async (req, res) => {
   const { role = '', search = '' } = req.query as Record<string, string>;
   const rows = await q(
-    `SELECT u.id, u.role, u.full_name AS "fullName", u.email, u.is_active AS "isActive", u.created_at AS "createdAt",
+    `SELECT u.id, u.role, u.refund_authorized AS "refundAuthorized", u.full_name AS "fullName", u.email, u.is_active AS "isActive", u.created_at AS "createdAt",
             p.patient_code AS "patientCode", d.doctor_code AS "doctorCode", d.verified
      FROM users u LEFT JOIN patients p ON p.user_id=u.id LEFT JOIN doctors d ON d.user_id=u.id
      WHERE NOT u.is_walk_in AND ($1='' OR u.role::text=$1) AND ($2='' OR u.full_name ILIKE '%'||$2||'%' OR u.email ILIKE '%'||$2||'%' OR p.patient_code ILIKE '%'||$2||'%' OR d.doctor_code ILIKE '%'||$2||'%')

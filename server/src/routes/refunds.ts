@@ -15,7 +15,15 @@ import { KIND_LABEL, notifyRefundMessage, refundMessage } from '../refunds';
  */
 const msgLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.isProd ? 30 : 2000, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages. Please wait a few minutes.' } });
 export const refundsRouter = Router();
-refundsRouter.use(requireRole('refund_team', 'founder', 'admin'));
+refundsRouter.use(requireRole('refund_team', 'founder', 'admin', 'accountant'));
+refundsRouter.use(async (req,res,next) => {
+  if(req.user!.role==='accountant'){
+    const allowed=req.method==='GET' ? /^\/refunds(?:\/\d+)?$/ : req.method==='POST' ? /^\/refunds\/\d+\/action$/ : null;
+    if(!allowed?.test(req.path) || !await q1('SELECT 1 FROM users WHERE id=$1 AND refund_authorized',[req.user!.id]))
+      throw new HttpError(403,'Refund permission required');
+  }
+  next();
+});
 
 const asRole = (role: string): 'refund_team' | 'founder' => (role === 'founder' || role === 'admin' ? 'founder' : 'refund_team');
 
@@ -82,6 +90,8 @@ refundsRouter.post('/refunds/:id/action', wrap(async (req, res) => {
   const d = validate(actionSchema, req.body);
   const role = asRole(req.user!.role);
   const out = await tx(async (c) => {
+    if(req.user!.role==='accountant' && !(await c.query("SELECT id FROM users WHERE id=$1 AND role='accountant' AND is_active AND refund_authorized FOR SHARE",[req.user!.id])).rowCount)
+      throw new HttpError(403,'Refund permission required');
     const cur = await c.query(`SELECT * FROM refunds WHERE id=$1 FOR UPDATE`, [req.params.id]);
     const r = cur.rows[0];
     if (!r) throw new HttpError(404, 'Refund not found');
