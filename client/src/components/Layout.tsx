@@ -91,7 +91,7 @@ function Footer() {
         <div className="md:col-span-2">
           <Logo light />
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-gray-400">
-            Making hospital appointments, doctor availability and token management easier across Karachi, for private hospitals and clinics.
+            Apna turn, apne waqt par &mdash; book your slot, skip the wait.
           </p>
         </div>
         <div>
