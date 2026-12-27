@@ -116,6 +116,7 @@ fun AppNavGraph(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(com.sehatslot.app.ui.update.LocalUpdates provides updateVm) {
     NavHost(navController = navController, startDestination = Routes.SPLASH) {
         composable(Routes.SPLASH) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -273,6 +274,7 @@ fun AppNavGraph(
         }
     }
 
+    }
     UpdateDialogHost(updateVm)
 }
 

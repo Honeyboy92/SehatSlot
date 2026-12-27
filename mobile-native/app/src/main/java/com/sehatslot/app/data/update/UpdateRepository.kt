@@ -17,6 +17,7 @@ sealed interface UpdateState {
     object Idle : UpdateState
     object Checking : UpdateState
     object UpToDate : UpdateState
+    object AheadOfFeed : UpdateState
     data class Available(val manifest: UpdateManifest, val mandatory: Boolean) : UpdateState
     data class Downloading(val progress: DownloadProgress) : UpdateState
     object Verifying : UpdateState
@@ -37,14 +38,20 @@ class UpdateRepository(
 
     /** Used by both the silent launch-time check and the manual "Check for Updates" button. */
     suspend fun checkForUpdate() {
-        _state.value = UpdateState.Checking
+        val previous = _state.value
+        if (previous is UpdateState.Checking || previous is UpdateState.Downloading || previous is UpdateState.Verifying) return
+        if (!_state.compareAndSet(previous, UpdateState.Checking)) return
         val manifestResult = fetcher.fetch()
         val manifest = manifestResult.getOrElse {
             _state.value = UpdateState.Error(it.message ?: "Could not check for updates. Please try again later.")
             return
         }
         val decision = VersionComparator.decide(currentVersionCode, manifest)
-        _state.value = if (decision.updateAvailable) UpdateState.Available(manifest, decision.mandatory) else UpdateState.UpToDate
+        _state.value = when {
+            decision.updateAvailable -> UpdateState.Available(manifest, decision.mandatory)
+            manifest.versionCode < currentVersionCode -> UpdateState.AheadOfFeed
+            else -> UpdateState.UpToDate
+        }
     }
 
     /** Called when the user taps "Update Now". Downloads, verifies, then stops and waits for the user to confirm install. */

@@ -23,7 +23,7 @@ fun UpdateDialogHost(vm: UpdateViewModel) {
     val context = LocalContext.current
 
     when (val s = state) {
-        UpdateState.Idle, UpdateState.Checking, UpdateState.UpToDate -> Unit
+        UpdateState.Idle, UpdateState.Checking, UpdateState.AheadOfFeed, UpdateState.UpToDate -> Unit
 
         is UpdateState.Available -> UpdateDialogShell(dismissible = !s.mandatory, onDismiss = { vm.dismiss() }) {
             Text("Update available", style = MaterialTheme.typography.titleLarge)

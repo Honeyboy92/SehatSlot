@@ -31,7 +31,7 @@ fun AccountantHomeScreen(repository: StaffRepository, onLogout: () -> Unit) {
         return
     }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Accountant") }, actions = { TextButton(onClick={ledger=true}) { Text("Ledger") }; TextButton(onClick = onLogout) { Text("Log out") } }) },
+        topBar = { TopAppBar(title = { Text("Accountant") }, actions = { com.sehatslot.app.ui.update.UpdateAction();  TextButton(onClick={ledger=true}) { Text("Ledger") }; TextButton(onClick = onLogout) { Text("Log out") } }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TabRow(selectedTabIndex = state.tab.ordinal) {

@@ -51,6 +51,7 @@ fun DoctorHomeScreen(
             TopAppBar(
                 title = { Text("Doctor Dashboard") },
                 actions = {
+                    com.sehatslot.app.ui.update.UpdateAction()
                     androidx.compose.material3.TextButton({chat=true}){Text("Chat")}
                     IconButton(onClick = onOpenProfile) {
                         Icon(Icons.Filled.AccountCircle, contentDescription = "My Profile")

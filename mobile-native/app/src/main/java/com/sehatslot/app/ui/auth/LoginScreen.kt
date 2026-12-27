@@ -62,5 +62,6 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
         TextButton(onClick = onRegister) { Text("New here? Create a patient or doctor account") }
+        com.sehatslot.app.ui.update.UpdateAction(fullLabel = true)
     }
 }

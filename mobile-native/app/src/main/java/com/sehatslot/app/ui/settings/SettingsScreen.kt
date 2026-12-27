@@ -33,6 +33,9 @@ fun SettingsScreen(updateVm: UpdateViewModel, onBack: () -> Unit) {
         Button(onClick = { updateVm.checkForUpdate() }, enabled = state !is UpdateState.Checking) {
             Text(if (state is UpdateState.Checking) "Checking…" else "Check for Updates")
         }
+        if (state is UpdateState.AheadOfFeed) {
+            Text("This build is newer than the published update channel.")
+        }
         if (state is UpdateState.UpToDate) {
             Spacer(Modifier.height(8.dp))
             Text("You're on the latest version.", style = MaterialTheme.typography.bodySmall)

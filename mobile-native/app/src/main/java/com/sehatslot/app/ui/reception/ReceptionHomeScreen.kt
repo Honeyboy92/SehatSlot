@@ -39,6 +39,7 @@ fun ReceptionHomeScreen(
             TopAppBar(
                 title = { Text("Reception Desk") },
                 actions = {
+                    com.sehatslot.app.ui.update.UpdateAction()
                     TextButton(onClick = onLogout) { Text("Log out") }
                 },
             )

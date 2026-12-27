@@ -86,6 +86,8 @@ fun Operations(start: String, title: String, back: ()->Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             TextButton(onClick=close,enabled=!busy){Text(if(stack.size==1 && start in listOf("hospital/desk","admin/stats","refund-team/refunds")) "Log out" else "Back")}
+            if(stack.size==1 && start in listOf("hospital/desk","admin/stats","refund-team/refunds"))
+                com.sehatslot.app.ui.update.UpdateAction(fullLabel=true)
             TextButton(enabled=!busy,onClick={ data=null; revision++ }) { Text("Refresh") }
         }
         Text(title,style=MaterialTheme.typography.headlineSmall)
