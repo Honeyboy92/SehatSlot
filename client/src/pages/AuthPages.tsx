@@ -12,7 +12,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
   return (
     <div className={`flex items-center justify-center bg-gradient-to-br from-sehat-50 via-white to-sehat-100 px-4 py-10 ${appMode ? 'min-h-full' : 'min-h-[calc(100vh-4rem)]'}`}>
       <div className="w-full max-w-md">
-        {!appMode && <div className="mb-6 flex justify-center"><Link to="/"><Logo /></Link></div>}
+        <div className="mb-6 flex justify-center"><Logo /></div>
         <div className="card p-7">
           <h1 className="text-2xl font-extrabold">{title}</h1>
           <p className="mb-6 mt-1 text-sm text-ink-500">{subtitle}</p>
