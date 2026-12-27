@@ -25,6 +25,7 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.sehatslot.app.R.drawable.brand),null,Modifier.size(56.dp))
         Text("SehatSlot", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         Text("Log in to your account", style = MaterialTheme.typography.bodyMedium)

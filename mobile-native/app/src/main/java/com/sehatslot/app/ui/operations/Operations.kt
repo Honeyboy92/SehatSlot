@@ -153,8 +153,20 @@ private fun Desk(d:JsonObject,submit:Submit) {
         }
         if(staff) {
             var email by remember {mutableStateOf("")}
-            Input("Doctor or receptionist email",email){email=it}
-            Button({send("kind" to "attach","email" to email)}){Text("Assign existing staff")}
+            var fullName by remember {mutableStateOf("")}
+            var account by remember {mutableStateOf("")}
+            var password by remember {mutableStateOf("")}
+            Text("New receptionist for this hospital")
+            Input("Full name",fullName){fullName=it}
+            Input("Receptionist email",account){account=it}
+            Input("Password",password){password=it}
+            Text("Use at least 12 characters")
+            Button(onClick={
+                send("kind" to "createReceptionist","fullName" to fullName.trim(),"email" to account.trim(),"password" to password)
+                password=""
+            }, enabled=fullName.trim().length>=2 && account.contains("@") && password.length>=12){Text("Create receptionist")}
+            Input("Verified doctor email",email){email=it}
+            Button({send("kind" to "attach","email" to email)}){Text("Assign doctor")}
         }
     }
     Text("Weekly schedules",style=MaterialTheme.typography.titleMedium)

@@ -50,8 +50,21 @@ export default function HospitalDashboard() {
             {data.manageStaff && s.role==='receptionist' && <button disabled={busy} className="btn-secondary" onClick={()=>{if(window.confirm('Remove this hospital assignment for '+s.name+'?'))void save({kind:'removeReceptionist',id:s.id});}}>Remove</button>}
           </div>):<p>No assigned staff</p>}
           {data.manageStaff && <form className="mt-4 space-y-3" onSubmit={e=>{e.preventDefault();void save({kind:'attach',email:new FormData(e.currentTarget).get('email')});}}>
-            <label>Doctor or receptionist email<input type="email" name="email" required className={input}/></label>
-            <button className="btn-primary" disabled={busy}>Assign staff</button></form>}
+            <label>Verified doctor email<input type="email" name="email" required className={input}/></label>
+            <button className="btn-primary" disabled={busy}>Assign doctor</button></form>}
+          {data.manageStaff && <form className="mt-6 space-y-3 border-t pt-4" onSubmit={e=>{
+            e.preventDefault();
+            const form=e.currentTarget;
+            const fields=new FormData(form);
+            void save({kind:'createReceptionist',fullName:fields.get('fullName'),email:fields.get('email'),password:fields.get('password')});
+            form.querySelector<HTMLInputElement>('input[type=password]')!.value='';
+          }}>
+            <h3 className="font-bold">New receptionist for {data.name}</h3>
+            <label className="block">Full name<input required name="fullName" minLength={2} maxLength={100} className={input}/></label>
+            <label className="block">Receptionist email<input required type="email" name="email" className={input}/></label>
+            <label className="block">Password (12 or more characters)<input required type="password" autoComplete="new-password" name="password" minLength={12} maxLength={72} className={input}/></label>
+            <button className="btn-primary" disabled={busy}>Create receptionist</button>
+          </form>}
         </section>
       </div>
       <section className="card p-5"><h2 className="mb-3 font-bold">Weekly schedules</h2>

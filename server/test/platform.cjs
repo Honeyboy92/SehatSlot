@@ -13,6 +13,7 @@ test('hospital isolation, finance, confirmed chat, prescription history and sess
  for(const file of fs.readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('migrations/'+file,'utf8'))
  await db.exec(`INSERT INTO users(role,full_name,email) VALUES ('hospital_admin','A','a@test.example'),('receptionist','B','b@test.example'),('doctor','C','c@test.example'),('founder','D','d@test.example');
  INSERT INTO hospitals(name,type,location) VALUES ('One','private','A'),('Two','private','B');
+ INSERT INTO users(role,full_name,email) VALUES ('patient','E','e@test.example'),('accountant','F','f@test.example');
  INSERT INTO hospital_managers VALUES(1,1,true,true);
  INSERT INTO doctors(user_id,doctor_code,specialization,qualifications) VALUES(3,'D123','Test','Test');
  INSERT INTO schedules(doctor_id,hospital_id,day_of_week,start_time,end_time) VALUES(3,1,2,'09:00','10:00'),(3,2,2,'11:00','12:00');`)
@@ -44,12 +45,18 @@ test('hospital isolation, finance, confirmed chat, prescription history and sess
  assert.deepEqual((await call('/desk',200)).schedules.map(s=>s.id),[1])
  await call('/desk',409,{kind:'schedule',id:2,active:false})
  await call('/desk',200,{kind:'schedule',id:1,active:false})
- await call('/desk',200,{kind:'attach',email:'b@test.example'})
- await call('/desk',409,{kind:'attach',email:'b@test.example'})
+ const create={kind:'createReceptionist',fullName:'Desk One',email:'desk@test.example',password:'Test-pass-12345'}
+ await call('/desk',404,{kind:'attach',email:'b@test.example'})
+ await call('/desk',400,{...create,hospitalId:2})
+ await call('/desk',200,create)
+ await call('/desk',409,create)
+ const deskId=(await call('/desk',200)).staff.find(s=>s.name==='Desk One').id
+ await assert.rejects(db.exec('INSERT INTO receptionist_hospitals VALUES('+deskId+',2)'),/unique|duplicate/i)
  await db.exec('UPDATE hospital_managers SET manage_staff=false,manage_schedule=false')
+ await call('/desk',403,{...create,email:'blocked@test.example'})
  await call('/desk',403,{kind:'removeReceptionist',id:2})
  await call('/desk',403,{kind:'schedule',id:1,active:true})
- await db.exec(`INSERT INTO users(role,full_name,email) VALUES ('patient','E','e@test.example'),('accountant','F','f@test.example');
+ await db.exec(`
  INSERT INTO patients(user_id,patient_code) VALUES (5,'PT123');
  UPDATE doctors SET verified=true;
  INSERT INTO appointments(patient_id,doctor_id,hospital_id,appt_date,slot_time,status,fee,amount_due)

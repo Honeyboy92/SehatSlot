@@ -136,10 +136,10 @@ adminRouter.post('/admins', founderOnly, wrap(async (req, res) => {
 }));
 
 // ---------- Receptionists (each one is tied to specific hospitals) ----------
-const hospitalIdsSchema = z.array(z.coerce.number().int().positive()).min(1, 'Assign at least one hospital').max(50);
+const hospitalIdsSchema = z.array(z.coerce.number().int().positive()).length(1, 'Choose exactly one hospital');
 
 async function setReceptionHospitals(c: any, userId: number, ids: number[]) {
-  const ok = await c.query(`SELECT id FROM hospitals WHERE id = ANY($1)`, [ids]);
+  const ok = await c.query(`SELECT id FROM hospitals WHERE id = ANY($1) AND approved AND is_active`, [ids]);
   if (ok.rows.length !== new Set(ids).size) throw new HttpError(400, 'One or more hospitals do not exist');
   await c.query('DELETE FROM receptionist_hospitals WHERE user_id=$1', [userId]);
   await c.query('INSERT INTO receptionist_hospitals (user_id, hospital_id) SELECT $1, UNNEST($2::int[])', [userId, [...new Set(ids)]]);

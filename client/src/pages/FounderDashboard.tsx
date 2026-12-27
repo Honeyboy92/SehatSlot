@@ -256,7 +256,7 @@ function ReceptionistModal({ edit, onClose, onDone }: { edit?: any; onClose: () 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const selected = ids ?? (current.data?.receptionists.find((r) => r.id === edit?.id)?.hospitals.map((h: any) => h.id) ?? []);
-  const toggle = (id: number) => setIds(selected.includes(id) ? selected.filter((x: number) => x !== id) : [...selected, id]);
+  const toggle = (id: number) => setIds([id]);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('');
     try {
@@ -274,14 +274,14 @@ function ReceptionistModal({ edit, onClose, onDone }: { edit?: any; onClose: () 
           <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Temporary password" hint="At least 10 characters. Share it securely."><Input required type="password" minLength={10} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
         </>)}
-        <Field label="Hospitals this receptionist can manage" hint="They can only see and act on these hospitals.">
+        <Field label="Assigned hospital" hint="Choose one hospital for this account.">
           <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-gray-200 p-2">
             {(hospitals.data?.hospitals || []).map((h: any) => (
-              <label key={h.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-gray-50"><input type="checkbox" checked={selected.includes(h.id)} onChange={() => toggle(h.id)} /> {h.name}<span className="text-xs text-ink-500">{h.location}</span></label>
+              <label key={h.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-gray-50"><input type="radio" name="hospital" checked={selected.includes(h.id)} onChange={() => toggle(h.id)} /> {h.name}<span className="text-xs text-ink-500">{h.location}</span></label>
             ))}
           </div>
         </Field>
-        <Button className="w-full" loading={busy} disabled={selected.length === 0}>{edit ? 'Save hospitals' : 'Create receptionist'}</Button>
+        <Button className="w-full" loading={busy} disabled={selected.length === 0}>{edit ? 'Save hospital' : 'Create receptionist'}</Button>
       </form>
     </Modal>
   );

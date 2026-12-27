@@ -1,6 +1,6 @@
 // SehatSlot service worker - just enough caching to make the site installable as an app,
 // without ever caching API responses or login state (those must always be fresh/live).
-const CACHE = 'sehatslot-static-v1';
+const CACHE = 'sehatslot-static-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

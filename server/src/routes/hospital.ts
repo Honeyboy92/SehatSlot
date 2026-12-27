@@ -63,6 +63,8 @@ hospitalRouter.get('/desk',wrap(async(req,res)=>{
 const change=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('contact'),phone:z.string().trim().min(5).max(30),address:z.string().trim().min(3).max(250)}),
   z.object({kind:z.literal('schedule'),id,active:z.boolean()}),
+  z.object({kind:z.literal('createReceptionist'),fullName:z.string().trim().min(2).max(100),
+    email:z.string().trim().toLowerCase().email(),password:z.string().min(12).max(72).refine(p=>Buffer.byteLength(p)<=72)}).strict(),
   z.object({kind:z.literal('attach'),email:z.string().trim().toLowerCase().email()}),
   z.object({kind:z.literal('removeReceptionist'),id})
 ]);
@@ -80,13 +82,20 @@ hospitalRouter.post('/desk',wrap(async(req,res)=>{
       const r=await c.query('UPDATE schedules SET is_active=$1 WHERE id=$2 AND hospital_id=$3 AND is_active<>$1',[d.active,d.id,h]);
       if(!r.rowCount) throw new HttpError(409,'Schedule unavailable or unchanged');
     }
+    if(d.kind==='createReceptionist'){
+      const hash=await bcrypt.hash(d.password,12);
+      const created=await c.query(`INSERT INTO users(role,full_name,email,password_hash)
+        VALUES ('receptionist',$1,$2,$3) ON CONFLICT DO NOTHING RETURNING id`,[d.fullName,d.email,hash]);
+      if(!created.rowCount) throw new HttpError(409,'Email already registered');
+      target=created.rows[0].id;
+      await c.query('INSERT INTO receptionist_hospitals(user_id,hospital_id) VALUES($1,$2)',[target,h]);
+    }
     if(d.kind==='attach'){
       const {rows:[u]}=await c.query(`SELECT id,role FROM users WHERE email=$1 AND is_active AND
-        (role='receptionist' OR (role='doctor' AND EXISTS(SELECT 1 FROM doctors WHERE user_id=users.id AND verified))) FOR SHARE`,[d.email]);
+        role='doctor' AND EXISTS(SELECT 1 FROM doctors WHERE user_id=users.id AND verified) FOR SHARE`,[d.email]);
       if(!u) throw new HttpError(404,'Eligible staff member required');
       target=u.id;
-      const r=await c.query(u.role==='doctor'?'INSERT INTO doctor_hospitals(doctor_id,hospital_id) VALUES($1,$2) ON CONFLICT DO NOTHING':
-        'INSERT INTO receptionist_hospitals(user_id,hospital_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[u.id,h]);
+      const r=await c.query('INSERT INTO doctor_hospitals(doctor_id,hospital_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[u.id,h]);
       if(!r.rowCount) throw new HttpError(409,'Already assigned');
     }
     if(d.kind==='removeReceptionist'){

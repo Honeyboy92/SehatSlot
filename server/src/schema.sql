@@ -379,6 +379,7 @@ CREATE TABLE IF NOT EXISTS receptionist_hospitals (
   PRIMARY KEY (user_id, hospital_id)
 );
 ALTER TABLE receptionist_hospitals ENABLE ROW LEVEL SECURITY;
+CREATE UNIQUE INDEX IF NOT EXISTS receptionist_one_hospital ON receptionist_hospitals(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_walk_in BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS gender TEXT;

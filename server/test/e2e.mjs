@@ -837,7 +837,13 @@ if (karachiHour >= 21) {
 
   console.log('V4: receptionist assignment');
   r = await founder.put(`/admin/receptionists/${rec2Id}/hospitals`, { hospitalIds: [hospital2, hospitalId] });
-  check('admin edits receptionist hospitals', r.status === 200);
+  check('multiple receptionist hospitals rejected', r.status === 400);
+  r = await rec2.get(`/reception/board?hospitalId=${hospitalId}`);
+  check('failed assignment grants no access', r.status === 403);
+  r = await founder.put(`/admin/receptionists/${rec2Id}/hospitals`, { hospitalIds: [hospitalId] });
+  check('founder transfers to exactly one hospital', r.status === 200);
+  r = await rec2.get(`/reception/board?hospitalId=${hospital2}`);
+  check('transfer revokes former hospital access', r.status === 403);
   r = await rec2.get(`/reception/board?hospitalId=${hospitalId}`);
   check('new assignment takes effect immediately', r.status === 200);
   r = await founder.put(`/admin/receptionists/${rec2Id}/hospitals`, { hospitalIds: [hospital2] });
