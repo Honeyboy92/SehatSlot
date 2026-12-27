@@ -29,6 +29,7 @@ function Protected({ role, children }: { role: Role | Role[]; children: ReactNod
 }
 
 export default function App() {
+  if (window.location.pathname === '/karachi-map') return <BrowserRouter><Hospitals mapOnly /></BrowserRouter>;
   return (
     <BrowserRouter>
       <AuthProvider>

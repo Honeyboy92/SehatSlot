@@ -1,35 +1,42 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Building2, MapPin, Phone, Radio, Search } from 'lucide-react';
-import { api, qs } from '../lib/api';
+import { api } from '../lib/api';
 import { Container } from '../components/Layout';
 import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/DoctorCard';
 import { Alert, Empty, PageHeader, Select, Spinner, useLoad } from '../components/ui';
 import { rs } from '../lib/format';
 import { HospitalMapLink, KarachiMap } from '../components/KarachiMap';
 
-export function Hospitals() {
+export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
-  const { data, loading, error } = useLoad(() => api.get<{ hospitals: any[] }>(`/public/hospitals${qs({ search, type })}`), [search, type]);
+  const [reset,setReset]=useState(0);
+  const { data:source, loading, error } = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'), []);
+  const all = useMemo(()=>source?.hospitals || [],[source]);
+  const data = useMemo(()=>({hospitals:all.filter(h=>
+      (!type || h.type===type) && [h.name,h.location,h.address].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+    )}),[all,search,type]);
 
   return (
-    <Container className="py-10">
-      <PageHeader title="Hospitals" subtitle="Private hospitals and clinics where you can book an exact appointment time." />
-      <div className="card mb-8 grid gap-3 p-4 sm:grid-cols-3">
-        <div className="relative sm:col-span-2">
+    <Container className="py-4">
+      {!mapOnly&&<PageHeader title="Karachi hospitals & clinics" subtitle="Search the city map by area or facility. SehatSlot listings appear below." />}
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="relative col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-          <input className="input !pl-9" placeholder="Search by hospital name or location" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search hospitals" />
+          <input className="input !pl-9" placeholder="Search hospital, clinic or area" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search hospitals" />
         </div>
         <Select aria-label="Hospital type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Hospitals & clinics</option>
-          <option value="private">Private hospitals</option>
+          <option value="private">Hospitals</option>
           <option value="clinic">Clinics</option>
         </Select>
+        <button type="button" className="btn-secondary" onClick={()=>{setSearch('');setType('');setReset(n=>n+1)}}>Reset map</button>
       </div>
-      {!loading && !error && <div className="mb-8"><KarachiMap hospitals={data!.hospitals} /></div>}
+      <div className="mb-4"><KarachiMap hospitals={all} type={type} search={search} reset={reset} directory /></div>
+      {!mapOnly&&<><h2 className="mb-3 font-bold text-ink-900">SehatSlot listings</h2>
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
-        <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No hospitals found" hint="Try a different name or area." /></div>
+        <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No matching SehatSlot listings" hint="Public directory markers are for reference only." /></div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {data!.hospitals.map((h) => (
@@ -45,7 +52,8 @@ export function Hospitals() {
             </Link>
           ))}
         </div>
-      )}
+      )}</>}
+      {mapOnly && error && <Alert>SehatSlot listings unavailable. Showing public map data.</Alert>}
     </Container>
   );
 }
