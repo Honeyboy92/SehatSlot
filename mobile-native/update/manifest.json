@@ -1,10 +1,10 @@
 {
-  "versionCode": 2,
-  "versionName": "0.3.0-update-system",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-5/app-debug.apk",
-  "releaseNotes": "Adds in-app update checking: SehatSlot can now notify you of new versions, download them with a progress bar, verify them, and install safely without losing your login or data.",
+  "versionCode": 23,
+  "versionName": "0.12.0-rc7",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-dashboard-23/SehatSlot-23.apk",
+  "releaseNotes": "New home screens for all six roles, with quick actions and separate QR and manual check-in. Optional test update for QA builds 19-22. If Android reports a signature conflict, keep your installed app.",
   "mandatory": false,
   "minSupportedVersionCode": 1,
-  "sha256": "98259af3ad1e83eb6eaade70625f182dc263e31669a9e7b16c94d1f0f3b55f6e",
+  "sha256": "805c1723a29fa8bc8f61695e120c9d9a3739cf9e4ce5fad15df46f74cf7889f0",
   "packageName": "com.sehatslot.app"
 }
