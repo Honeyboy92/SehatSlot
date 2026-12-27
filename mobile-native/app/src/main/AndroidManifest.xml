@@ -3,8 +3,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Needed to launch the system package-installer for a downloaded update APK (Android 8+). -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Milestone 6: real QR scanning at the receptionist desk check-in flow. Manual code entry
          always remains available, so the camera is requested at runtime, not required to install. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -36,16 +34,5 @@
             </intent-filter>
         </activity>
 
-        <!-- Exposes the downloaded update APK (stored in app-private external files) to the system
-             installer as a content:// URI - required since Android 7 (file:// URIs are blocked). -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
     </application>
 </manifest>

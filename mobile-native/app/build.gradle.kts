@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.sehatslot.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sehatslot.app"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 23
-        versionName = "0.12.0-rc7"
+        targetSdk = 36
+        versionCode = 24
+        versionName = "0.12.0-rc8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Live production API - same backend the website and Capacitor app already use. Never embed secrets here.
         buildConfigField("String", "API_BASE_URL", "\"https://sehatslot.vercel.app/api/\"")
@@ -84,10 +84,10 @@ dependencies {
     // Milestone 6: real QR scanning for the Receptionist desk (CameraX preview + on-device ML Kit
     // barcode decoding - no network call, no new backend endpoint). Manual code entry remains the
     // fallback path and does not depend on these.
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

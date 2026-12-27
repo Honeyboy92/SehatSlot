@@ -11,6 +11,20 @@ internal val LocalUpdates = staticCompositionLocalOf<UpdateViewModel> { error("U
 
 @Composable
 fun UpdateAction(fullLabel: Boolean = false) {
+    if (!BuildConfig.DEBUG) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val openStore = {
+            val url = "https://play.google.com/store/apps/details?id=" + BuildConfig.APPLICATION_ID
+            try {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            } catch (_: android.content.ActivityNotFoundException) {
+                android.widget.Toast.makeText(context,"No browser or Play Store available",android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        if (fullLabel) TextButton(onClick = openStore) { Text("Check for Updates on Google Play") }
+        else IconButton(onClick = openStore) { Icon(Icons.Filled.Refresh, "Check for Updates on Google Play") }
+        return
+    }
     val vm = LocalUpdates.current
     val state by vm.state.collectAsState()
     var requested by remember { mutableStateOf(false) }

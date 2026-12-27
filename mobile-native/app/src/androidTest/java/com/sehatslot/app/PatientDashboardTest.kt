@@ -52,7 +52,7 @@ class PatientDashboardTest {
             }
             val root = ui.rootInActiveWindow
             check(find(root, "⋮") == null)
-            for (label in listOf("Find Doctors", "Appointments", "Messages", "Payments", "Membership", "Support", "Settings", "Edit profile", "Log out")) {
+            for (label in listOf("Find Doctors", "Appointments", "Messages", "Payments", "Membership", "Karachi map", "Support", "Settings", "Edit profile", "Log out")) {
                 var node = checkNotNull(find(root, label)) { "Missing visible action: $label" }
                 while (!node.isClickable) node = checkNotNull(node.parent) { "No clickable parent for $label" }
                 if (label in listOf("Find Doctors", "Appointments", "Payments", "Settings", "Log out")) {

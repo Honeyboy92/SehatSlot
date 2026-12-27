@@ -32,6 +32,10 @@ fun PatientProfileScreen(
     val state by vm.state.collectAsState()
 
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    if(section=="karachi-map") {
+        com.sehatslot.app.ui.discovery.KarachiMapScreen { section="" }
+        return
+    }
     if(section.isNotBlank()){
         androidx.activity.compose.BackHandler { section="" }
         com.sehatslot.app.ui.operations.Operations(section,when(section){
@@ -61,6 +65,7 @@ fun PatientProfileScreen(
             Tile("Messages", Icons.Filled.Email) { section = "patient/chats" },
             Tile("Payments", Icons.Filled.List, onMyPayments),
             Tile("Membership", Icons.Filled.Star) { section = "patient/subscriptions" },
+            Tile("Karachi map", Icons.Filled.LocationOn) { section = "karachi-map" },
             Tile("Support", Icons.Filled.Phone) { section = "patient/complaints" },
             if (p != null) Tile("Edit profile", Icons.Filled.Edit) { vm.setEditMode(true) } else null
         ),

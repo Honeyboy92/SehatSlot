@@ -77,19 +77,8 @@ class AuthRepository(private val api: AuthApi, private val cookieStore: SessionC
         return mapRegister(r)
     }
 
-    suspend fun verifyCode(email: String, code: String): Result<UserDto> {
-        val r = runCatching { api.verify(VerifyRequest(email.trim(), code.trim())) }
-        return r.fold(
-            onSuccess = { resp ->
-                val user = resp.body()?.user
-                if (resp.isSuccessful && user != null) {
-                    _session.value = SessionState.LoggedIn(user)
-                    Result.success(user)
-                } else Result.failure(Exception(errorMessage(resp)))
-            },
-            onFailure = { Result.failure(Exception(networkErrorMessage(it))) },
-        )
-    }
+    suspend fun verifyCode(email: String, code: String): Result<RegisterOutcome> =
+        mapRegister(runCatching { api.verify(VerifyRequest(email.trim(), code.trim())) })
 
     /**
      * NOTE (verified against the live backend, see Phase 2 report): `/auth/logout` only clears the

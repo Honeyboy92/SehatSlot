@@ -37,7 +37,7 @@ fun DoctorProfileScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.doctor == null -> ProfileLoadError(state.error, onRetry = { vm.loadDoctorProfile() })
@@ -55,7 +55,7 @@ private fun DoctorViewCard(state: ProfileUiState, onEdit: () -> Unit) {
         ProfileAvatar(initial = d.fullName.firstOrNull()?.uppercase() ?: "D")
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(d.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(d.fullName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(8.dp))
             VerificationBadge(verified = d.verified, rejected = d.rejected)
         }

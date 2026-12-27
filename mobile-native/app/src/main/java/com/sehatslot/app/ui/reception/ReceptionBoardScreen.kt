@@ -10,7 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
@@ -45,27 +45,33 @@ fun ReceptionBoardScreen(viewModel: ReceptionBoardViewModel) {
     LaunchedEffect(Unit) { viewModel.loadHospitalsThenBoard() }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        if (state.hospitals.size > 1) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.hospitals.forEach { h ->
-                    FilterChip(selected = state.selectedHospitalId == h.id, onClick = { viewModel.selectHospital(h.id) }, label = { Text(h.name) })
-                }
-            }
-        }
         state.error?.let { Text(it, Modifier.padding(top = 8.dp)) }
         state.message?.let { Text(it, Modifier.padding(top = 8.dp)) }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Text(state.hospitals.firstOrNull { it.id == state.selectedHospitalId }?.name ?: "Live queue",
+                modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            TextButton(onClick={ viewModel.loadHospitalsThenBoard() },enabled=!state.loading && state.busyAppointmentId==null) {
+                Text("Refresh")
+            }
+        }
         state.board?.let { b ->
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = {}, label = { Text("Waiting ${b.stats.waiting}") })
-                AssistChip(onClick = {}, label = { Text("In room ${b.stats.inConsultation}") })
-                AssistChip(onClick = {}, label = { Text("Done ${b.stats.completed}") })
-                AssistChip(onClick = {}, label = { Text("Walk-ins ${b.stats.walkIns}") })
+            listOf("Waiting" to b.stats.waiting, "In room" to b.stats.inConsultation,
+                "Done" to b.stats.completed, "Walk-ins" to b.stats.walkIns).chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (label,count) ->
+                        Text("$label   $count",Modifier.weight(1f).padding(vertical=4.dp),
+                            style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                    }
+                }
             }
         }
         if (state.loading) {
             CircularProgressIndicator(Modifier.padding(16.dp))
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+                if (state.board?.doctors.isNullOrEmpty() && state.error == null) {
+                    item { Text("No doctors in today's queue.", Modifier.padding(vertical = 12.dp)) }
+                }
                 items(state.board?.doctors ?: emptyList(), key = { it.id }) { doc ->
                     DoctorQueueCard(
                         doctor = doc,
@@ -109,7 +115,7 @@ private fun DoctorQueueCard(
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${doctor.name} (${doctor.specialization ?: ""})")
+                Text("${doctor.name} (${doctor.specialization ?: ""})", Modifier.weight(1f))
                 Text(doctor.state)
             }
             doctor.summary?.nowServing?.tokenNumber?.let { Text("Now serving: $it") }
@@ -133,7 +139,7 @@ private fun QueueEntryRow(
     onRecall: (Int) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text("${e.time} ${e.patientName}${if (e.source == "walk_in") " (walk-in)" else ""}")
             Text("Token ${e.tokenNumber ?: "-"} • ${e.queueStatus}${e.waitMinutes?.let { " • ~$it min" } ?: ""}")
         }

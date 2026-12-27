@@ -46,7 +46,7 @@ class StaffDashboardTest {
             val root = ui.rootInActiveWindow
             check(find(root, "⋮") == null)
             check(find(root, "Home") != null)
-            for ((label, route) in listOf("Settings" to "settings", "Log out" to "exit") + items) {
+            for ((label, route) in listOf("Settings" to "settings", "Log out" to "exit", "Karachi map" to "karachi-map") + items) {
                 var node = checkNotNull(find(ui.rootInActiveWindow, label)) { "Missing $role action: $label" }
                 while (!node.isClickable) node = checkNotNull(node.parent) { "No clickable parent for $label" }
                 check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))

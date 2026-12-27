@@ -49,7 +49,7 @@ interface AuthApi {
     ): Response<RegisterResponse>
 
     @POST("auth/register/verify")
-    suspend fun verify(@Body body: VerifyRequest): Response<UserResponse>
+    suspend fun verify(@Body body: VerifyRequest): Response<RegisterResponse>
 
     @GET("auth/me")
     suspend fun me(): Response<MeResponse>

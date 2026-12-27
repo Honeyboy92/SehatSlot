@@ -30,9 +30,10 @@ internal fun toolsFor(role:String) = with(Icons.Filled) {
 @Composable
 internal fun StaffDashboard(role:String,name:String,settings:()->Unit,logout:()->Unit,select:(String)->Unit) {
     val tiles = toolsFor(role).map { tool -> Tile(tool.label,tool.icon) { select(tool.route) } }
+    val map = Tile("Karachi map",Icons.Filled.LocationOn) { select("karachi-map") }
     val title = when(role) {
         "hospital_admin" -> "Hospital Admin"
         else -> role.replaceFirstChar { it.uppercase() }
     }
-    Dashboard(name,title,tiles,tiles[if(role=="receptionist") 1 else 0],settings,logout)
+    Dashboard(name,title,tiles + map,tiles[if(role=="receptionist") 1 else 0],settings,logout)
 }

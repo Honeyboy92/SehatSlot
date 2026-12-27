@@ -49,9 +49,16 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     fun registerDoctor(fullName: String, email: String, password: String, specialization: String, qualifications: String, affiliation: String, experienceYears: String) {
-        val validation = validateRegisterCommon(fullName, email, password)
-            ?: (if (specialization.isBlank() || qualifications.isBlank() || affiliation.isBlank()) "Please fill in all doctor details" else null)
-            ?: (experienceYears.trim().toIntOrNull()?.let { if (it < 0 || it > 70) "Experience must be between 0 and 70 years" else null } ?: "Enter a valid number of years")
+        if (_ui.value.loading) return
+        val years = experienceYears.trim().toIntOrNull()
+        val validation = validateRegisterCommon(fullName, email, password) ?: when {
+            specialization.trim().length !in 2..100 -> "Enter a specialization (2 to 100 characters)"
+            qualifications.trim().length !in 2..300 -> "Enter qualifications (2 to 300 characters)"
+            affiliation.trim().length !in 2..200 -> "Enter a hospital or clinic (2 to 200 characters)"
+            years == null -> "Enter a valid number of years"
+            years !in 0..70 -> "Experience must be between 0 and 70 years"
+            else -> null
+        }
         if (validation != null) { _ui.value = _ui.value.copy(error = validation); return }
         _ui.value = _ui.value.copy(loading = true, error = null)
         viewModelScope.launch {
@@ -61,15 +68,11 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     fun verifyCode(email: String, code: String) {
-        if (code.trim().length != 6) { _ui.value = _ui.value.copy(error = "Enter the 6-digit code from your email"); return }
+        if (_ui.value.loading) return
+        if (code.trim().length != 6 || !code.trim().all { it in '0'..'9' }) { _ui.value = _ui.value.copy(error = "Enter the 6-digit code from your email"); return }
         _ui.value = _ui.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            val r = repo.verifyCode(email, code)
-            _ui.value = _ui.value.copy(
-                loading = false,
-                error = r.exceptionOrNull()?.message,
-                pendingVerificationEmail = if (r.isSuccess) null else _ui.value.pendingVerificationEmail,
-            )
+            applyRegisterOutcome(repo.verifyCode(email, code))
         }
     }
 
@@ -85,7 +88,7 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
                 _ui.value = when (outcome) {
                     is RegisterOutcome.LoggedIn -> _ui.value.copy(loading = false, error = null, pendingVerificationEmail = null, doctorRegistrationNotice = null)
                     is RegisterOutcome.VerificationRequired -> _ui.value.copy(loading = false, error = null, pendingVerificationEmail = outcome.email)
-                    is RegisterOutcome.DoctorPendingVerification -> _ui.value.copy(loading = false, error = null, doctorRegistrationNotice = "${outcome.message} Your Doctor ID is ${outcome.doctorCode}.")
+                    is RegisterOutcome.DoctorPendingVerification -> _ui.value.copy(loading = false, error = null, pendingVerificationEmail = null, doctorRegistrationNotice = "${outcome.message} Your Doctor ID is ${outcome.doctorCode}.")
                 }
             },
             onFailure = { _ui.value = _ui.value.copy(loading = false, error = it.message) },
@@ -99,8 +102,9 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     private fun validateRegisterCommon(fullName: String, email: String, password: String): String? = when {
-        fullName.trim().length < 2 -> "Enter your full name"
+        fullName.trim().length !in 2..100 -> "Enter your full name"
         !isValidEmail(email) -> "Enter a valid email address"
+        password.length > 128 -> "Password cannot exceed 128 characters"
         password.length < 8 -> "Password must be at least 8 characters"
         else -> null
     }

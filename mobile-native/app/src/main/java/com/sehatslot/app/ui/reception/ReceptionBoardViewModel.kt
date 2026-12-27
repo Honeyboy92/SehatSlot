@@ -31,32 +31,37 @@ class ReceptionBoardViewModel(private val repository: ReceptionRepository) : Vie
     private val _state = MutableStateFlow(ReceptionBoardUiState())
     val state: StateFlow<ReceptionBoardUiState> = _state.asStateFlow()
 
+    private var revision = 0
+
     fun loadHospitalsThenBoard() {
-        _state.update { it.copy(loading = true, error = null) }
+        val request = ++revision
+        _state.update { it.copy(loading = true, hospitals = emptyList(), board = null,
+            selectedHospitalId = null, error = null, message = null) }
         viewModelScope.launch {
-            repository.getHospitals().fold(
-                onSuccess = { hospitals ->
-                    val selected = _state.value.selectedHospitalId ?: hospitals.firstOrNull()?.id
-                    _state.update { it.copy(hospitals = hospitals, selectedHospitalId = selected) }
-                    loadBoard()
-                },
-                onFailure = { e -> _state.update { it.copy(loading = false, error = e.message) } },
-            )
+            val result = repository.getHospitals()
+            if (request != revision) return@launch
+            val hospital = result.getOrNull()?.singleOrNull()
+            if (hospital == null) {
+                _state.update { it.copy(loading = false, error = result.exceptionOrNull()?.message
+                    ?: "No unique hospital assignment. Contact your administrator.") }
+                return@launch
+            }
+            _state.update { it.copy(hospitals = listOf(hospital), selectedHospitalId = hospital.id) }
+            loadBoard()
         }
     }
 
-    fun selectHospital(hospitalId: Int) {
-        _state.update { it.copy(selectedHospitalId = hospitalId) }
-        loadBoard()
-    }
-
-    fun loadBoard() {
-        _state.update { it.copy(loading = true, error = null) }
+    private fun loadBoard() {
+        val id = _state.value.selectedHospitalId ?: return
+        val request = ++revision
+        _state.update { it.copy(loading = true, board = null, error = null) }
         viewModelScope.launch {
-            repository.getBoard(_state.value.selectedHospitalId).fold(
-                onSuccess = { b -> _state.update { it.copy(loading = false, board = b, selectedHospitalId = b.hospitalId) } },
-                onFailure = { e -> _state.update { it.copy(loading = false, error = e.message) } },
-            )
+            val result = repository.getBoard(id)
+            if (request != revision) return@launch
+            val board = result.getOrNull()?.takeIf { it.hospitalId == id }
+            _state.update { it.copy(loading = false, board = board,
+                error = if (board != null) null else result.exceptionOrNull()?.message
+                    ?: "Hospital assignment changed. Refresh the queue.") }
         }
     }
 

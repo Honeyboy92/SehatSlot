@@ -110,7 +110,7 @@ fun AppNavGraph(
     LaunchedEffect(Unit) { vm.restoreSession() }
     // Requirement #1: automatic check at launch, independent of login state. This never installs
     // anything by itself - at most it shows UpdateDialogHost, which always waits for a tap.
-    LaunchedEffect(Unit) { updateVm.checkForUpdate() }
+    if (com.sehatslot.app.BuildConfig.DEBUG) LaunchedEffect(Unit) { updateVm.checkForUpdate() }
 
     LaunchedEffect(session) {
         when (session) {
@@ -139,6 +139,10 @@ fun AppNavGraph(
                 var route by rememberSaveable(s.user.id, role) { mutableStateOf("") }
                 val selected = tools.find { it.route == route }
                 val home = { route = "" }
+                if (route == "karachi-map") {
+                    com.sehatslot.app.ui.discovery.KarachiMapScreen(home)
+                    return@composable
+                }
                 if (tools.isNotEmpty() && selected == null) {
                     StaffDashboard(role, s.user.fullName, { navController.navigate(Routes.SETTINGS) }, { vm.logout() }) {
                         if (it == "profile") navController.navigate(Routes.DOCTOR_PROFILE) else route = it
@@ -174,7 +178,7 @@ fun AppNavGraph(
             }
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(updateVm = updateVm, onBack = { navController.popBackStack() })
+            SettingsScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.FIND_DOCTORS) {
             DoctorSearchScreen(
@@ -281,7 +285,7 @@ fun AppNavGraph(
     }
 
     }
-    UpdateDialogHost(updateVm)
+    if (com.sehatslot.app.BuildConfig.DEBUG) UpdateDialogHost(updateVm)
 }
 
 private fun navigateTo(nav: NavHostController, route: String) {

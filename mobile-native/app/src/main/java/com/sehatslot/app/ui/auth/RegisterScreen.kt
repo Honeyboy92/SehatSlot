@@ -29,7 +29,7 @@ fun RegisterScreen(vm: AuthViewModel, onBackToLogin: () -> Unit) {
     val pendingEmail = ui.pendingVerificationEmail
     val doctorNotice = ui.doctorRegistrationNotice
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
         Text("Create account", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(16.dp))
 
@@ -63,6 +63,9 @@ fun RegisterScreen(vm: AuthViewModel, onBackToLogin: () -> Unit) {
         if (role == RegisterRole.PATIENT) {
             Field("Age", age, isNumber = true) { age = it }
         } else {
+            Spacer(Modifier.height(16.dp))
+            Text("Professional details",style=MaterialTheme.typography.titleMedium)
+            Text("Your profile will be reviewed before you can accept appointments.",style=MaterialTheme.typography.bodySmall)
             Field("Specialization", specialization) { specialization = it }
             Field("Qualifications", qualifications) { qualifications = it }
             Field("Hospital / clinic affiliation", affiliation) { affiliation = it }
