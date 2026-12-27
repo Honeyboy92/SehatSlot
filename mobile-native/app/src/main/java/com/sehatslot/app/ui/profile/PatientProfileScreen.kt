@@ -6,7 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.ui.graphics.vector.ImageVector
+import com.sehatslot.app.ui.dashboard.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,94 +46,38 @@ fun PatientProfileScreen(
     if (state.editMode) {
         androidx.activity.compose.BackHandler { if (!state.saving) vm.setEditMode(false) }
     }
-    Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(com.sehatslot.app.R.drawable.brand),
-                    null, Modifier.size(32.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("My health", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (!state.editMode) TextButton(onClick = onLogout) { Text("Log out") }
-            }
-            if (state.editMode && state.patient != null) {
-                PatientEditForm(state, vm)
-            } else {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val patient = state.patient
-                    if (patient != null) {
-                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
-                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(patient.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("ID ${patient.patientCode}  /  Age ${patient.age}", style = MaterialTheme.typography.bodySmall)
-                                }
-                                TextButton(onClick = { vm.setEditMode(true) }) { Text("Edit profile") }
-                            }
-                        }
-                    } else if (state.loading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    } else {
-                        Text(state.error ?: "Could not load profile", color = MaterialTheme.colorScheme.error)
-                        OutlinedButton(onClick = { vm.loadPatientProfile() }) { Text("Retry") }
-                    }
-                    state.savedMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                    Button(onClick = onFindDoctors, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                        shape = MaterialTheme.shapes.medium) {
-                        Icon(Icons.Filled.Search, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Find Doctors", style = MaterialTheme.typography.titleMedium)
-                    }
-                    PatientShortcuts(listOf(
-                        Shortcut("Appointments", Icons.Filled.DateRange, onMyAppointments),
-                        Shortcut("Messages", Icons.Filled.Email) { section = "patient/chats" },
-                        Shortcut("Payments", Icons.Filled.List, onMyPayments),
-                        Shortcut("Membership", Icons.Filled.Star) { section = "patient/subscriptions" },
-                        Shortcut("Support", Icons.Filled.Phone) { section = "patient/complaints" },
-                        Shortcut("Settings", Icons.Filled.Settings, onSettings)
-                    ))
-                    state.subscription?.let { sub ->
-                        Text("${sub.plan} membership", fontWeight = FontWeight.SemiBold)
-                        Text("${sub.discountPercent}% off bookings - valid ${sub.startsAt.take(10)} to ${sub.endsAt.take(10)}",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    HorizontalDivider()
-                    patient?.let { Text(it.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    com.sehatslot.app.ui.update.UpdateAction(fullLabel = true)
-                }
-            }
-        }
+    if (state.editMode && state.patient != null) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) { PatientEditForm(state,vm) }
+        return
     }
-}
-
-private data class Shortcut(val label: String, val icon: ImageVector, val open: () -> Unit)
-
-@Composable
-private fun PatientShortcuts(items: List<Shortcut>) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth.value / (140f * LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 3)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items.chunked(columns).forEach { group ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    group.forEach { item ->
-                        OutlinedCard(onClick = item.open, modifier = Modifier.weight(1f).fillMaxHeight(),
-                            shape = MaterialTheme.shapes.medium) {
-                            Column(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center) {
-                                Icon(item.icon, null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.height(5.dp))
-                                Text(item.label, style = MaterialTheme.typography.labelLarge,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        }
-                    }
-                }
-            }
+    val p = state.patient
+    val visits = Tile("Appointments", Icons.Filled.DateRange, onMyAppointments)
+    Dashboard(
+        name = p?.fullName ?: "My health",
+        role = if (p == null) "Patient" else "Patient  /  ${p.patientCode}  /  Age ${p.age}",
+        actions = listOfNotNull(
+            Tile("Find Doctors", Icons.Filled.Search, onFindDoctors),
+            visits,
+            Tile("Messages", Icons.Filled.Email) { section = "patient/chats" },
+            Tile("Payments", Icons.Filled.List, onMyPayments),
+            Tile("Membership", Icons.Filled.Star) { section = "patient/subscriptions" },
+            Tile("Support", Icons.Filled.Phone) { section = "patient/complaints" },
+            if (p != null) Tile("Edit profile", Icons.Filled.Edit) { vm.setEditMode(true) } else null
+        ),
+        primary = visits.copy(label = "My visits"), settings = onSettings, logout = onLogout
+    ) {
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (p == null && !state.loading) {
+            Text(state.error ?: "Could not load profile", color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = { vm.loadPatientProfile() }) { Text("Retry") }
         }
+        state.savedMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        state.subscription?.let { sub ->
+            Text("${sub.plan} membership", fontWeight = FontWeight.SemiBold)
+            Text("${sub.discountPercent}% off bookings - valid ${sub.startsAt.take(10)} to ${sub.endsAt.take(10)}",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        p?.let { Text(it.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

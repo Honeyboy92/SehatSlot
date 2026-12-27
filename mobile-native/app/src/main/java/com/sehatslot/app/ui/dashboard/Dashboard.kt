@@ -1,0 +1,128 @@
+package com.sehatslot.app.ui.dashboard
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sehatslot.app.R
+import com.sehatslot.app.ui.update.UpdateAction
+
+internal data class Tile(val label:String, val icon:ImageVector, val open:()->Unit)
+private val ink = Color(0xFF123A36)
+private val teal = Color(0xFF087763)
+private val tones = listOf(teal, Color(0xFFC74935), Color(0xFF4663B1), Color(0xFF936011), Color(0xFF7646AB), Color(0xFF006E92))
+
+@Composable
+internal fun Dashboard(
+    name:String, role:String, actions:List<Tile>, primary:Tile,
+    settings:()->Unit, logout:()->Unit, extra:@Composable ColumnScope.()->Unit = {}
+) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val large = LocalDensity.current.fontScale > 1.2f
+    Scaffold(containerColor=Color(0xFFF3F8F7), bottomBar={
+        Surface(color=Color.White, shadowElevation=8.dp) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=5.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Dock(Tile("Home", Icons.Filled.Home) { scope.launch { scroll.animateScrollTo(0) } })
+                Dock(primary,true)
+                Dock(Tile("Settings", Icons.Filled.Settings,settings))
+            }
+        }
+    }) { inset ->
+        Column(Modifier.fillMaxSize().padding(inset).verticalScroll(scroll)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart=30.dp,bottomEnd=30.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF073D3A),teal))).padding(horizontal=16.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
+                    Image(painterResource(R.drawable.brand),null,Modifier.size(32.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Row(Modifier.weight(1f)) {
+                        Text("Sehat",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        Text("Slot",color=Color(0xFFFFAB94),fontSize=18.sp,fontWeight=FontWeight.Bold)
+                    }
+                    if(!large) {
+                        CompositionLocalProvider(LocalContentColor provides Color.White) { UpdateAction() }
+                        TextButton(onClick=logout) { Text("Log out",color=Color.White) }
+                    }
+                }
+                if(large) TextButton(onClick=logout) { Text("Log out",color=Color.White) }
+                Row(Modifier.padding(top=6.dp,bottom=20.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).background(Color(0xFFDAF5EB),CircleShape),contentAlignment=Alignment.Center) {
+                        Text(name.trim().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() },
+                            color=ink,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(name,color=Color.White,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                        Text(role,color=Color(0xFFD1F4EA),style=MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val count = ((maxWidth.value+10)/(108*scale)).toInt().coerceIn(1,4)
+                    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        actions.chunked(count).forEachIndexed { row, group ->
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                group.forEachIndexed { index, item ->
+                                    val tone=tones[(row*count+index)%tones.size]
+                                    ElevatedCard(onClick=item.open,modifier=Modifier.weight(1f).fillMaxHeight(),
+                                        shape=RoundedCornerShape(18.dp),colors=CardDefaults.elevatedCardColors(containerColor=Color.White)) {
+                                        Column(Modifier.fillMaxWidth().heightIn(min=102.dp).padding(horizontal=3.dp,vertical=10.dp),
+                                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                            Box(Modifier.size(44.dp).background(tone.copy(alpha=.10f),CircleShape),contentAlignment=Alignment.Center) {
+                                                Icon(item.icon,null,Modifier.size(25.dp),tint=tone)
+                                            }
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(item.label,color=ink,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,
+                                                fontSize=13.sp,lineHeight=17.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                extra()
+                UpdateAction(fullLabel=true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Dock(item:Tile, raised:Boolean=false) {
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(onClick=item.open).heightIn(min=56.dp),
+        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+        Box(Modifier.size(if(raised) 42.dp else 30.dp).background(if(raised) teal else Color.Transparent,CircleShape),
+            contentAlignment=Alignment.Center) {
+            Icon(item.icon,null,tint=if(raised) Color.White else ink)
+        }
+        Text(item.label,color=ink,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SectionBar(title:String, home:()->Unit) {
+    TopAppBar(title={ Text(title, fontWeight=FontWeight.Bold) },
+        navigationIcon={ TextButton(onClick=home) { Icon(Icons.Filled.Home,null); Text(" Home") } })
+}

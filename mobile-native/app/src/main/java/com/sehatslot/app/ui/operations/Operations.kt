@@ -45,7 +45,7 @@ internal fun Panel(content: @Composable ColumnScope.()->Unit) {
     }
 }
 @Composable
-fun Operations(start: String, title: String, back: ()->Unit) {
+fun Operations(start: String, title: String, deskSection: String = "", back: ()->Unit) {
     val context=LocalContext.current
     val api=remember { ServiceLocator.operations(context) }
     val stack=remember { mutableStateListOf(start) }
@@ -85,8 +85,8 @@ fun Operations(start: String, title: String, back: ()->Unit) {
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick=close,enabled=!busy){Text(if(stack.size==1 && start in listOf("hospital/desk","admin/stats","refund-team/refunds")) "Log out" else "Back")}
-            if(stack.size==1 && start in listOf("hospital/desk","admin/stats","refund-team/refunds"))
+            TextButton(onClick=close,enabled=!busy){Text(if(stack.size==1 && start in listOf("refund-team/refunds") && deskSection.isBlank()) "Log out" else "Back")}
+            if(stack.size==1 && start in listOf("refund-team/refunds") && deskSection.isBlank())
                 com.sehatslot.app.ui.update.UpdateAction(fullLabel=true)
             TextButton(enabled=!busy,onClick={ data=null; revision++ }) { Text("Refresh") }
         }
@@ -99,7 +99,7 @@ fun Operations(start: String, title: String, back: ()->Unit) {
                     item {
                         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             when(path) {
-                                "hospital/desk" -> Desk(result,submit)
+                                "hospital/desk" -> Desk(result,submit,deskSection)
                                 "patient/subscriptions" -> Membership(api,result,open)
                                 "staff/reports" -> Finance(result,open)
                                 "refund-team/refunds" -> RefundDesk(result,submit)
@@ -123,12 +123,12 @@ internal fun messageFor(e:Exception):String = when(e) {
     else -> "Connection interrupted. Refresh to check the current status."
 }
 @Composable
-private fun Desk(d:JsonObject,submit:Submit) {
+internal fun Desk(d:JsonObject,submit:Submit,section:String) {
     val staff=d.value("manageStaff")=="true"
     val schedules=d.value("manageSchedule")=="true"
     fun send(vararg pairs:Pair<String,Any>)=submit("hospital/desk",payload(*pairs),false)
-    Panel {
-        Text(d.value("name"),style=MaterialTheme.typography.titleLarge)
+    Text(d.value("name"),style=MaterialTheme.typography.titleLarge)
+    if(section=="contact") Panel {
         var phone by remember {mutableStateOf(d.value("phone"))}
         var address by remember {mutableStateOf(d.value("address"))}
         if(staff) {
@@ -137,12 +137,12 @@ private fun Desk(d:JsonObject,submit:Submit) {
             Button({send("kind" to "contact","phone" to phone,"address" to address)}){Text("Save contact details")}
         } else Text(listOf(address,phone).joinToString(" "))
     }
-    Panel {
+    if(section=="visits") Panel {
         Text("Visits · last 30 days",style=MaterialTheme.typography.titleMedium)
         if(d.rows("report").isEmpty()) Text("No visits")
         d.rows("report").forEach { Text(it.value("status")+" · "+it.value("visits")) }
     }
-    Panel {
+    if(section=="staff") Panel {
         Text("Hospital staff",style=MaterialTheme.typography.titleMedium)
         if(d.rows("staff").isEmpty()) Text("No staff assigned")
         d.rows("staff").forEach { row ->
@@ -169,6 +169,7 @@ private fun Desk(d:JsonObject,submit:Submit) {
             Button({send("kind" to "attach","email" to email)}){Text("Assign doctor")}
         }
     }
+    if(section!="schedules") return
     Text("Weekly schedules",style=MaterialTheme.typography.titleMedium)
     if(d.rows("schedules").isEmpty()) Text("No weekly schedules")
     d.rows("schedules").forEach { row ->

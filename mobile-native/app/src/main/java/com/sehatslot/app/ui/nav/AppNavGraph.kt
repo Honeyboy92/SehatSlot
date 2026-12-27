@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.sehatslot.app.ui.dashboard.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -130,10 +134,24 @@ fun AppNavGraph(
         composable(Routes.HOME) {
             val s = session
             if (s is SessionState.LoggedIn) {
-                // Phase 3: patient and doctor get their real native profile screen as Home; every
-                // other role keeps the Phase 2 placeholder until its own Phase builds the real
-                // dashboard (Receptionist/Admin/Accountant/Founder - see RoleHomeScreen's KDoc).
-                when (s.user.role) {
+                val role = s.user.role
+                val tools = toolsFor(role)
+                var route by rememberSaveable(s.user.id, role) { mutableStateOf("") }
+                val selected = tools.find { it.route == route }
+                val home = { route = "" }
+                if (tools.isNotEmpty() && selected == null) {
+                    StaffDashboard(role, s.user.fullName, { navController.navigate(Routes.SETTINGS) }, { vm.logout() }) {
+                        if (it == "profile") navController.navigate(Routes.DOCTOR_PROFILE) else route = it
+                    }
+                    return@composable
+                }
+                androidx.activity.compose.BackHandler(enabled = selected != null, onBack = home)
+                if (selected != null && (route.contains("/") || role == "hospital_admin")) {
+                    val path = if (role == "hospital_admin") "hospital/desk" else route
+                    com.sehatslot.app.ui.operations.Operations(path, selected.label, deskSection = route, back = home)
+                    return@composable
+                }
+                when (role) {
                     "patient" -> PatientProfileScreen(
                         repository = profileRepository,
                         onBack = {},
@@ -143,26 +161,14 @@ fun AppNavGraph(
                         onMyAppointments = { navController.navigate(Routes.APPOINTMENTS) },
                         onMyPayments = { navController.navigate(Routes.MY_PAYMENTS) },
                     )
-                    // Milestone 5: doctor gets the real schedule/appointments/patients dashboard.
-                    // The existing Milestone 1-2 DoctorProfileScreen is preserved, reachable via
-                    // the profile icon in the dashboard's top bar (Routes.DOCTOR_PROFILE).
                     "doctor" -> DoctorHomeScreen(
-                        repository = doctorRepository,
+                        repository = doctorRepository, tab = tools.indexOf(requireNotNull(selected)), onHome = home,
                         onOpenDayDetail = { id -> navController.navigate(Routes.doctorAppointmentDetail(id)) },
                         onOpenAppointmentsDetail = { id -> navController.navigate(Routes.doctorAppointmentDetail(id)) },
-                        onOpenProfile = { navController.navigate(Routes.DOCTOR_PROFILE) },
                     )
-                    // Milestone 4/8: accountant gets the real payment-verification + refund-view +
-                    // reports dashboard. Receptionist/Admin/Founder stay on the Phase 2 placeholder
-                    // until their own milestones (6/7/9).
-                    "accountant" -> AccountantHomeScreen(repository = staffRepository, onLogout = { vm.logout() })
-                    // Milestone 6: receptionist gets the real desk dashboard (live queue board,
-                    // QR/manual check-in, walk-ins). Admin/Founder stay on the Phase 2 placeholder
-                    // until their own milestones (7/9).
-                    "receptionist" -> ReceptionHomeScreen(repository = receptionRepository, onLogout = { vm.logout() })
-                    "founder" -> com.sehatslot.app.ui.operations.Operations("admin/stats", "Founder", { vm.logout() })
-                    "refund_team" -> com.sehatslot.app.ui.operations.Operations("refund-team/refunds", "Refund team", { vm.logout() })
-                    "hospital_admin" -> com.sehatslot.app.ui.operations.Operations("hospital/desk", "Hospital", { vm.logout() })
+                    "accountant" -> AccountantHomeScreen(staffRepository, tools.indexOf(requireNotNull(selected)), home)
+                    "receptionist" -> ReceptionHomeScreen(receptionRepository, route, home)
+                    "refund_team" -> com.sehatslot.app.ui.operations.Operations("refund-team/refunds", "Refund team") { vm.logout() }
                     else -> RoleHomeScreen(user = s.user, onLogout = { vm.logout() }, onSettings = { navController.navigate(Routes.SETTINGS) })
                 }
             }

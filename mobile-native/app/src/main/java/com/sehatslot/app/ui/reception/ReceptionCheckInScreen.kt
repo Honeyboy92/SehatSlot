@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.dp
  * just a faster way to type the same verification code. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReceptionCheckInScreen(viewModel: ReceptionCheckInViewModel) {
+fun ReceptionCheckInScreen(viewModel: ReceptionCheckInViewModel, scan: Boolean = true) {
     val state by viewModel.state.collectAsState()
-    var useScanner by remember { mutableStateOf(true) }
+    var useScanner by remember(scan) { mutableStateOf(scan) }
     var manualCode by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {

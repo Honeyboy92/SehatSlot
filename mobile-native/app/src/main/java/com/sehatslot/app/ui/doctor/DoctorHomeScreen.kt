@@ -32,40 +32,18 @@ fun DoctorHomeScreen(
     repository: DoctorRepository,
     onOpenDayDetail: (Int) -> Unit,
     onOpenAppointmentsDetail: (Int) -> Unit,
-    onOpenProfile: () -> Unit,
+    tab: Int,
+    onHome: () -> Unit,
 ) {
-    var chat by remember { androidx.compose.runtime.mutableStateOf(false) }
-    if(chat) {
-        androidx.activity.compose.BackHandler {chat=false}
-        com.sehatslot.app.ui.operations.Operations("doctor/chats","Messages"){chat=false}
-        return
-    }
-    var tab by remember { mutableIntStateOf(0) }
     val dayVm: DoctorDayViewModel = viewModel(factory = DoctorDayViewModelFactory(repository))
     val apptsVm: DoctorAppointmentsViewModel = viewModel(factory = DoctorAppointmentsViewModelFactory(repository))
     val scheduleVm: DoctorScheduleViewModel = viewModel(factory = DoctorScheduleViewModelFactory(repository))
     val patientVm: DoctorPatientViewModel = viewModel(factory = DoctorPatientViewModelFactory(repository))
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Doctor Dashboard") },
-                actions = {
-                    com.sehatslot.app.ui.update.UpdateAction()
-                    androidx.compose.material3.TextButton({chat=true}){Text("Chat")}
-                    IconButton(onClick = onOpenProfile) {
-                        Icon(Icons.Filled.AccountCircle, contentDescription = "My Profile")
-                    }
-                },
-            )
-        },
+        topBar = { com.sehatslot.app.ui.dashboard.SectionBar(TAB_TITLES[tab], onHome) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = tab, modifier = Modifier) {
-                TAB_TITLES.forEachIndexed { idx, title ->
-                    Tab(selected = tab == idx, onClick = { tab = idx }, text = { Text(title) })
-                }
-            }
             when (tab) {
                 0 -> DoctorDayScreen(dayVm, onOpenDetail = onOpenDayDetail)
                 1 -> DoctorAppointmentsScreen(apptsVm, onOpenDetail = onOpenAppointmentsDetail)

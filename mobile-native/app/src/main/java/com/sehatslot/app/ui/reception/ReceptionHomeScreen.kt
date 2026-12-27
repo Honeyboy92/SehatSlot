@@ -27,33 +27,21 @@ private val TAB_TITLES = listOf("Board", "Check-in", "Walk-in")
 @Composable
 fun ReceptionHomeScreen(
     repository: ReceptionRepository,
-    onLogout: () -> Unit,
+    route: String,
+    onHome: () -> Unit,
 ) {
-    var tab by remember { mutableIntStateOf(0) }
+    val tab = when (route) { "board" -> 0; "walk" -> 2; else -> 1 }
     val boardVm: ReceptionBoardViewModel = viewModel(factory = ReceptionBoardViewModelFactory(repository))
     val checkInVm: ReceptionCheckInViewModel = viewModel(factory = ReceptionCheckInViewModelFactory(repository))
     val walkInVm: ReceptionWalkInViewModel = viewModel(factory = ReceptionWalkInViewModelFactory(repository))
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Reception Desk") },
-                actions = {
-                    com.sehatslot.app.ui.update.UpdateAction()
-                    TextButton(onClick = onLogout) { Text("Log out") }
-                },
-            )
-        },
+        topBar = { com.sehatslot.app.ui.dashboard.SectionBar(TAB_TITLES[tab], onHome) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = tab, modifier = Modifier) {
-                TAB_TITLES.forEachIndexed { idx, title ->
-                    Tab(selected = tab == idx, onClick = { tab = idx }, text = { Text(title) })
-                }
-            }
             when (tab) {
                 0 -> ReceptionBoardScreen(boardVm)
-                1 -> ReceptionCheckInScreen(checkInVm)
+                1 -> ReceptionCheckInScreen(checkInVm, route == "scan")
                 2 -> ReceptionWalkInScreen(walkInVm)
             }
         }

@@ -19,26 +19,17 @@ import com.sehatslot.app.data.staff.SubscriptionReviewDto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountantHomeScreen(repository: StaffRepository, onLogout: () -> Unit) {
+fun AccountantHomeScreen(repository: StaffRepository, index:Int, onHome: () -> Unit) {
     val vm: AccountantViewModel = viewModel(factory = AccountantViewModelFactory(repository))
     val state by vm.state.collectAsState()
 
-    LaunchedEffect(Unit) { vm.refreshCurrentTab() }
-
-    var ledger by remember { mutableStateOf(false) }
-    if (ledger) {
-        com.sehatslot.app.ui.operations.Operations("staff/reports","Finance") { ledger=false }
-        return
-    }
+    val target = AccountantTab.entries[index]
+    LaunchedEffect(target) { vm.selectTab(target) }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Accountant") }, actions = { com.sehatslot.app.ui.update.UpdateAction();  TextButton(onClick={ledger=true}) { Text("Ledger") }; TextButton(onClick = onLogout) { Text("Log out") } }) },
+        topBar = { com.sehatslot.app.ui.dashboard.SectionBar(target.name.lowercase().replaceFirstChar { it.uppercase() }, onHome) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = state.tab.ordinal) {
-                AccountantTab.entries.forEach { tab ->
-                    Tab(selected = state.tab == tab, onClick = { vm.selectTab(tab) }, text = { Text(tab.name.lowercase().replaceFirstChar { it.uppercase() }) })
-                }
-            }
+            if (state.tab != target) return@Column
             state.message?.let {
                 Spacer(Modifier.height(4.dp))
                 Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
@@ -62,13 +53,12 @@ fun AccountantHomeScreen(repository: StaffRepository, onLogout: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun StatusFilterRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Row(Modifier.padding(16.dp)) {
+    FlowRow(Modifier.padding(horizontal=12.dp), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         options.forEach { s ->
             FilterChip(selected = selected == s, onClick = { onSelect(s) }, label = { Text(s) })
-            Spacer(Modifier.width(8.dp))
         }
     }
 }

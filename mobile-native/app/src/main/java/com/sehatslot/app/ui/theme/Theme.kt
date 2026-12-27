@@ -7,10 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 // SehatSlot brand - green and white, matching the existing website/app (never blue/navy).
-val SehatGreen600 = Color(0xFF16A34A)
-val SehatGreen700 = Color(0xFF15803D)
+val SehatGreen600 = Color(0xFF148476)
+val SehatGreen700 = Color(0xFF087763)
 val SehatGreen800 = Color(0xFF166534)
-val SehatGreen50 = Color(0xFFF0FDF4)
+val SehatGreen50 = Color(0xFFE1F5F0)
 
 private val LightColors = lightColorScheme(
     primary = SehatGreen700,
@@ -19,6 +19,11 @@ private val LightColors = lightColorScheme(
     background = Color.White,
     surface = Color.White,
     primaryContainer = SehatGreen50,
+    onPrimaryContainer = Color(0xFF123A36),
+    surfaceVariant = Color(0xFFF1F7F5),
+    onSurfaceVariant = Color(0xFF405B56),
+    secondaryContainer = Color(0xFFD6F3EB),
+    onSecondaryContainer = Color(0xFF103C35),
 )
 
 private val DarkColors = darkColorScheme(
