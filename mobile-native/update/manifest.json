@@ -1,10 +1,10 @@
 {
-  "versionCode": 23,
-  "versionName": "0.12.0-rc7",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-dashboard-23/SehatSlot-23.apk",
-  "releaseNotes": "New home screens for all six roles, with quick actions and separate QR and manual check-in. Optional test update for QA builds 19-22. If Android reports a signature conflict, keep your installed app.",
+  "versionCode": 24,
+  "versionName": "0.12.0-rc8",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-dashboard-24/SehatSlot-24.apk",
+  "releaseNotes": "Karachi map with golden hospital and clinic markers, doctor registration fixes and safer queue refresh. Optional QA update for builds 19-23. Do not uninstall if Android reports a signing conflict.",
   "mandatory": false,
   "minSupportedVersionCode": 1,
-  "sha256": "805c1723a29fa8bc8f61695e120c9d9a3739cf9e4ce5fad15df46f74cf7889f0",
+  "sha256": "2e7d38bd29728d3d88abaae0917118cc1064ffe557920a850c7623c5c9bfb89c",
   "packageName": "com.sehatslot.app"
 }
