@@ -62,6 +62,17 @@ test('Android 24 compatibility rollout',async t=>{
  await db.exec("INSERT INTO patients(user_id,patient_code) VALUES(3,'PT123'); INSERT INTO doctors(user_id,doctor_code,specialization,qualifications) VALUES(4,'D123','Test','Test')")
  process.env.TURNSTILE_SITE_KEY='synthetic'
  process.env.TURNSTILE_SECRET_KEY=crypto.randomUUID()
+ await t.test('production health validates configuration and DB without background jobs',async()=>{
+   process.env.VERCEL_ENV='production'
+   try{
+     await call('health',200)
+     delete process.env.TURNSTILE_SECRET_KEY
+     await call('health',503)
+   }finally{
+     delete process.env.VERCEL_ENV
+     process.env.TURNSTILE_SECRET_KEY=crypto.randomUUID()
+   }
+ })
  await t.test('old cookies, bcrypt logins and restored sessions for every role',async()=>{
    for(const [idx,role] of roles.entries()){
      const old='sehatslot_session='+jwt.sign({id:idx+1,role},process.env.JWT_SECRET,{expiresIn:'7d'})

@@ -1,3 +1,4 @@
+import supabaseRoot from './supabase-ca.json';
 import { Pool, PoolClient, types } from 'pg';
 import { env } from './env';
 
@@ -12,7 +13,7 @@ export const pool = new Pool({
   connectionString: url.href,
   connectionTimeoutMillis: 8000,
   max: process.env.VERCEL ? 3 : 10,
-  ssl: hosted ? { rejectUnauthorized: true, ca:process.env.DATABASE_CA_PEM?.replace(/\\n/g,'\n') || (/\.supabase\.(co|com)$/.test(url.hostname) ? require('./supabase-ca.json').pem : undefined) } : undefined,
+  ssl: hosted ? { rejectUnauthorized: true, ca:process.env.DATABASE_CA_PEM?.replace(/\\n/g,'\n') || (/\.supabase\.(co|com)$/.test(url.hostname) ? supabaseRoot.pem : undefined) } : undefined,
 });
 
 export const TZ = 'Asia/Karachi';

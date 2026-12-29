@@ -73,6 +73,18 @@ export function createApp() {
     }
   });
 
+  // Read-only readiness probe. Do not trigger expiry jobs or generate user events.
+  app.get('/api/health', async (_req, res) => {
+    if(process.env.VERCEL_ENV==='production'){
+      if(!process.env.TURNSTILE_SITE_KEY || !process.env.TURNSTILE_SECRET_KEY ||
+         process.env.SEHATSLOT_ROLLOUT!=='legacy24' && process.env.TURNSTILE_REQUIRED!=='true')
+        return res.status(503).json({ok:false});
+      await q1('SELECT 1 FROM security_control WHERE singleton LIMIT 1');
+      await q1('SELECT credential FROM security_keys LIMIT 0');
+    }
+    res.json({ok:true});
+  });
+
   if (process.env.VERCEL) {
     app.use('/api', async (_req, _res, next) => {
       try { await maybeRunExpiry(); } catch (e) { console.error('expiry failed'); }
@@ -80,7 +92,7 @@ export function createApp() {
     });
   }
 
-  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
   app.use('/api',loadUser,guard,turnstile);
   app.use('/api/security',securityRouter);
   app.use('/api/auth', authRouter);
