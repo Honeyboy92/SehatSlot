@@ -1,3 +1,4 @@
+import {maintenance} from './security';
 import { q, tx } from './db';
 import { releaseExpiredHolds } from './booking';
 import { logEvent } from './tokens';
@@ -53,7 +54,10 @@ export async function maybeRunExpiry() {
 }
 
 export function startJobs() {
-  const run = () => runExpiryJob().catch((e) => console.error('expiry job failed', e));
+  const run = () => runExpiryJob().catch((e) => console.error('expiry job failed'));
   run();
+  const clean=()=>maintenance().catch(()=>console.error('Security maintenance failed'));
+  clean();
+  setInterval(clean,3600000).unref();
   return setInterval(run, 60_000);
 }

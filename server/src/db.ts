@@ -5,11 +5,14 @@ import { env } from './env';
 types.setTypeParser(1082, (v) => v);
 types.setTypeParser(1083, (v) => v);
 
-const hosted = /supabase\.(co|com)|pooler\./.test(env.databaseUrl);
+const url=new URL(env.databaseUrl);
+const hosted=/\.supabase\.(co|com)$/.test(url.hostname) || (env.isProd && !['localhost','127.0.0.1','[::1]'].includes(url.hostname));
+if(hosted) for(const key of ['ssl','sslmode','sslcert','sslkey','sslrootcert','uselibpqcompat']) url.searchParams.delete(key);
 export const pool = new Pool({
-  connectionString: env.databaseUrl.replace(/[?&]sslmode=[^&]*/, ''),
+  connectionString: url.href,
+  connectionTimeoutMillis: 8000,
   max: process.env.VERCEL ? 3 : 10,
-  ssl: hosted ? { rejectUnauthorized: false } : undefined,
+  ssl: hosted ? { rejectUnauthorized: true, ca:process.env.DATABASE_CA_PEM?.replace(/\\n/g,'\n') } : undefined,
 });
 
 export const TZ = 'Asia/Karachi';

@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
+import {take,record} from '../security';
+import { strongPassword, hashPassword, matches } from '../passwords';
 import { z } from 'zod';
 import { audit, q, q1, tx } from '../db';
 import { imageUpload, requireRole, uploadedPath, validate } from '../middleware';
@@ -83,7 +84,7 @@ adminRouter.post('/users/:id/active', wrap(async (req, res) => {
   if ((target.role === 'founder' || target.role === 'hospital_admin' || target.role === 'admin') && req.user!.role !== 'founder') {
     throw new HttpError(403, 'Only the founder can activate or deactivate a founder or admin account');
   }
-  const r = await q('UPDATE users SET is_active=$1 WHERE id=$2 RETURNING id', [active, req.params.id]);
+  const r = await q('UPDATE users SET is_active=$1 WHERE id=$2 AND role=$3 RETURNING id', [active, req.params.id,target.role]);
   if (!r[0]) throw new HttpError(404, 'User not found');
   await audit(req.user!.id, active ? 'user_activated' : 'user_deactivated', `user ${req.params.id}`);
   res.json({ ok: true });
@@ -91,12 +92,12 @@ adminRouter.post('/users/:id/active', wrap(async (req, res) => {
 
 adminRouter.post('/accountants', wrap(async (req, res) => {
   const d = validate(
-    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128) }),
+    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: strongPassword }),
     req.body
   );
   try {
-    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('accountant',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await bcrypt.hash(d.password, 12)]);
-    await audit(req.user!.id, 'accountant_created', d.email);
+    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('accountant',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await hashPassword(d.password)]);
+    await audit(req.user!.id, 'accountant_created');
     res.status(201).json({ id: r[0].id });
   } catch (e) {
     if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
@@ -105,10 +106,17 @@ adminRouter.post('/accountants', wrap(async (req, res) => {
 }));
 
 adminRouter.post('/users/:id/reset-password', wrap(async (req, res) => {
-  const { password } = validate(z.object({ password: z.string().min(10).max(128) }), req.body);
+  const { password, currentPassword } = validate(z.object({ password: strongPassword,currentPassword:z.string().min(1).max(256) }), req.body);
+  await take('admin-reset:'+req.user!.id,5);
+  const operator=await q1('SELECT password_hash FROM users WHERE id=$1 AND session_version=$2 AND is_active',[req.user!.id,req.user!.version]);
+  if(!operator || !await matches(currentPassword,operator.password_hash)){
+    await record('reauth_failed','high',req.user!.id,'admin','denied');
+    throw new HttpError(403,'Reauthentication failed');
+  }
   const allowedRoles = req.user!.role === 'founder' ? ['accountant', 'doctor', 'patient', 'receptionist', 'refund_team', 'admin'] : ['accountant', 'doctor', 'patient', 'receptionist', 'refund_team'];
-  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role::text=ANY($3) AND NOT is_walk_in RETURNING id`, [await bcrypt.hash(password, 12), req.params.id, allowedRoles]);
+  const r = await q(`UPDATE users SET password_hash=$1 WHERE id=$2 AND role::text=ANY($3) AND NOT is_walk_in RETURNING id`, [await hashPassword(password), req.params.id, allowedRoles]);
   if (!r[0]) throw new HttpError(404, 'User not found');
+  await record('admin_password_reset','high',req.user!.id,'admin','sessions_revoked');
   await audit(req.user!.id, 'password_reset', `user ${req.params.id}`);
   res.json({ ok: true });
 }));
@@ -122,12 +130,12 @@ adminRouter.get('/admins', founderOnly, wrap(async (_req, res) => {
 
 adminRouter.post('/admins', founderOnly, wrap(async (req, res) => {
   const d = validate(
-    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128) }),
+    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: strongPassword }),
     req.body
   );
   try {
-    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('admin',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await bcrypt.hash(d.password, 12)]);
-    await audit(req.user!.id, 'admin_created', d.email);
+    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('admin',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await hashPassword(d.password)]);
+    await audit(req.user!.id, 'admin_created');
     res.status(201).json({ id: r[0].id });
   } catch (e) {
     if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
@@ -156,17 +164,17 @@ adminRouter.get('/receptionists', wrap(async (_req, res) => {
 
 adminRouter.post('/receptionists', wrap(async (req, res) => {
   const d = validate(
-    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128), hospitalIds: hospitalIdsSchema }),
+    z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: strongPassword, hospitalIds: hospitalIdsSchema }),
     req.body
   );
   try {
-    const hash = await bcrypt.hash(d.password, 12);
+    const hash = await hashPassword(d.password);
     const id = await tx(async (c) => {
       const r = await c.query(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('receptionist',$1,$2,$3) RETURNING id`, [d.fullName, d.email, hash]);
       await setReceptionHospitals(c, r.rows[0].id, d.hospitalIds);
       return r.rows[0].id as number;
     });
-    await audit(req.user!.id, 'receptionist_created', d.email);
+    await audit(req.user!.id, 'receptionist_created');
     res.status(201).json({ id });
   } catch (e) {
     if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
@@ -191,10 +199,10 @@ adminRouter.get('/refund-team', wrap(async (_req, res) => {
 }));
 
 adminRouter.post('/refund-team', wrap(async (req, res) => {
-  const d = validate(z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: z.string().min(10, 'Use at least 10 characters').max(128) }), req.body);
+  const d = validate(z.object({ fullName: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email(), password: strongPassword }), req.body);
   try {
-    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('refund_team',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await bcrypt.hash(d.password, 12)]);
-    await audit(req.user!.id, 'refund_team_created', d.email);
+    const r = await q(`INSERT INTO users (role, full_name, email, password_hash) VALUES ('refund_team',$1,$2,$3) RETURNING id`, [d.fullName, d.email, await hashPassword(d.password)]);
+    await audit(req.user!.id, 'refund_team_created');
     res.status(201).json({ id: r[0].id });
   } catch (e) {
     if (isUniqueViolation(e, 'email')) throw new HttpError(409, 'An account with this email already exists');
@@ -361,7 +369,7 @@ adminRouter.get('/payment-methods', wrap(async (_req, res) => {
 adminRouter.post('/payment-methods', wrap(async (req, res) => {
   const d = validate(methodSchema, req.body);
   const r = await q(`INSERT INTO payment_methods (name,kind,account_title,account_number,instructions,is_active,bank_name) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [d.name, d.kind, d.accountTitle, d.accountNumber, d.instructions, d.isActive, d.bankName || null]);
-  await audit(req.user!.id, 'payment_method_created', d.name);
+  await audit(req.user!.id, 'payment_method_created');
   res.status(201).json({ id: r[0].id });
 }));
 
@@ -444,7 +452,7 @@ adminRouter.get('/bookings', wrap(async (req, res) => {
   const rows = await q(
     `SELECT a.id, a.booking_code AS "bookingCode", a.appt_date::text AS date, to_char(a.slot_time,'HH24:MI') AS time, a.duration_minutes AS "durationMinutes", a.status, a.amount_due AS "amountDue",
             pu.full_name AS "patientName", p.patient_code AS "patientCode", du.full_name AS "doctorName", h.name AS "hospitalName",
-            t.token_number AS "tokenNumber", t.verification_code AS "verificationCode", t.status AS "tokenStatus", t.expires_at AS "expiresAt"
+            t.token_number AS "tokenNumber", t.status AS "tokenStatus", t.expires_at AS "expiresAt"
      FROM appointments a JOIN patients p ON p.user_id=a.patient_id JOIN users pu ON pu.id=p.user_id JOIN users du ON du.id=a.doctor_id
      JOIN hospitals h ON h.id=a.hospital_id LEFT JOIN tokens t ON t.appointment_id=a.id
      WHERE ($1='' OR a.status=$1) AND ($2='' OR pu.full_name ILIKE '%'||$2||'%' OR a.booking_code ILIKE '%'||$2||'%' OR p.patient_code ILIKE '%'||$2||'%' OR t.token_number ILIKE '%'||$2||'%' OR du.full_name ILIKE '%'||$2||'%')
@@ -459,7 +467,7 @@ adminRouter.get('/messages', wrap(async (_req, res) => {
 }));
 
 adminRouter.get('/audit', wrap(async (_req, res) => {
-  res.json({ log: await q(`SELECT l.id, l.action, l.detail, l.created_at AS "createdAt", u.full_name AS "user" FROM audit_log l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC LIMIT 200`) });
+  res.json({ log: await q(`SELECT l.id, l.action, NULL::text AS detail, l.created_at AS "createdAt", u.full_name AS "user" FROM audit_log l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC LIMIT 200`) });
 }));
 
 void tx;

@@ -3,11 +3,12 @@ import { env } from './env';
 
 export const mailEnabled = Boolean(env.smtpUser && env.smtpPass);
 
-let transport: nodemailer.Transporter | null = null;
+let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
 function getTransport() {
   if (!transport) {
     transport = nodemailer.createTransport({
       host: env.smtpHost,
+      requireTLS: true, disableFileAccess: true, disableUrlAccess: true,
       port: env.smtpPort,
       secure: env.smtpPort === 465,
       auth: { user: env.smtpUser, pass: env.smtpPass },

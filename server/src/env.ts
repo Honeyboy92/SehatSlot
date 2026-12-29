@@ -15,7 +15,7 @@ export const env = {
   port: Number(process.env.PORT || 4000),
   databaseUrl: required('DATABASE_URL', isProd ? undefined : 'postgres://postgres@localhost:5432/sehatslot'),
   jwtSecret: required('JWT_SECRET', isProd ? undefined : 'dev-only-secret-do-not-use-in-production'),
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  clientOrigin: process.env.CLIENT_ORIGIN || (process.env.VERCEL_ENV==='production'?'https://sehatslot.vercel.app':'http://localhost:5173'),
   founderName: process.env.FOUNDER_NAME || 'Muhammad Muneeb',
   founderEmail: process.env.FOUNDER_EMAIL || '',
   founderPassword: process.env.FOUNDER_PASSWORD || '',

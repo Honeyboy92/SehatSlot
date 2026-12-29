@@ -51,7 +51,7 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  }
  async function race(label,first,second,expected=201){
    const responses=await Promise.all([first,second])
-   assert.deepEqual(responses.map(r=>r.status).sort(),[expected,409],JSON.stringify(responses))
+   assert.deepEqual(responses.map(r=>r.status).sort(),[expected,409],label+' status mismatch')
    console.log(label,expected,409)
    return responses.find(r=>r.status===expected)
  }
@@ -71,6 +71,10 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  const token=(await q('SELECT verification_code FROM tokens')).rows[0].verification_code
  await q("UPDATE appointments SET appt_date=(now() AT TIME ZONE 'Asia/Karachi')::date;UPDATE tokens SET expires_at=now()+interval '1 hour'")
  const scan=()=>post(5,'/reception/check-in',{code:token,method:'qr'})
+ assert.equal((await post(5,'/reception/check-in',{code:'SYNTHETIC-INVALID',method:'qr'})).status,404)
+ await q("UPDATE tokens SET expires_at=now()-interval '1 minute'")
+ assert.equal((await scan()).status,409)
+ await q("UPDATE tokens SET expires_at=now()+interval '1 hour'")
  await race('QR',scan(),scan(),200)
  const rx=()=>post(3,'/doctor/prescriptions',{patientCode:'PT00'+winner.actor,appointmentId:id,items:[{medicine:'Test',dosage:'Test',duration:'Test'}]})
  await race('prescription',rx(),rx())

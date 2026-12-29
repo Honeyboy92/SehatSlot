@@ -1,3 +1,4 @@
+import SecurityCenter from '../components/SecurityCenter';
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -12,14 +13,14 @@ import { PaymentsPanel, RefundsPanel, ReportsPanel, SubscriptionsPanel, VerifyPa
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtTime, rs } from '../lib/format';
 
-type Tab = 'queues' | 'overview' | 'doctors' | 'users' | 'hospitals' | 'bookings' | 'payments' | 'subscriptions' | 'refunds' | 'verify' | 'reports' | 'plans' | 'methods' | 'content';
+type Tab = 'security' | 'queues' | 'overview' | 'doctors' | 'users' | 'hospitals' | 'bookings' | 'payments' | 'subscriptions' | 'refunds' | 'verify' | 'reports' | 'plans' | 'methods' | 'content';
 
 const PIE = ['#1d7f4e', '#4fb87c', '#82d2a2', '#2f6fb5', '#7c5cbf', '#d99a2b', '#c0504d', '#5b6b62'];
 
 export default function FounderDashboard() {
   const { user: me } = useAuth();
   const isFounder = me?.role === 'founder';
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(isFounder && new URLSearchParams(location.search).has('security')?'security':'overview');
   const stats = useLoad(() => api.get<any>('/admin/stats'));
   const t = stats.data?.totals;
 
@@ -31,6 +32,7 @@ export default function FounderDashboard() {
       />
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
         { id: 'overview', label: 'Overview', icon: <Activity className="h-4 w-4" /> },
+        ...(isFounder?[{id:'security' as const,label:'Security Center'}]:[]),
         { id: 'doctors', label: 'Doctors', icon: <Stethoscope className="h-4 w-4" />, count: t?.pendingDoctors },
         { id: 'users', label: 'Users', icon: <Users className="h-4 w-4" /> },
         { id: 'hospitals', label: 'Hospitals', icon: <Building2 className="h-4 w-4" />, count: t?.pendingHospitals },
@@ -46,6 +48,7 @@ export default function FounderDashboard() {
         { id: 'content', label: 'Content & settings', icon: <Settings className="h-4 w-4" /> },
       ]} />
       <div className="mt-5">
+        {isFounder && tab === 'security' && <SecurityCenter/>}
         {tab === 'overview' && <Overview stats={stats} />}
         {tab === 'doctors' && <Doctors onChange={stats.reload} />}
         {tab === 'users' && <UsersPanel />}
@@ -215,7 +218,7 @@ function StaffModal({ kind, title, onClose, onDone }: { kind: string; title: str
         {err && <Alert>{err}</Alert>}
         <Field label="Full name"><Input required minLength={2} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
         <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        <Field label="Temporary password" hint="At least 10 characters. Share it securely."><Input required type="password" minLength={10} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        <Field label="Temporary password" hint="At least 12 characters. Share it securely."><Input required type="password" minLength={12} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
         <Button className="w-full" loading={busy}>Create account</Button>
       </form>
     </Modal>
@@ -272,7 +275,7 @@ function ReceptionistModal({ edit, onClose, onDone }: { edit?: any; onClose: () 
         {!edit && (<>
           <Field label="Full name"><Input required minLength={2} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
           <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-          <Field label="Temporary password" hint="At least 10 characters. Share it securely."><Input required type="password" minLength={10} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+          <Field label="Temporary password" hint="At least 12 characters. Share it securely."><Input required type="password" minLength={12} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
         </>)}
         <Field label="Assigned hospital" hint="Choose one hospital for this account.">
           <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-gray-200 p-2">
@@ -296,7 +299,7 @@ function AccountantModal({ onClose, onDone }: { onClose: () => void; onDone: () 
       <form onSubmit={submit} className="space-y-4">
         <Field label="Full name"><Input required minLength={2} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
         <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        <Field label="Temporary password" hint="At least 10 characters. Share it securely with the accountant."><Input required type="password" minLength={10} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        <Field label="Temporary password" hint="At least 12 characters. Share it securely with the accountant."><Input required type="password" minLength={12} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
         {err && <Alert>{err}</Alert>}
         <Button loading={busy} className="w-full">Create account</Button>
       </form>
@@ -305,13 +308,15 @@ function AccountantModal({ onClose, onDone }: { onClose: () => void; onDone: () 
 }
 
 function ResetModal({ u, onClose }: { u: any; onClose: () => void }) {
+  const [currentPassword,setCurrentPassword]=useState('');
   const [password, setPassword] = useState(''); const [err, setErr] = useState(''); const [done, setDone] = useState(false); const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.post(`/admin/users/${u.id}/reset-password`, { password }); setDone(true); } catch (x: any) { setErr(x.message); } finally { setBusy(false); } };
+  const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setErr(''); try { await api.post(`/admin/users/${u.id}/reset-password`, { password,currentPassword }); setDone(true); } catch (x: any) { setErr(x.message); } finally { setBusy(false); } };
   return (
     <Modal title={`Reset password for ${u.fullName}`} onClose={onClose}>
       {done ? <div className="space-y-4"><Alert kind="success">Password changed. Share the new password securely.</Alert><Button onClick={onClose}>Close</Button></div> : (
         <form onSubmit={submit} className="space-y-4">
-          <Field label="New password" hint="At least 10 characters"><Input required type="password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Field label="Your current password"><Input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></Field>
+          <Field label="New password" hint="At least 12 characters"><Input required type="password" minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           {err && <Alert>{err}</Alert>}
           <Button loading={busy} className="w-full">Set password</Button>
         </form>
@@ -409,7 +414,7 @@ function Bookings() {
               <td className="td"><div>{b.doctorName}</div><div className="text-xs text-ink-500">{b.hospitalName}</div></td>
               <td className="td">{rs(b.amountDue)}</td>
               <td className="td"><Badge status={b.status} /></td>
-              <td className="td text-xs">{b.tokenNumber ? <><div className="font-mono">{b.tokenNumber}</div><div className="font-mono text-ink-500">{b.verificationCode}</div><Badge status={b.tokenStatus} /></> : '-'}</td>
+              <td className="td text-xs">{b.tokenNumber ? <><div className="font-mono">{b.tokenNumber}</div><Badge status={b.tokenStatus} /></> : '-'}</td>
             </tr>
           ))}
         </Table>

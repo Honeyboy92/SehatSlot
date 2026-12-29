@@ -22,6 +22,7 @@ const links = [
 
 function Navbar() {
   const { user, logout } = useAuth();
+  async function signOut(){await logout();nav('/')}
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
@@ -42,8 +43,8 @@ function Navbar() {
             <>
               <Link to={dashboardPath(user.role)} className="btn-secondary !py-2"><LayoutDashboard className="h-4 w-4" /> Dashboard</Link>
               {user.role === 'patient' && <NotificationBell />}
-              <Avatar src={user.profilePicture} name={user.fullName} size={36} />
-              <button className="btn-ghost !p-2" aria-label="Log out" onClick={async () => { await logout(); nav('/'); }}><LogOut className="h-4 w-4" /></button>
+              <Link to="/account-security" aria-label="Account security"><Avatar src={user.profilePicture} name={user.fullName} size={36} /></Link>
+              <button className="btn-ghost !p-2" aria-label="Log out" onClick={signOut}><LogOut className="h-4 w-4" /></button>
             </>
           ) : (
             <>
@@ -64,11 +65,12 @@ function Navbar() {
           <nav className="flex flex-col gap-1" aria-label="Mobile">
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={cls}>{l.label}</NavLink>)}
           </nav>
-          <div className="mt-3 flex gap-2 border-t border-gray-100 pt-3">
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
             {user ? (
               <>
                 <Link to={dashboardPath(user.role)} className="btn-primary flex-1">Dashboard</Link>
-                <button className="btn-secondary" onClick={async () => { await logout(); nav('/'); }}>Log out</button>
+                <Link to="/account-security" className="btn-secondary">Security</Link>
+                <button className="btn-secondary" onClick={signOut}>Log out</button>
               </>
             ) : (
               <>

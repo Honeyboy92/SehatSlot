@@ -248,7 +248,7 @@ publicRouter.post('/contact', contactLimiter, wrap(async (req, res) => {
         text: `New message from the SehatSlot contact form\n\nName: ${d.name}\nEmail: ${d.email}\n\n${d.message}\n`,
       });
     } catch (e) {
-      console.error('contact email failed', e);
+      console.error('contact email failed');
     }
   }
   res.status(201).json({ ok: true });

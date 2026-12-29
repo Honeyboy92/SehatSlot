@@ -1,3 +1,4 @@
+import {startAuthentication} from '@simplewebauthn/browser';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Stethoscope, UserRound } from 'lucide-react';
@@ -55,6 +56,8 @@ export function Login() {
   const { user, refresh, config, loading } = useAuth();
   const nav = useNavigate();
   const loc = useLocation() as any;
+  const [mode,setMode]=useState<'login'|'mfa'|'recover'|'reset'>('login');
+  const [code,setCode]=useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -65,8 +68,21 @@ export function Login() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr('');
-    try { await api.post('/auth/login', { email, password }); await refresh(); }
-    catch (x: any) { setErr(x.message); setBusy(false); }
+    try {
+      if(mode==='recover'){
+        await api.post('/auth/recover',{email});setMode('reset');setCode('');setPassword('');return;
+      }
+      if(mode==='reset'){
+        await api.post('/auth/reset',{email,password,code});setPassword('');setMode('login');setCode('');return;
+      }
+      const r=await api.post('/auth/login', { email,password,code:code||undefined });
+      if(r.emailCode){setMode('mfa');return}
+      if(r.options){
+        const assertion=await startAuthentication({optionsJSON:r.options});
+        await api.post('/auth/login',{email,password,assertion,challenge:r.options.challenge});
+      }
+      await refresh();
+    } catch (x: any) { setErr(x.message); } finally {setBusy(false)}
   };
 
   return (
@@ -74,8 +90,11 @@ export function Login() {
       <form onSubmit={submit} className="space-y-4">
         {err && <Alert>{err}</Alert>}
         <Field label="Email"><Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Password"><Input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-        <Button className="w-full" loading={busy}>Log in</Button>
+        {mode==='recover' && <p>For patient and doctor accounts. Staff should contact their authorized administrator.</p>}
+        {(mode==='reset'||mode==='mfa') && <Field label="Email verification code" hint="If eligible, you’ll receive an 8-digit code valid for 5 minutes."><Input autoComplete="one-time-code" inputMode="numeric" required pattern="[0-9]{8}" value={code} onChange={e=>setCode(e.target.value)}/></Field>}
+        {mode!=='recover' && <Field label={mode==='reset'?'New password (12+ characters)':'Password'}><Input type="password" required autoComplete={mode==='reset'?'new-password':'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
+        <Button className="w-full" loading={busy}>{{login:'Log in',mfa:'Verify and log in',recover:'Request recovery code',reset:'Reset password'}[mode]}</Button>
+        <button type="button" className="text-sm font-semibold text-sehat-700" onClick={()=>{setMode(mode==='login'?'recover':'login');setErr('');setCode('');setPassword('')}}>{mode==='login'?'Forgot password?':'Back to login'}</button>
       </form>
       {config?.googleClientId && (
         <>
@@ -126,7 +145,7 @@ export function Register() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr('');
-    if ((f.password || '').length < 8) return setErr('Password must be at least 8 characters');
+    if ((f.password || '').length < 12) return setErr('Password must be at least 12 characters');
     setBusy(true);
     try {
       const r: any = await api.post(kind === 'patient' ? '/auth/register/patient' : '/auth/register/doctor', toForm({ ...f, profilePicture: pic }));
@@ -182,7 +201,7 @@ export function Register() {
         {err && <Alert>{err}</Alert>}
         <Field label="Full name"><Input required minLength={2} autoComplete="name" onChange={set('fullName')} /></Field>
         <Field label="Email"><Input type="email" required autoComplete="email" onChange={set('email')} /></Field>
-        <Field label="Password" hint="At least 8 characters"><Input type="password" required minLength={8} autoComplete="new-password" onChange={set('password')} /></Field>
+        <Field label="Password" hint="At least 12 characters"><Input type="password" required minLength={12} autoComplete="new-password" onChange={set('password')} /></Field>
         {kind === 'patient' ? (
           <Field label="Age"><Input type="number" required min={0} max={130} onChange={set('age')} /></Field>
         ) : (

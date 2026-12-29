@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import bcrypt from 'bcryptjs';
+import { strongPassword, hashPassword } from '../passwords';
 import { tx, q } from '../db';
 import { requireRole, validate } from '../middleware';
 import { HttpError, wrap, isUniqueViolation } from '../util';
@@ -16,8 +16,8 @@ hospitalRouter.get('/managers', requireRole('founder'), wrap(async (_req,res) =>
 }));
 hospitalRouter.post('/managers', requireRole('founder'), wrap(async (req,res) => {
   const d=validate(rights.extend({hospitalId:id, fullName:z.string().trim().min(2).max(100),
-    email:z.string().trim().toLowerCase().email(),password:z.string().min(12).max(72).refine(p=>Buffer.byteLength(p)<=72)}),req.body);
-  const hash=await bcrypt.hash(d.password,12);
+    email:z.string().trim().toLowerCase().email(),password:strongPassword}),req.body);
+  const hash=await hashPassword(d.password);
   try {
     const userId=await tx(async c=>{
       const h=await c.query('SELECT id FROM hospitals WHERE id=$1 AND approved AND is_active FOR SHARE',[d.hospitalId]);
@@ -64,7 +64,7 @@ const change=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('contact'),phone:z.string().trim().min(5).max(30),address:z.string().trim().min(3).max(250)}),
   z.object({kind:z.literal('schedule'),id,active:z.boolean()}),
   z.object({kind:z.literal('createReceptionist'),fullName:z.string().trim().min(2).max(100),
-    email:z.string().trim().toLowerCase().email(),password:z.string().min(12).max(72).refine(p=>Buffer.byteLength(p)<=72)}).strict(),
+    email:z.string().trim().toLowerCase().email(),password:strongPassword}).strict(),
   z.object({kind:z.literal('attach'),email:z.string().trim().toLowerCase().email()}),
   z.object({kind:z.literal('removeReceptionist'),id})
 ]);
@@ -83,7 +83,7 @@ hospitalRouter.post('/desk',wrap(async(req,res)=>{
       if(!r.rowCount) throw new HttpError(409,'Schedule unavailable or unchanged');
     }
     if(d.kind==='createReceptionist'){
-      const hash=await bcrypt.hash(d.password,12);
+      const hash=await hashPassword(d.password);
       const created=await c.query(`INSERT INTO users(role,full_name,email,password_hash)
         VALUES ('receptionist',$1,$2,$3) ON CONFLICT DO NOTHING RETURNING id`,[d.fullName,d.email,hash]);
       if(!created.rowCount) throw new HttpError(409,'Email already registered');

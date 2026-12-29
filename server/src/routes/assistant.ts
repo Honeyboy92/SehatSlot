@@ -111,7 +111,7 @@ If you are unsure, say so and point to the Contact Us page. Keep answers under 1
     const text = await askModel(system, d.history, d.message);
     res.json({ reply: text });
   } catch (e) {
-    console.error('assistant error', e);
+    console.error('assistant error');
     res.json({ reply: faqAnswer(d.message, facts) }); // graceful fallback to built-in FAQ
   }
 }));

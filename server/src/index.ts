@@ -1,5 +1,8 @@
+import {turnstile} from './turnstile';
 import { chatPush } from './chatPush';
 import { notificationsRouter } from './routes/notifications';
+import { guard, perimeter, maintenance } from './security';
+import { securityRouter } from './routes/security';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -26,8 +29,15 @@ import { rateLimit } from 'express-rate-limit';
 
 export function createApp() {
   const app = express();
-  app.set('trust proxy', 1);
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+  // Shared preview credentials must never expose production APIs.
+  if(process.env.VERCEL_ENV==='preview'){
+    app.use((_req,res)=>{res.status(503).json({error:'Preview API disabled.'})});
+    return app;
+  }
+  app.set('trust proxy', process.env.VERCEL==='1'?1:false);
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc:["'self'","'unsafe-inline'",'https://accounts.google.com'], scriptSrc:["'self'",'https://accounts.google.com','https://challenges.cloudflare.com'], frameSrc:["'self'",'https://accounts.google.com','https://challenges.cloudflare.com'], connectSrc:["'self'",'https://accounts.google.com','https://challenges.cloudflare.com'], imgSrc:["'self'",'https:', 'blob:', 'data:'], frameAncestors:["'none'"], workerSrc:["'self'",'blob:'] } }, frameguard:{action:'deny'} }));
+  app.use('/api',perimeter);
+  app.use((_req,res,next)=>{res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=(self)');next()});
   app.use(cors({ origin: env.clientOrigin, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
@@ -41,7 +51,7 @@ export function createApp() {
       const { folder, id } = req.params;
       if (!PUBLIC.has(folder) || !/^[0-9a-f-]{36}$/.test(id)) return res.status(404).end();
       const f = await q1<any>('SELECT mime, data FROM files WHERE id=$1 AND folder=$2', [id, folder]);
-      if (!f) return res.status(404).end();
+      if (!f || !['image/jpeg','image/png','image/webp'].includes(f.mime)) return res.status(404).end();
       res.setHeader('Content-Type', f.mime);
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       res.send(f.data);
@@ -56,6 +66,7 @@ export function createApp() {
       const secret = process.env.CRON_SECRET;
       if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(404).json({ error: 'Not found' });
       await runExpiryJob();
+      await maintenance();
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -64,13 +75,14 @@ export function createApp() {
 
   if (process.env.VERCEL) {
     app.use('/api', async (_req, _res, next) => {
-      try { await maybeRunExpiry(); } catch (e) { console.error('expiry failed', e); }
+      try { await maybeRunExpiry(); } catch (e) { console.error('expiry failed'); }
       next();
     });
   }
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
-  app.use(loadUser);
+  app.use('/api',loadUser,guard,turnstile);
+  app.use('/api/security',securityRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
   app.use('/api/chat-push',chatPush);
@@ -101,18 +113,19 @@ export function createApp() {
 let ready: Promise<void> | null = null;
 /** Creates/updates tables once per instance (idempotent). Used by the Vercel entry point. */
 export function ensureReady() {
+  if(process.env.VERCEL || process.env.MIGRATE_ON_START==='false') return Promise.resolve();
   return (ready ??= migrate().catch((e) => { ready = null; throw e; }));
 }
 
 async function main() {
-  await migrate();
+  await ensureReady();
   startJobs();
   createApp().listen(env.port, () => console.log(`SehatSlot API running on http://localhost:${env.port}`));
 }
 
 if (require.main === module) {
   main().catch((e) => {
-    console.error('Failed to start', e);
+    console.error('Failed to start');
     process.exit(1);
   });
 }

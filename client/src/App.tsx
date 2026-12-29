@@ -10,6 +10,7 @@ import { About, Contact, NotFound, Plans, RefundPolicy } from './pages/Info';
 import { Login, Register } from './pages/AuthPages';
 import { Booking, Payment } from './pages/Booking';
 import { BookingDetails, Receipt } from './pages/BookingDetails';
+const SecuritySettings=lazy(()=>import('./components/SecurityCenter').then(m=>({default:m.SecuritySettings})));
 const QueueBoard = lazy(() => import('./pages/QueueBoard'));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
 const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
@@ -58,6 +59,7 @@ export default function App() {
             <Route path="refunds" element={<Protected role={['refund_team', 'founder', 'admin']}><RefundDashboard /></Protected>} />
             <Route path="accountant" element={<Protected role="accountant"><AccountantDashboard /></Protected>} />
             <Route path="hospital-admin" element={<Protected role="hospital_admin"><HospitalDashboard /></Protected>} />
+            <Route path="account-security" element={<Protected role={['founder','admin','accountant','hospital_admin','receptionist','refund_team','doctor','patient']}><SecuritySettings/></Protected>}/>
             <Route path="founder" element={<Protected role={['founder', 'admin']}><FounderDashboard /></Protected>} />
             <Route path="*" element={<NotFound />} />
           </Route>

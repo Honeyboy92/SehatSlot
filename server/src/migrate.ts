@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import bcrypt from 'bcryptjs';
+import { strongPassword, hashPassword } from './passwords';
 import { pool, q, q1, tx } from './db';
 import { env } from './env';
 import { DEFAULT_SETTINGS } from './settings';
@@ -44,17 +44,17 @@ export async function migrate() {
   // First founder account
   const founder = await q1('SELECT id FROM users WHERE role = $1 LIMIT 1', ['founder']);
   if (!founder) {
-    if (!env.founderEmail || env.founderPassword.length < 10) {
-      console.warn('! No founder account exists. Set FOUNDER_EMAIL and FOUNDER_PASSWORD (10+ chars) in server/.env and run migrate again.');
+    if (!env.founderEmail || !strongPassword.safeParse(env.founderPassword).success) {
+      console.warn('! No founder account exists. Set FOUNDER_EMAIL and FOUNDER_PASSWORD (12+ chars) in server/.env and run migrate again.');
     } else {
-      const hash = await bcrypt.hash(env.founderPassword, 12);
+      const hash = await hashPassword(env.founderPassword);
       await q('INSERT INTO users (role, full_name, email, password_hash) VALUES ($1,$2,$3,$4) ON CONFLICT (email) DO NOTHING', [
         'founder',
         env.founderName,
         env.founderEmail.toLowerCase(),
         hash,
       ]);
-      console.log(`Founder account created: ${env.founderEmail}`);
+      console.log('Founder account created');
     }
   }
   console.log('Migration complete.');
@@ -64,7 +64,7 @@ if (require.main === module) {
   migrate()
     .then(() => pool.end())
     .catch((e) => {
-      console.error(e);
+      console.error('Migration failed');
       process.exit(1);
     });
 }

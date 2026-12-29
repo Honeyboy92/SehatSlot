@@ -162,7 +162,7 @@ staffRouter.post('/verify/decision', wrap(async (req, res) => {
       await logEvent(c, upd.rows[0].appointment_id, 'token_rejected', { note: d.note });
     });
   }
-  await audit(req.user!.id, `token_${d.decision}`, `${code} ${d.note}`.trim());
+  await audit(req.user!.id, `token_${d.decision}`);
   res.json({ ok: true });
 }));
 
@@ -305,6 +305,7 @@ async function sendScreenshot(table: 'payments' | 'subscriptions', req: any, res
   if (!f) throw new HttpError(404, 'Screenshot not found');
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Type', f.mime);
+  await audit(req.user.id,'payment_evidence_read',table+' '+Number(req.params.id));
   res.send(f.data);
 }
 filesRouter.get('/payments/:id/screenshot', wrap((req, res) => sendScreenshot('payments', req, res)));
