@@ -39,10 +39,13 @@ class AuthRepository(private val api: AuthApi, private val cookieStore: SessionC
         _session.value = if (user != null) SessionState.LoggedIn(user) else SessionState.LoggedOut
     }
 
-    suspend fun login(email: String, password: String): Result<UserDto> {
-        val r = runCatching { api.login(LoginRequest(email.trim(), password)) }
+    suspend fun login(email: String, password: String, code: String = ""): Result<UserDto> {
+        val r = runCatching { api.login(LoginRequest(email.trim(), password, code.ifBlank { null })) }
         return r.fold(
             onSuccess = { resp ->
+                if (resp.code() == 202) return@fold Result.failure<UserDto>(Exception(
+                    if (resp.body()?.emailCode == true) "Enter the 8-digit code from your email." else "Use your passkey in the SehatSlot web app."
+                ))
                 val user = resp.body()?.user
                 if (resp.isSuccessful && user != null) {
                     _session.value = SessionState.LoggedIn(user)

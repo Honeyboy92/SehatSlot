@@ -3,7 +3,7 @@ package com.sehatslot.app.data.dto
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class LoginRequest(val email: String, val password: String)
+data class LoginRequest(val email: String, val password: String, val code: String? = null)
 
 @Serializable
 data class VerifyRequest(val email: String, val code: String)
@@ -27,7 +27,7 @@ data class UserDto(
 data class MeResponse(val user: UserDto? = null)
 
 @Serializable
-data class UserResponse(val user: UserDto)
+data class UserResponse(val user: UserDto? = null, val emailCode: Boolean = false)
 
 @Serializable
 data class VerificationRequiredResponse(val verificationRequired: Boolean = true, val email: String, val expiresInMinutes: Int = 10)

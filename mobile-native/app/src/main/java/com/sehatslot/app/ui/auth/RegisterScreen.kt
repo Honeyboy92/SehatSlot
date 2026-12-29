@@ -58,7 +58,7 @@ fun RegisterScreen(vm: AuthViewModel, onBackToLogin: () -> Unit) {
 
         Field("Full name", fullName) { fullName = it }
         Field("Email", email) { email = it }
-        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password (min 8 characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password (min 12 characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
 
         if (role == RegisterRole.PATIENT) {
             Field("Age", age, isNumber = true) { age = it }

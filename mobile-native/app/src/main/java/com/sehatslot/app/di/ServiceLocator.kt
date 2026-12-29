@@ -115,6 +115,7 @@ object ServiceLocator {
         }
         val client = OkHttpClient.Builder()
             .cookieJar(jar)
+            .addInterceptor(com.sehatslot.app.ui.auth.Verification)
             .addInterceptor(logging)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)

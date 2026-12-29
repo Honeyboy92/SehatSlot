@@ -28,12 +28,12 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 
     fun restoreSession() = viewModelScope.launch { repo.restoreSession() }
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, code: String = "") {
         val validation = validateLogin(email, password)
         if (validation != null) { _ui.value = _ui.value.copy(error = validation); return }
         _ui.value = _ui.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            val r = repo.login(email, password)
+            val r = repo.login(email, password, code)
             _ui.value = _ui.value.copy(loading = false, error = r.exceptionOrNull()?.message)
         }
     }
@@ -105,7 +105,7 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
         fullName.trim().length !in 2..100 -> "Enter your full name"
         !isValidEmail(email) -> "Enter a valid email address"
         password.length > 128 -> "Password cannot exceed 128 characters"
-        password.length < 8 -> "Password must be at least 8 characters"
+        password.length < 12 -> "Password must be at least 12 characters"
         else -> null
     }
 

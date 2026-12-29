@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var code by remember(email) { mutableStateOf("") }
+    var challenged by remember(email) { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
     val ui by vm.ui.collectAsState()
 
@@ -53,6 +55,10 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
 
+        LaunchedEffect(ui.error) { if (ui.error?.contains("8-digit") == true) challenged = true }
+        if (challenged) OutlinedTextField(value = code, onValueChange = { code = it.filter(Char::isDigit).take(8) },
+            label = { Text("Email verification code") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         if (ui.error != null) {
             Spacer(Modifier.height(12.dp))
             Text(ui.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -60,7 +66,7 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
 
         Spacer(Modifier.height(20.dp))
         Button(
-            onClick = { vm.login(email, password) },
+            onClick = { vm.login(email, password, code) },
             enabled = !ui.loading,
             modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
