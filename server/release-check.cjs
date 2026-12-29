@@ -8,7 +8,7 @@ async function verify(){
   if(production && (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY || !env.SMTP_USER || !env.SMTP_PASS)) throw Error('Verification configuration')
   const url=new URL(env.DATABASE_URL)
   for(const k of ['ssl','sslmode','sslcert','sslkey','sslrootcert','uselibpqcompat'])url.searchParams.delete(k)
-  const db=new Client({connectionString:url.href,connectionTimeoutMillis:8000,ssl:{rejectUnauthorized:true,ca:env.DATABASE_CA_PEM?.replace(/\\n/g,'\n')}})
+  const db=new Client({connectionString:url.href,connectionTimeoutMillis:8000,ssl:{rejectUnauthorized:true,ca:env.DATABASE_CA_PEM?.replace(/\\n/g,'\n') || (/\.supabase\.(co|com)$/.test(url.hostname) ? require('./src/supabase-ca.json').pem : undefined)}})
   try {
     await db.connect()
     await db.query('BEGIN READ ONLY')
