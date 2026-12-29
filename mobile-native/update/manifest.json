@@ -1,10 +1,10 @@
 {
-  "versionCode": 24,
-  "versionName": "0.12.0-rc8",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-dashboard-24/SehatSlot-24.apk",
-  "releaseNotes": "Karachi map with golden hospital and clinic markers, doctor registration fixes and safer queue refresh. Optional QA update for builds 19-23. Do not uninstall if Android reports a signing conflict.",
+  "versionCode": 25,
+  "versionName": "0.12.0-rc9",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-security-25/SehatSlot-25.apk",
+  "releaseNotes": "Security update with Turnstile checks and staff email verification. Passkey users sign in on the website. Install over the existing app. Do not uninstall if the signature differs.",
   "mandatory": false,
   "minSupportedVersionCode": 1,
-  "sha256": "2e7d38bd29728d3d88abaae0917118cc1064ffe557920a850c7623c5c9bfb89c",
+  "sha256": "6388b471933b050a1f5619043f0f0fb245e9a82cdf2e344af7bb04f61357b171",
   "packageName": "com.sehatslot.app"
 }
