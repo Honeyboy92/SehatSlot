@@ -1,4 +1,3 @@
-import PillNav from './PillNav';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bot, LogOut, Menu, Send, X, LayoutDashboard } from 'lucide-react';
@@ -27,16 +26,34 @@ function Navbar() {
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
-  useEffect(() => { setOpen(false); }, [loc.pathname]);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setOpen(false); }, [loc.key]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); menuButton.current?.focus(); }
+    };
+    const desktop = matchMedia('(min-width: 1280px)');
+    const resize = () => setOpen(false);
+    desktop.addEventListener('change', resize);
+    document.addEventListener('keydown', close);
+    return () => {
+      desktop.removeEventListener('change', resize);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
 
-  const cls = ({ isActive }: { isActive: boolean }) =>
-    `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-sehat-50 text-sehat-700' : 'text-ink-700 hover:bg-gray-100'}`;
+  const destinations = links.map(link => (
+    <NavLink key={link.to} to={link.to} end={link.end} className="site-link" onClick={() => setOpen(false)}>
+      {link.label}
+    </NavLink>
+  ));
 
   return (
     <header className="print:hidden sticky top-0 z-40 border-b border-gray-100 bg-white">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link to="/" aria-label="SehatSlot home"><Logo /></Link>
-        <div className="hidden xl:flex"><PillNav items={links.map(l=>({href:l.to,label:l.label}))} ariaLabel="Main" activeHref={loc.pathname} surface="none" size="sm" collapse="never" intro={false} itemStyle="plain" hoverEffect="none" indicator="pill" highlightColor="var(--primary)" highlightTextColor="var(--base)" textColor="var(--ink)" onItemClick={(item,_,e)=>{if(item.href && !e.ctrlKey && !e.metaKey && !e.shiftKey){ e.preventDefault();nav(item.href) }}} /></div>
+        <nav className="hidden items-center gap-1 xl:flex" aria-label="Main">{destinations}</nav>
         <div className="hidden items-center gap-2 xl:flex">
           {user ? (
             <>
@@ -54,16 +71,14 @@ function Navbar() {
         </div>
         <div className="flex items-center gap-1 xl:hidden">
           {user?.role === 'patient' && <NotificationBell />}
-          <button className="btn-ghost !p-2" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button className="btn-ghost !p-2" ref={menuButton} aria-label="Menu" aria-controls={open ? "mobile-navigation" : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-gray-100 bg-white px-4 pb-4 pt-2 xl:hidden">
-          <nav className="flex flex-col gap-1" aria-label="Mobile">
-            {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={cls}>{l.label}</NavLink>)}
-          </nav>
+        <div id="mobile-navigation" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-gray-100 bg-white px-4 pb-4 pt-2 xl:hidden">
+          <nav className="flex flex-col gap-1" aria-label="Mobile">{destinations}</nav>
           <div className="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
             {user ? (
               <>

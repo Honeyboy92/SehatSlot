@@ -62,7 +62,7 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
   useEffect(()=>{
     if(!ref.current)return;
     const map=L.map(ref.current,{scrollWheelZoom:false,maxBounds:bounds,maxBoundsViscosity:1,
-      minZoom:10,maxZoom:18,preferCanvas:true,zoomSnap:0.25,worldCopyJump:false}).setView(centre,11);
+      minZoom:10,maxZoom:18,zoomAnimation:false,preferCanvas:true,zoomSnap:0.25,worldCopyJump:false}).setView(centre,11);
     mapRef.current=map;
     const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
       attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -71,12 +71,13 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
     tiles.on('tileerror',()=>setTileError(true));
     tiles.on('tileload',()=>setTileError(false));
     const resize=()=>{
+      if(mapRef.current!==map)return;
       map.invalidateSize({pan:false});
       map.setMinZoom(Math.max(10,map.getBoundsZoom(bounds,true)));
       map.panInsideBounds(bounds,{animate:false});
     };
     const observer=new ResizeObserver(resize);observer.observe(ref.current);resize();
-    return ()=>{observer.disconnect();map.remove();mapRef.current=null};
+    return ()=>{observer.disconnect();map.stop();map.remove();mapRef.current=null};
   },[]);
 
   useEffect(()=>{
@@ -124,7 +125,7 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
         view(box.getCenter(),Math.min(15,map.getBoundsZoom(box,false,L.point(44,44))));
       }else view(centre,Math.max(11,map.getMinZoom()));
     },220);
-    return ()=>{clearTimeout(delay);if(show)map.off("moveend",show);map.stop();layer.remove()};
+    return ()=>{clearTimeout(delay);if(mapRef.current!==map)return;if(show)map.off("moveend",show);map.stop();layer.remove()};
   },[points,area,focus,search,reset]);
   useEffect(()=>{setFocus(null);setLimit(40)},[search,type,reset]);
   return <section className="card overflow-hidden">
