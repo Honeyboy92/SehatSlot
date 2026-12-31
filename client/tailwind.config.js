@@ -7,12 +7,12 @@ export default {
       colors: {
         // Medical green
         sehat: {
-          50: '#effaf3', 100: '#d8f3e1', 200: '#b4e6c6', 300: '#82d2a2', 400: '#4fb87c',
-          500: '#2b9d62', 600: '#1d7f4e', 700: '#186541', 800: '#165036', 900: '#13422d',
+          50: '#effaf6', 100: '#d6f3e9', 200: '#a8e5d4', 300: '#71d1b9', 400: '#38b59b',
+          500: '#15947e', 600: '#0f7d6b', 700: '#095c50', 800: '#10483f', 900: '#103c35',
         },
         ink: { 900: '#0f1a14', 700: '#2c3a32', 500: '#5b6b62', 300: '#a3afa8' },
       },
-      fontFamily: {sans:['Syne','sans-serif'],display:['Syne','sans-serif']},
+      fontFamily: {sans:['"Inter Variable"','sans-serif'],display:['"Plus Jakarta Sans Variable"','sans-serif']},
       borderRadius:{lg:'8px',xl:'10px','2xl':'10px','3xl':'10px'},
       boxShadow: {
         card: '0 1px 2px rgba(15,26,20,.04), 0 8px 24px -12px rgba(15,26,20,.12)',

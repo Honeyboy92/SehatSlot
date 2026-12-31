@@ -2,9 +2,12 @@ import ClinicScene from '../components/ClinicScene';
 import {lazy,Suspense} from 'react';
 const TiltedCard=lazy(()=>import('../components/TiltedCard'));
 const specialties = [
- ['Cardiology','anatomical_heart',/cardio|heart/i],['Dentistry','tooth',/dent/i],
- ['Neurology','brain',/neuro/i],['Eye care','eye',/ophthalm|eye/i],
- ['Orthopedics','bone',/ortho/i],['Pulmonology','lungs',/pulmon|respiratory/i]
+  ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart health, blood pressure and irregular heartbeat'],
+  ['Dentistry','tooth',/dent/i,'Tooth pain, gum care and dental checkups'],
+  ['Neurology','brain',/neuro/i,'Headaches, migraines and nerve problems'],
+  ['Eye care','eye',/ophthalm|eye/i,'Vision checks, eye irritation and cataracts'],
+  ['Orthopedics','bone',/ortho/i,'Joint pain, fractures and sports injuries'],
+  ['Pulmonology','lungs',/pulmon|respiratory/i,'Asthma, persistent cough and lung health']
 ] as const;
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -43,7 +46,7 @@ export default function Home() {
           <div>
             <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Karachi · Private clinics and hospitals</span>
             <h1 className="mt-6">{config?.content.heroTitle || 'Find a doctor. Choose your time.'}</h1>
-            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle}</p>
+            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Search Karachi clinics, compare consultation fees and choose an available time.'}</p>
             <form onSubmit={submit} className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-xl sm:flex-row">
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search className="h-5 w-5 text-ink-300" />
@@ -58,10 +61,13 @@ export default function Home() {
       <Container className="py-6">
         <section className="specialties" aria-label="Find care by specialty">
           <h2 className="text-2xl font-bold">Find care by specialty</h2>
-          <div>{specialties.map(([label,icon,pattern])=>{
+          <p>Choose a specialty to see doctors in Karachi, compare fees and check available times.</p>
+          <div>{specialties.map(([label,icon,pattern,description])=>{
             const exact=specs.data?.specializations?.find(name=>pattern.test(name))
             return <Link key={icon} to={'/doctors?'+(exact?'specialization='+encodeURIComponent(exact):'search='+encodeURIComponent(label))}>
-              <img alt="" width="56" height="56" loading="lazy" src={'/medical/'+icon+'.png'}/>{label}
+              <img alt="" width="56" height="56" loading="lazy" src={'/medical/'+icon+'.png'}/>
+              <span><strong>{label}</strong><span>{description}</span></span>
+              <ArrowRight size={18} aria-hidden="true" />
             </Link>
           })}</div>
         </section>
@@ -113,7 +119,7 @@ export default function Home() {
 
 function SectionHead({ title, to }: { title: string; to: string }) {
   return (
-    <div className="mb-5 flex items-end justify-between">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-2xl font-extrabold sm:text-3xl">{title}</h2>
       <Link to={to} className="flex items-center gap-1 text-sm font-semibold text-sehat-700 hover:underline">View all <ArrowRight className="h-4 w-4" /></Link>
     </div>

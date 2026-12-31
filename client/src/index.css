@@ -1,3 +1,5 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/plus-jakarta-sans';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -21,16 +23,15 @@
   .th { @apply whitespace-nowrap bg-gray-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500; }
   .td { @apply px-4 py-3 text-sm align-top; }
 }
-@font-face{font-family:Syne;src:url('/syne.ttf') format('truetype');font-weight:400 800;font-display:swap}
 :root{
   color-scheme:light;--base:#fff;--well:#effaf3;--ink:#0f1a14;--muted:#405b56;--line:#dce8e3;--primary:#0f7d6b;--hover:#095c50;
   --card:10px;--control:8px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px
 }
-body{background:#f6f8f7;color:var(--ink);font-family:Syne,sans-serif;font-weight:500}
-h1,h2,h3,h4{font-weight:700!important;letter-spacing:-.035em;overflow-wrap:anywhere}
+body{background:#f6f8f7;color:var(--ink);font-weight:400;line-height:1.55}
+h1,h2,h3,h4{font-weight:700!important;letter-spacing:-.022em;overflow-wrap:anywhere}
 .intro{background:#e7f5ef;border-bottom:1px solid var(--line);margin-bottom:var(--s8)}
 .intro-layout{display:grid;gap:var(--s8);align-items:center;padding-block:clamp(32px,5vw,80px)}
-.intro h1{color:#103c35;font-size:clamp(32px,4.3vw,64px);max-width:17ch;line-height:1.06}
+.intro h1{color:#103c35;font-size:clamp(32px,3.8vw,54px);max-width:21ch;line-height:1.15}
 .intro form,.booking-guide{background:var(--base);border:1px solid var(--line);border-radius:var(--card);box-shadow:none}
 .intro form:focus-within{outline:2px solid var(--ink)}
 .intro input{min-width:0}
@@ -72,18 +73,25 @@ footer .brand-accent{color:inherit}
 .clinic-scene strong{display:block;font-size:clamp(17px,1.6vw,24px);line-height:1.25}
 .clinic-scene button{position:absolute;right:12px;top:12px;background:var(--base);color:var(--primary);width:44px;height:44px;display:grid;place-items:center}
 .clinic-scene a:focus-visible{outline-offset:-5px}
-.specialties{margin-bottom:48px}
-.specialties>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
-.specialties a{display:flex;align-items:center;gap:8px;padding:12px;flex-direction:column;border:1px solid var(--line);border-radius:var(--card);background:var(--base);font-weight:600;font-size:14px}
+.specialties{margin-bottom:clamp(32px,4vw,56px)}
+.specialties h2{font-size:clamp(23px,2vw,30px);color:#103c35}
+.specialties p{margin:8px 0 22px;color:var(--muted);font-size:clamp(14px,1.2vw,16px)}
+.specialties>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.specialties a{display:grid;grid-template-columns:64px 1fr 20px;align-items:center;gap:16px;padding:20px;border:1px solid var(--line);border-radius:var(--card);background:white;color:var(--primary);transition:border-color .15s,background .15s}
+.specialties strong{display:block;color:#103c35;font-size:18px;line-height:1.35}
+.specialties span span{display:block;margin-top:4px;color:var(--muted);font-size:14px;line-height:1.5}
+.specialties img{width:64px;padding:8px;background:#e7f5ef;border-radius:12px}
 .specialties a:hover,.specialties a:focus-visible{background:var(--well);border-color:var(--primary)}
+@media(max-width:899px){.specialties>div{grid-template-columns:1fr;gap:10px}.specialties a{grid-template-columns:48px 1fr 18px;padding:14px;gap:12px}.specialties img{width:48px;padding:4px}.specialties strong{font-size:16px}}
+@media(max-width:360px){.specialties a{grid-template-columns:40px 1fr 16px;gap:8px;padding:12px}}
 .care-tilt.tilted-card{user-select:text;align-items:stretch}
 .care-tilt .tilted-card__front{position:relative;overflow:visible;height:100%}
 .care-tilt article{transform:none}
-@media(min-width:700px){.specialties>div{grid-template-columns:repeat(6,minmax(0,1fr))}.booking-guide ol{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}}
+@media(min-width:700px){.booking-guide ol{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}}
 @media(min-width:900px){.clinic-scene a{display:grid;grid-template-columns:1fr auto;padding:24px}.clinic-scene img{width:clamp(200px,18vw,256px);grid-column:1/-1;justify-self:center}.intro-layout{padding-block:48px}}
 @media(max-width:899px),(prefers-reduced-motion:reduce){.clinic-scene button,.clinic-waves{display:none}.care-tilt .tilted-card__body{transform:none!important}}
 
-.clinic-scene img,.specialties img{filter:grayscale(1) sepia(.52) hue-rotate(110deg) saturate(1.85) drop-shadow(0 5px 5px #063f361a)}
+.clinic-scene img,.specialties img{filter:grayscale(1) sepia(.45) hue-rotate(105deg) saturate(1.35) contrast(1.12) drop-shadow(0 5px 5px #063f361a)}
 
 /* Portal controls share the public theme. Status badges retain their meanings. */
 .portal{--deep:#085b4b;--pale:#e5f5ed;--outline:#cbe2d8;color:var(--ink);background:#f4faf7;min-height:70vh}
