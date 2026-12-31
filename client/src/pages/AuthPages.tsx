@@ -11,7 +11,7 @@ import { useIsAppMode } from '../lib/appMode';
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   const appMode = useIsAppMode();
   return (
-    <div className={`flex items-center justify-center bg-gradient-to-br from-sehat-50 via-white to-sehat-100 px-4 py-10 ${appMode ? 'min-h-full' : 'min-h-[calc(100vh-4rem)]'}`}>
+    <div className={`flex items-center justify-center bg-gray-50 px-4 py-10 ${appMode ? 'min-h-full' : 'min-h-[calc(100vh-4rem)]'}`}>
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center"><Logo /></div>
         <div className="card p-7">

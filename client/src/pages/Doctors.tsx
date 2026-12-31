@@ -1,3 +1,5 @@
+import {lazy,Suspense} from 'react';
+const CountUp=lazy(()=>import('../components/CountUp'));
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Award, Building2, Clock, GraduationCap, MapPin, Phone, Search, Scissors, Stethoscope } from 'lucide-react';
@@ -94,7 +96,7 @@ export function FindDoctors() {
         <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint="Try a different name, specialization or hospital." /></div>
       ) : (
         <>
-          <p className="mb-4 text-sm text-ink-500">{list.data!.doctors.length} doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
+          <p className="mb-4 text-sm text-ink-500"><Suspense fallback={list.data!.doctors.length}><CountUp to={list.data!.doctors.length} duration={0.22} /></Suspense> doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         </>
       )}

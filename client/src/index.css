@@ -1,12 +1,10 @@
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/plus-jakarta-sans';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   html { scroll-behavior: smooth; }
-  body { @apply bg-[#f6f8f7] font-sans text-ink-900 antialiased; }
+  body { @apply bg-white font-sans text-ink-900 antialiased; }
   h1, h2, h3, h4 { @apply font-display tracking-tight; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-sehat-500; }
 }
@@ -23,3 +21,99 @@
   .th { @apply whitespace-nowrap bg-gray-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500; }
   .td { @apply px-4 py-3 text-sm align-top; }
 }
+@font-face{font-family:Syne;src:url('/syne.ttf') format('truetype');font-weight:400 800;font-display:swap}
+:root{
+  color-scheme:light;--base:#fff;--well:#effaf3;--ink:#0f1a14;--muted:#405b56;--line:#dce8e3;--primary:#0f7d6b;--hover:#095c50;
+  --card:10px;--control:8px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px
+}
+body{background:#f6f8f7;color:var(--ink);font-family:Syne,sans-serif;font-weight:500}
+h1,h2,h3,h4{font-weight:700!important;letter-spacing:-.035em;overflow-wrap:anywhere}
+.intro{background:#e7f5ef;border-bottom:1px solid var(--line);margin-bottom:var(--s8)}
+.intro-layout{display:grid;gap:var(--s8);align-items:center;padding-block:clamp(32px,5vw,80px)}
+.intro h1{color:#103c35;font-size:clamp(32px,4.3vw,64px);max-width:17ch;line-height:1.06}
+.intro form,.booking-guide{background:var(--base);border:1px solid var(--line);border-radius:var(--card);box-shadow:none}
+.intro form:focus-within{outline:2px solid var(--ink)}
+.intro input{min-width:0}
+.booking-guide{padding:var(--s6)}
+.booking-guide li{display:flex;gap:var(--s4);padding-block:var(--s4);border-top:1px solid var(--line)}
+.booking-guide ol{margin-top:var(--s4)}
+.booking-guide svg{flex:none;color:var(--primary)}
+.booking-guide p{color:var(--muted)}
+@media(min-width:900px){.intro-layout{grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr)}}
+.card{background:var(--base);border:1px solid var(--line);border-radius:var(--card);box-shadow:none}
+.input,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger,button:not(.pill-nav *){border-radius:var(--control)}
+.input,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger{min-height:44px}
+.input{background:var(--base);color:var(--ink);border-color:var(--muted);font-size:16px}
+.btn-primary{background:var(--primary);color:white}
+.btn-secondary{border-color:var(--line)}
+.btn-primary:hover{background:var(--hover)}
+.btn-secondary:hover,.btn-ghost:hover,a.card:hover{background:var(--well)}
+.grid>*{min-width:0}
+.th,.td{border-color:var(--line);padding:var(--s3) var(--s4)}
+.th{background:var(--well)}
+tr:hover .td{background:var(--well)}
+:focus-visible{outline:2px solid currentColor!important;outline-offset:3px}
+@media(max-width:480px){.booking-guide{padding:var(--s4)}.intro form{padding:var(--s3)}.card{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.pill-nav{--pn-tile:transparent!important;--pn-tile-rim:none!important;--pn-pill-shadow:none!important;--pn-shadow:none!important}
+.pill-nav a{min-height:44px;font-size:14px;border-radius:8px!important}
+.pill-nav a[aria-current="page"]{background:var(--primary);color:var(--base)}
+.pill-nav a:not([aria-current]):hover{background:var(--well)}
+
+footer .brand-accent{color:inherit}
+@media(max-width:479px){header .font-display{font-size:18px}header img{width:28px;height:28px}}
+
+.clinic-scene{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--card);background:var(--primary);color:white}
+.clinic-waves{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.clinic-scene a{display:flex;align-items:center;gap:16px;padding:16px;background:linear-gradient(transparent 40%,#063f36 98%)}
+.clinic-scene img{width:72px;filter:drop-shadow(0 12px 12px #053c342b)}
+.clinic-scene a>span{flex:1;font-size:14px}
+.clinic-scene strong{display:block;font-size:clamp(17px,1.6vw,24px);line-height:1.25}
+.clinic-scene button{position:absolute;right:12px;top:12px;background:var(--base);color:var(--primary);width:44px;height:44px;display:grid;place-items:center}
+.clinic-scene a:focus-visible{outline-offset:-5px}
+.specialties{margin-bottom:48px}
+.specialties>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.specialties a{display:flex;align-items:center;gap:8px;padding:12px;flex-direction:column;border:1px solid var(--line);border-radius:var(--card);background:var(--base);font-weight:600;font-size:14px}
+.specialties a:hover,.specialties a:focus-visible{background:var(--well);border-color:var(--primary)}
+.care-tilt.tilted-card{user-select:text;align-items:stretch}
+.care-tilt .tilted-card__front{position:relative;overflow:visible;height:100%}
+.care-tilt article{transform:none}
+@media(min-width:700px){.specialties>div{grid-template-columns:repeat(6,minmax(0,1fr))}.booking-guide ol{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}}
+@media(min-width:900px){.clinic-scene a{display:grid;grid-template-columns:1fr auto;padding:24px}.clinic-scene img{width:clamp(200px,18vw,256px);grid-column:1/-1;justify-self:center}.intro-layout{padding-block:48px}}
+@media(max-width:899px),(prefers-reduced-motion:reduce){.clinic-scene button,.clinic-waves{display:none}.care-tilt .tilted-card__body{transform:none!important}}
+
+.clinic-scene img,.specialties img{filter:grayscale(1) sepia(.52) hue-rotate(110deg) saturate(1.85) drop-shadow(0 5px 5px #063f361a)}
+
+/* Portal controls share the public theme. Status badges retain their meanings. */
+.portal{--deep:#085b4b;--pale:#e5f5ed;--outline:#cbe2d8;color:var(--ink);background:#f4faf7;min-height:70vh}
+.portal .portal-heading,.portal-identity{background:var(--deep);color:white;padding:var(--s6);border-radius:var(--card)}
+.portal .portal-heading>div:first-child{min-width:0;flex:1 1 260px}
+.portal .portal-heading p,.portal-identity .text-sehat-100{color:#dcf8eb}
+.portal .portal-heading :is(.btn-primary,.btn-secondary){background:white;color:var(--deep);border:1px solid white}
+.portal .portal-heading :is(.btn-primary,.btn-secondary):hover{background:var(--pale)}
+.portal .portal-tabs{flex-wrap:wrap;gap:4px;padding:8px;margin:0 0 16px;border:1px solid var(--outline);background:white;border-radius:var(--card)}
+.portal .portal-tabs button{min-height:44px;padding:8px 12px;color:var(--deep);border-radius:var(--control);max-width:100%;overflow-wrap:anywhere}
+.portal .portal-tabs button:hover{background:var(--pale)}
+.portal .portal-tabs button[aria-selected=true]{background:var(--primary);color:white}
+.portal .card{border-color:var(--outline)}
+.portal .card h2,.portal .card h3{color:var(--deep)}
+.portal .portal-stat{padding:16px;gap:12px}
+.portal .portal-stat>div:first-child:has(svg){background:var(--pale);color:var(--deep)}
+.portal .portal-stat .truncate{font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.portal .portal-identity{border-radius:0 0 12px 12px}
+.portal .portal-tile{padding:16px 8px;gap:12px}
+.portal .portal-tile>span{background:var(--pale);color:var(--deep)}
+.portal :is(a,button):hover .portal-tile{border-color:var(--primary);background:var(--well)}
+.portal .th{color:var(--deep);background:var(--pale)}
+.portal .td{font-variant-numeric:tabular-nums}
+.portal :is(input:not([type=checkbox],[type=radio],[type=file]),select,.btn-secondary,.btn-primary){min-height:44px}
+.portal .card:has(>table){overflow-x:auto}
+@media(max-width:600px){
+.portal .portal-heading{padding:16px}
+.portal .portal-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.portal .portal-tabs button{font-size:13px;text-align:left;padding:8px;gap:4px}
+.portal .grid:has(>a .portal-tile),.portal .grid:has(>button .portal-tile){grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.portal .portal-tile .text-\[11px\]{font-size:12px}
+}
+@media print{.portal .portal-tabs{display:none}.portal .portal-heading,.portal .portal-heading p{color:var(--ink);background:white}}

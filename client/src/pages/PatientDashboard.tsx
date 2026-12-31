@@ -14,7 +14,7 @@ import { RefChips } from '../components/RefChips';
 import { HeroHeader } from '../components/HeroHeader';
 import { HomeTile } from '../components/HomeTile';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, useLoad } from '../components/ui';
-import { fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
+import { karachiDate, fmtDate, fmtDateTime, fmtRange, fmtTime, rs } from '../lib/format';
 
 type Tab = 'home' | 'support' | 'queue' | 'appointments' | 'payments' | 'refunds' | 'prescriptions' | 'subscription' | 'profile' | 'chat';
 
@@ -26,6 +26,10 @@ export default function PatientDashboard() {
   const profile = useLoad(() => api.get<{ profile: any; subscription: any }>('/patient/profile'));
   const p = profile.data?.profile;
 
+  if (!p && !profile.loading && appMode && tab === 'home') return (
+    <div className="card m-4 p-5"><p role="alert">{profile.error || 'Patient profile unavailable.'}</p>
+      <button className="btn-secondary mt-4" onClick={profile.reload}>Retry</button></div>
+  );
   if (appMode && tab === 'home') {
     return <PatientHome profile={p} subscription={profile.data?.subscription} onNavigate={setTab} />;
   }
@@ -34,7 +38,7 @@ export default function PatientDashboard() {
     <Container className={appMode ? 'py-4' : 'py-8'}>
       {!appMode && (
         <>
-          <PageHeader title={`Hello, ${p?.fullName?.split(' ')[0] ?? ''}`} subtitle="Manage your appointments, tokens, payments and prescriptions." action={<Link to="/doctors" className="btn-primary">Book new appointment</Link>} />
+          <PageHeader title={p ? `Hello, ${p.fullName.split(' ')[0]}` : 'Patient portal'} subtitle="Manage your appointments, tokens, payments and prescriptions." action={<Link to="/doctors" className="btn-primary">Book new appointment</Link>} />
           {p && (
             <div className="card mb-6 flex flex-wrap items-center gap-4 p-5">
               <Avatar src={p.profilePicture} name={p.fullName} size={56} />
@@ -72,6 +76,10 @@ export default function PatientDashboard() {
 
 function PatientHome({ profile: p, subscription, onNavigate }: { profile: any; subscription: any; onNavigate: (t: Tab) => void }) {
   const live = usePoll(() => api.get<{ today: string; items: Tracker[]; upcomingLater: number }>('/patient/queue'), 15000);
+  const visits = useLoad(() => api.get<{appointments: {id:number;date:string;time:string;endTime:string;status:string;doctorName:string;hospitalName:string}[]}>('/patient/appointments'));
+  const todayKey = karachiDate();
+  const next = visits.data?.appointments.filter(a=>a.status==='confirmed' && a.date>todayKey)
+    .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];
   if (!p) return <Spinner />;
   const today = live.data?.items ?? [];
   return (
@@ -90,14 +98,22 @@ function PatientHome({ profile: p, subscription, onNavigate }: { profile: any; s
             ))}
           </section>
         )}
-        <section className="grid grid-cols-3 gap-3">
+        {next && <section className="card p-4">
+          <h2 className="font-bold">Next confirmed visit</h2>
+          <p className="mt-2 font-semibold">{next.doctorName}</p>
+          <p className="text-sm">{next.hospitalName}</p>
+          <p className="my-2 text-sm">{fmtDate(next.date)} · {fmtRange(next.time,next.endTime)}</p>
+          <Link className="btn-secondary" to={`/booking/${next.id}`}>View appointment</Link>
+        </section>}
+        <Link className="btn-primary w-full" to="/doctors"><CalendarCheck size={18}/> Book an appointment</Link>
+        <section className="grid grid-cols-2 gap-3">
           <HomeTile icon={CalendarCheck} label="Bookings" hint="QR & queue" tone="green" onClick={() => onNavigate('appointments')} />
           <HomeTile icon={MessageSquare} label="Chat" hint="Your doctor" tone="light" onClick={() => onNavigate('chat')} />
           <HomeTile icon={CreditCard} label="Payments" hint="& receipts" tone="light" onClick={() => onNavigate('payments')} />
           <HomeTile icon={Pill} label="Prescriptions" hint="From doctors" tone="light" onClick={() => onNavigate('prescriptions')} />
           <HomeTile icon={RotateCcw} label="Refunds" hint="& contact us" tone="light" onClick={() => onNavigate('refunds')} />
           <HomeTile icon={Crown} label="Subscription" hint="Plans" tone="light" onClick={() => onNavigate('subscription')} />
-          <HomeTile icon={CalendarCheck} label="Book new" hint="Find a doctor" tone="green" to="/doctors" />
+
         </section>
       </div>
     </div>

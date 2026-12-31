@@ -25,8 +25,8 @@ export default function HospitalDashboard() {
   if(loading || error || !data) return <Container className="py-10"><p role="status">{loading?'Loading hospital…':error||'No hospital assigned'}</p>
     {!loading && <button className="btn-secondary" onClick={reload}>Retry</button>}</Container>;
   return <Container className="py-8">
-    <div className="flex items-center justify-between gap-4">
-      <div><p className="text-sm font-semibold text-emerald-700">Hospital administration</p><h1 className="text-3xl font-bold">{data.name}</h1></div>
+    <div className="portal-heading flex flex-wrap items-center justify-between gap-4">
+      <div><p className="text-sm font-semibold text-white">Hospital administration</p><h1 className="text-3xl font-bold">{data.name}</h1></div>
       <button className="btn-secondary" onClick={reload} disabled={busy}>Refresh</button>
     </div>
     <p role="status" className="my-3">{notice}</p>

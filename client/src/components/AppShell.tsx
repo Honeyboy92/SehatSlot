@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const customHeader = hasCustomHeader(loc.pathname, loc.search);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f6f8f7]">
+    <div className="flex min-h-screen flex-col bg-white">
       {!customHeader && (
         <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-gray-100 bg-white px-3" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           {!isRoot ? (
@@ -32,13 +32,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex shrink-0 items-center">{user && <NotificationBell />}</div>
         </header>
       )}
-      <main className="flex-1 pb-20">{children}</main>
+      <main className="flex-1 pb-[calc(104px+env(safe-area-inset-bottom))]">{children}</main>
       {tabs && (() => {
         const renderTab = (t: AppTab) => {
           const active = loc.pathname === t.to.split('?')[0] && t.match(loc.search);
           const Icon = t.icon;
           return (
-            <Link key={t.to} to={t.to} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${active ? 'text-sehat-700' : 'text-ink-400'}`}>
+            <Link key={t.to} to={t.to} className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[10px] min-[370px]:text-[11px] font-medium ${active ? 'text-sehat-700' : 'text-ink-500'}`}>
               <Icon className="h-5 w-5" strokeWidth={active ? 2.5 : 2} />
               {t.label}
             </Link>
@@ -49,21 +49,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         const left = fab ? tabs.slice(0, mid) : tabs;
         const right = fab ? tabs.slice(mid) : [];
         return (
-          <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-gray-100 bg-white pb-[env(safe-area-inset-bottom)] relative" aria-label="Main">
+          <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-gray-100 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Main">
             {left.map(renderTab)}
-            {fab && <div className="flex-1" aria-hidden />}
-            {right.map(renderTab)}
-            {fab && (
+            {fab && <div className="relative w-12 shrink-0">{(
               fab.kind === 'scanner' ? (
-                <Link to="/reception?tab=checkin" aria-label="Scan QR" className="absolute left-1/2 top-0 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-white">
+                <Link to="/reception?tab=checkin" aria-label="Scan QR" className="absolute left-1/2 top-0 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-white">
                   <fab.icon className="h-6 w-6" strokeWidth={2.25} />
                 </Link>
               ) : (
-                <button onClick={() => setQrOpen(true)} aria-label="My appointment QR" className="absolute left-1/2 top-0 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-white">
+                <button onClick={() => setQrOpen(true)} aria-label="My appointment QR" className="absolute left-1/2 top-0 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-white">
                   <fab.icon className="h-6 w-6" strokeWidth={2.25} />
                 </button>
               )
-            )}
+            )}</div>}
+            {right.map(renderTab)}
           </nav>
         );
       })()}

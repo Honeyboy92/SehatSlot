@@ -109,7 +109,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; icon?: ReactNode; count?: number }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist">
+    <div className="portal-tabs -mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Sections">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -130,7 +130,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
 export function StatCard({ label, value, icon, tone = 'green' }: { label: string; value: ReactNode; icon?: ReactNode; tone?: 'green' | 'amber' | 'blue' | 'red' | 'slate' }) {
   const t = { green: 'bg-sehat-50 text-sehat-700', amber: 'bg-amber-50 text-amber-700', blue: 'bg-blue-50 text-blue-700', red: 'bg-red-50 text-red-700', slate: 'bg-slate-100 text-slate-700' }[tone];
   return (
-    <div className="card flex items-center gap-4 p-5">
+    <div className="card portal-stat flex items-center gap-4 p-5">
       {icon && <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t}`}>{icon}</div>}
       <div className="min-w-0">
         <div className="truncate font-display text-2xl font-bold">{value}</div>
@@ -141,7 +141,7 @@ export function StatCard({ label, value, icon, tone = 'green' }: { label: string
 }
 
 export const Table = ({ head, children }: { head: string[]; children: ReactNode }) => (
-  <div className="overflow-x-auto">
+  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={head.join(", ")}>
     <table className="min-w-full divide-y divide-gray-100">
       <thead><tr>{head.map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
       <tbody className="divide-y divide-gray-50">{children}</tbody>
@@ -151,7 +151,7 @@ export const Table = ({ head, children }: { head: string[]; children: ReactNode 
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="portal-heading mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-2xl font-extrabold sm:text-3xl">{title}</h1>
         {subtitle && <p className="mt-1 text-ink-500">{subtitle}</p>}

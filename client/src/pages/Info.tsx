@@ -38,24 +38,25 @@ export function About() {
             ))}
           </div>
         </div>
-        <aside className="lg:col-span-2">
-          <div className="card overflow-hidden text-center">
-            <div className="bg-gradient-to-b from-sehat-50 to-white px-6 pb-4 pt-8">
-              {photo ? (
-                <img src={photo} alt="Muhammad Muneeb, founder of SehatSlot" className="mx-auto h-48 w-48 rounded-3xl object-cover shadow-lg ring-4 ring-white" />
-              ) : (
-                <div className="flex justify-center"><Avatar name="Muhammad Muneeb" size={192} /></div>
-              )}
-            </div>
-            <div className="px-6 pb-8">
-              {/* Founder name tag: dark red */}
-              <div className="mx-auto -mt-1 inline-block rounded-lg bg-red-900 px-5 py-2 shadow-md">
-                <div className="font-display text-lg font-bold tracking-wide text-white">Muhammad Muneeb</div>
-                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-red-200">Founder</div>
-              </div>
-              <p className="mt-5 text-sm leading-relaxed text-ink-500">Founder of SehatSlot, building simpler hospital appointments and token management for the people of Karachi.</p>
-            </div>
+        <aside className="lg:col-span-2" aria-labelledby="team-heading">
+          <h2 id="team-heading" className="mb-4 text-2xl">Our team</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            {[
+              {name: 'Muhammad Muneeb', role: 'Founder', image: photo},
+              {name: 'Syed Abdullah', role: 'Manager', image: null},
+            ].map(({name, role, image}) => (
+              <article key={name} className="card flex items-center gap-4 p-4">
+                <div className="shrink-0">
+                  {image ? <img src={image} alt="" className="h-16 w-16 rounded-full object-cover" /> : <Avatar name={name} size={64} />}
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">{name}</h3>
+                  <p className="mt-1 text-sm font-semibold text-sehat-700">{role}</p>
+                </div>
+              </article>
+            ))}
           </div>
+          <p className="mt-4 text-sm leading-relaxed text-ink-500">Muhammad Muneeb founded SehatSlot to simplify hospital appointments and token management for people across Karachi.</p>
         </aside>
       </Container>
     </>

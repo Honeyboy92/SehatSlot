@@ -10,8 +10,8 @@ export function RefChips({ items }: { items: Array<{ label: string; value?: stri
   return (
     <div className="flex flex-wrap gap-1.5">
       {visible.map((i) => (
-        <span key={i.label} className="inline-flex items-center gap-1 rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-ink-600">
-          <span className="font-medium text-ink-400">{i.label}</span>
+        <span key={i.label} className="inline-flex items-center gap-1 rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-ink-700">
+          <span className="font-medium text-ink-500">{i.label}</span>
           <span className="font-mono font-semibold text-ink-700">{i.value}</span>
         </span>
       ))}

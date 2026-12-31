@@ -1,3 +1,4 @@
+import PillNav from './PillNav';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bot, LogOut, Menu, Send, X, LayoutDashboard } from 'lucide-react';
@@ -32,13 +33,11 @@ function Navbar() {
     `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-sehat-50 text-sehat-700' : 'text-ink-700 hover:bg-gray-100'}`;
 
   return (
-    <header className="print:hidden sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur">
+    <header className="print:hidden sticky top-0 z-40 border-b border-gray-100 bg-white">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link to="/" aria-label="SehatSlot home"><Logo /></Link>
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
-          {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={cls}>{l.label}</NavLink>)}
-        </nav>
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="hidden xl:flex"><PillNav items={links.map(l=>({href:l.to,label:l.label}))} ariaLabel="Main" activeHref={loc.pathname} surface="none" size="sm" collapse="never" intro={false} itemStyle="plain" hoverEffect="none" indicator="pill" highlightColor="var(--primary)" highlightTextColor="var(--base)" textColor="var(--ink)" onItemClick={(item,_,e)=>{if(item.href && !e.ctrlKey && !e.metaKey && !e.shiftKey){ e.preventDefault();nav(item.href) }}} /></div>
+        <div className="hidden items-center gap-2 xl:flex">
           {user ? (
             <>
               <Link to={dashboardPath(user.role)} className="btn-secondary !py-2"><LayoutDashboard className="h-4 w-4" /> Dashboard</Link>
@@ -53,7 +52,7 @@ function Navbar() {
             </>
           )}
         </div>
-        <div className="flex items-center gap-1 lg:hidden">
+        <div className="flex items-center gap-1 xl:hidden">
           {user?.role === 'patient' && <NotificationBell />}
           <button className="btn-ghost !p-2" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
@@ -61,7 +60,7 @@ function Navbar() {
         </div>
       </div>
       {open && (
-        <div className="border-t border-gray-100 bg-white px-4 pb-4 pt-2 lg:hidden">
+        <div className="border-t border-gray-100 bg-white px-4 pb-4 pt-2 xl:hidden">
           <nav className="flex flex-col gap-1" aria-label="Mobile">
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={cls}>{l.label}</NavLink>)}
           </nav>
@@ -192,18 +191,19 @@ export function Layout() {
   const appMode = useIsAppMode();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
-  if (appMode) {
+  const portal = /^\/(patient|doctor|accountant|reception|refunds|hospital-admin|founder)\/?$/.test(pathname)
+  if (appMode && (user || window.Capacitor?.isNativePlatform?.())) {
     // App mode opens straight to Login/Register when signed out, instead of the marketing Home page -
     // there is no footer or desktop navbar inside the native app shell.
     if (loading) return <div className="flex min-h-screen items-center justify-center"><Spinner /></div>;
     if (!user && MARKETING_PATHS.includes(pathname)) return <Navigate to="/login" replace />;
-    return <AppShell><Outlet /></AppShell>;
+    return <AppShell><div className={portal ? "portal" : ""}><Outlet /></div></AppShell>;
   }
 
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
-      <main className="flex-1"><Outlet /></main>
+      <main className={portal ? 'portal flex-1' : 'flex-1'}><Outlet /></main>
       <Footer />
       <AssistantWidget />
     </div>

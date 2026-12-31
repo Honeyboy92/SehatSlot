@@ -12,10 +12,8 @@ export default {
         },
         ink: { 900: '#0f1a14', 700: '#2c3a32', 500: '#5b6b62', 300: '#a3afa8' },
       },
-      fontFamily: {
-        sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
-        display: ['"Plus Jakarta Sans Variable"', '"Inter Variable"', 'system-ui', 'sans-serif'],
-      },
+      fontFamily: {sans:['Syne','sans-serif'],display:['Syne','sans-serif']},
+      borderRadius:{lg:'8px',xl:'10px','2xl':'10px','3xl':'10px'},
       boxShadow: {
         card: '0 1px 2px rgba(15,26,20,.04), 0 8px 24px -12px rgba(15,26,20,.12)',
       },
