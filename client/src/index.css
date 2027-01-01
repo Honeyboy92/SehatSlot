@@ -171,15 +171,15 @@ footer .brand-accent{color:inherit}
 }
 
 /* Square tiles can grow for zoomed text and unusually long records. */
-.specialties>div,.care-actions,.team-tiles {
+.specialties>div,.team-tiles {
   grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
 }
-.care-actions,.team-tiles {max-width:480px;margin-inline:auto}
-.care-actions a,.team-tiles article,.clinic-tile {
+.team-tiles {max-width:480px;margin-inline:auto}
+.team-tiles article,.clinic-tile {
   flex-direction:column;justify-content:center;text-align:center;align-items:center;gap:10px;
 }
-.care-actions span {flex:none}
-.specialties a,.care-actions a,.team-tiles article,.mission-tiles .card,
+.care-actions span {min-width:0}
+.specialties a,.team-tiles article,.mission-tiles .card,
 .clinic-tile,.doctor-summary,.hospital-summary,.plan-list>.card,.portal .portal-tile {
   aspect-ratio:1;width:100%;height:auto;align-self:start;overflow-wrap:anywhere;
 }
@@ -210,7 +210,7 @@ footer .brand-accent{color:inherit}
 @media(min-width:640px){.specialties>div{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1180px){.specialties>div{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:480px){
-  .specialties a,.care-actions a,.team-tiles article {padding:10px;gap:5px}
+  .specialties a,.team-tiles article {padding:10px;gap:5px}
   .team-tiles article>.shrink-0>* {width:44px!important;height:44px!important;font-size:16px!important}
   .specialties strong,.care-actions strong {font-size:15px}
   .specialties a>span,.specialties small,.care-actions span {font-size:13px;line-height:1.3}
