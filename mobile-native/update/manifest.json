@@ -1,10 +1,10 @@
 {
-  "versionCode": 27,
-  "versionName": "0.12.0-rc11",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-pulse-27/SehatSlot-27.apk",
-  "releaseNotes": "New pulse logo on login and dashboard, plus a matching launcher icon. Optional QA update. Install over your existing compatible app.",
+  "versionCode": 28,
+  "versionName": "0.12.0-rc12",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-ux-28/SehatSlot-28.apk",
+  "releaseNotes": "Doctor search now waits for you to finish typing, ignores outdated results and shows the number of matches. Reset filters in one tap.",
   "mandatory": false,
   "minSupportedVersionCode": 1,
-  "sha256": "12480b04124c6d8bfb8fb13e6e21729dd18d908995b1c86266b3b6a327e07546",
+  "sha256": "675cfd7c38f3b180dd9da2dc3777e1029088c8e6018f83c5babe7095ef03ca03",
   "packageName": "com.sehatslot.app"
 }
