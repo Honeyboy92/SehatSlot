@@ -170,30 +170,55 @@ footer .brand-accent{color:inherit}
   .windows-app .portal > .max-w-7xl > .portal-tabs button {justify-content:flex-start;white-space:normal;text-align:left}
 }
 
-/* Compact, content-sized cards. */
-.specialties a {padding:16px 18px;gap:5px}
-.specialties small {padding-top:3px}
-.specialties a>span {max-width:none}
-.hospital-summary {display:grid;grid-template-columns:clamp(76px,23%,150px) minmax(0,1fr)}
-.hospital-summary> :first-child {height:100%;min-height:112px;width:100%;object-fit:cover}
-.hospital-summary> :last-child {padding:14px;overflow-wrap:anywhere}
-.hospital-summary h3 {line-height:1.3}
-.doctor-summary {container-type:inline-size}
-@container (min-width:450px){
-  .doctor-summary>div:nth-child(2){display:grid;grid-template-columns:1fr 1.3fr;gap:6px 14px;align-items:start}
-  .doctor-summary>div:nth-child(2)>div{margin:0}
-  .doctor-summary>div:nth-child(2)>div:last-child{grid-column:2;grid-row:1/3}
+/* Square tiles can grow for zoomed text and unusually long records. */
+.specialties>div,.care-actions,.team-tiles {
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
 }
-.portal .portal-tile {flex-direction:row;text-align:left;padding:14px;gap:10px}
-.portal .portal-tile>span {flex-shrink:0}
-@media(max-width:560px){
-  .portal .grid:has(> :is(a,button) .portal-tile){grid-template-columns:1fr;gap:9px}
-  .hospital-summary>div:last-child>div:first-child{flex-wrap:wrap}
+.care-actions,.team-tiles {max-width:480px;margin-inline:auto}
+.care-actions a,.team-tiles article,.clinic-tile {
+  flex-direction:column;justify-content:center;text-align:center;align-items:center;gap:10px;
 }
-@media(min-width:720px){
-  .plan-list>div {display:grid;grid-template-columns:minmax(200px,1fr) 1.4fr;gap:8px 24px;align-items:center;padding:20px}
-  .plan-list>div>* {grid-column:1;margin-top:0}
-  .plan-list>div>ul {grid-column:2;grid-row:1/6}
+.care-actions span {flex:none}
+.specialties a,.care-actions a,.team-tiles article,.mission-tiles .card,
+.clinic-tile,.doctor-summary,.hospital-summary,.plan-list>.card,.portal .portal-tile {
+  aspect-ratio:1;width:100%;height:auto;align-self:start;overflow-wrap:anywhere;
+}
+.specialties a {padding:16px;gap:8px;justify-content:center}
+.specialties strong {font-size:18px}
+.specialties a>span {font-size:14px;line-height:1.4}
+.specialties small {margin-top:auto;padding-top:0}
+.mission-tiles {grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.grid:has(>.doctor-summary,.hospital-summary,.clinic-tile),.plan-list {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,328px),1fr));justify-items:center;
+}
+.doctor-summary,.hospital-summary,.clinic-tile,.plan-list>.card {max-width:404px}
+.doctor-summary {justify-content:space-between}
+.doctor-summary>div:last-child {margin-top:0}
+.hospital-summary {display:flex;flex-direction:column;overflow:visible}
+.hospital-summary>:first-child {width:100%;height:auto;min-height:80px;flex:1 1 0;object-fit:cover;border-radius:10px 10px 0 0}
+.hospital-summary>:last-child {padding:16px}
+.hospital-summary>div:last-child>div:first-child {flex-wrap:wrap}
+.clinic-tile>div:last-child {max-width:100%}
+.clinic-tile>:first-child {width:100%;height:54%}
+.plan-list>.card {padding:18px}
+.plan-list ul {margin-top:12px}
+.plan-list a {margin-top:14px}
+.portal .grid:has(>a .portal-tile),.portal .grid:has(>button .portal-tile) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));gap:12px;
+}
+.portal .portal-tile {justify-content:center;padding:10px;gap:8px}
+@media(min-width:640px){.specialties>div{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1180px){.specialties>div{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:480px){
+  .specialties a,.care-actions a,.team-tiles article {padding:10px;gap:5px}
+  .team-tiles article>.shrink-0>* {width:44px!important;height:44px!important;font-size:16px!important}
+  .specialties strong,.care-actions strong {font-size:15px}
+  .specialties a>span,.specialties small,.care-actions span {font-size:13px;line-height:1.3}
+  .care-actions svg:first-child {width:32px;height:32px;padding:6px}
+  .care-actions svg:last-child {width:16px;height:16px}
+  .mission-tiles {grid-template-columns:1fr;justify-items:center}
+  .mission-tiles .card {max-width:220px}
+  .portal .grid:has(>a .portal-tile),.portal .grid:has(>button .portal-tile){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 :is(.card,.specialties a,.care-actions a,.plan-list>div,.token-sales){min-width:0;transition:transform .16s ease,box-shadow .2s,border-color .2s}
 @media(hover:hover) and (pointer:fine){

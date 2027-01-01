@@ -1,11 +1,11 @@
 import ClinicScene from '../components/ClinicScene';
 const specialties = [
-  ['Cardiology','anatomical_heart',/cardio|heart/i,'Cardiologists assess heart rhythm, blood pressure and circulation.'],
-  ['Dentistry','tooth',/dent/i,'Dentists treat tooth pain and gum problems and provide routine dental care.'],
-  ['Neurology','brain',/neuro/i,'Neurologists investigate recurring headaches, migraines and nerve problems.'],
-  ['Eye care','eye',/ophthalm|eye/i,'Eye specialists check your vision and treat irritation and cataracts.'],
-  ['Orthopedics','bone',/ortho/i,'Orthopedic doctors help with joint pain, fractures and sports injuries.'],
-  ['Pulmonology','lungs',/pulmon|respiratory/i,'Lung specialists assess persistent coughs, asthma and breathing difficulties.']
+  ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
+  ['Dentistry','tooth',/dent/i,'Tooth pain and gum care.'],
+  ['Neurology','brain',/neuro/i,'Migraines and nerve problems.'],
+  ['Eye care','eye',/ophthalm|eye/i,'Vision checks and cataracts.'],
+  ['Orthopedics','bone',/ortho/i,'Joint pain and fractures.'],
+  ['Pulmonology','lungs',/pulmon|respiratory/i,'Asthma and breathing problems.']
 ] as const;
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -61,8 +61,8 @@ export default function Home() {
       </section>
       <Container className="py-6">
         <nav className="care-actions" aria-label="Plan your visit">
-          <Link to="/hospitals"><Building2/><span><strong>Explore Karachi clinics</strong>Find hospitals and check live queues</span><ArrowRight/></Link>
-          <Link to="/doctors?surgeon=true"><Stethoscope/><span><strong>Find a surgeon</strong>Compare experience and consultation fees</span><ArrowRight/></Link>
+          <Link to="/hospitals"><Building2/><span><strong>Karachi clinics</strong>Hospitals and live queues</span><ArrowRight/></Link>
+          <Link to="/doctors?surgeon=true"><Stethoscope/><span><strong>Find a surgeon</strong>Compare fees and experience</span><ArrowRight/></Link>
         </nav>
         <section className="specialties" aria-label="Find care by specialty">
           <h2 className="text-2xl font-bold">Find care by specialty</h2>
@@ -98,7 +98,7 @@ export default function Home() {
         {hospitals.loading ? <Spinner /> : hospitals.data?.hospitals.length ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">
             {hospitals.data.hospitals.slice(0, 6).map((h) => (
-              <Link key={h.id} to={`/hospitals/${h.id}`} className="card flex min-w-0 gap-4 p-4 transition hover:shadow-lg">
+              <Link key={h.id} to={`/hospitals/${h.id}`} className="card clinic-tile flex min-w-0 gap-4 p-4 transition hover:shadow-lg">
                 {h.image ? <img src={h.image} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" /> : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-sehat-50 text-sehat-600"><Building2 className="h-8 w-8" /></div>}
                 <div className="min-w-0">
                   <h3 className="truncate font-bold">{h.name}</h3>

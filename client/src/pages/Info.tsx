@@ -24,7 +24,7 @@ export function About() {
             <h2 className="flex items-center gap-2 text-2xl font-extrabold"><Target className="h-6 w-6 text-sehat-600" /> Our mission</h2>
             <p className="mt-3 text-lg leading-relaxed text-ink-700">{config?.content.aboutMission}</p>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid mission-tiles gap-4">
             {[
               { i: Clock, t: 'Less waiting', d: 'Secure a time with your doctor instead of queuing for hours.' },
               { i: ShieldCheck, t: 'Verified tokens', d: 'Every token has a QR and a one-time verification code.' },
@@ -40,7 +40,7 @@ export function About() {
         </div>
         <aside className="lg:col-span-2" aria-labelledby="team-heading">
           <h2 id="team-heading" className="mb-4 text-2xl">Our team</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          <div className="grid team-tiles gap-4">
             {[
               {name: 'Muhammad Muneeb', role: 'Founder', image: photo},
               {name: 'Syed Abdullah', role: 'Manager', image: null},
