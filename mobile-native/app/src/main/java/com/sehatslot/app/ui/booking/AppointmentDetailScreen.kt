@@ -49,17 +49,42 @@ fun AppointmentDetailScreen(repository: BookingRepository, appointmentId: Int, o
 
                         state.token?.let { t ->
                             Spacer(Modifier.height(20.dp))
-                            Text("Your Token", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            QrImage(t.qr)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Token ${t.tokenNumber} - status ${t.tokenStatus}")
-                            t.expiresAt?.let { Text("Valid until $it", style = MaterialTheme.typography.bodySmall) }
+                            val expiry = remember(t.expiresAt) {
+                                runCatching { java.time.Instant.parse(t.expiresAt).toEpochMilli() }.getOrNull()
+                            }
+                            var now by remember(t.tokenId) { mutableLongStateOf(System.currentTimeMillis()) }
+                            LaunchedEffect(expiry, t.tokenStatus) {
+                                while (expiry != null && t.tokenStatus == "active" && now < expiry) {
+                                    kotlinx.coroutines.delay(1000)
+                                    now = System.currentTimeMillis()
+                                }
+                            }
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Token ${t.tokenNumber}", style = MaterialTheme.typography.titleLarge)
+                                    if (t.tokenStatus == "active" && expiry != null && expiry > now) {
+                                        Text("Verification code")
+                                        Text(t.verificationCode, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                        QrImage(t.qr)
+                                        val seconds = (expiry - now + 999) / 1000
+                                        Text("%02d:%02d remaining".format(seconds / 60, seconds % 60))
+                                        Text("Show this code once at reception.")
+                                    } else {
+                                        Text(when {
+                                            t.tokenStatus != "active" -> "Status: ${t.tokenStatus}"
+                                            expiry == null -> "Unable to confirm expiry."
+                                            else -> "Expired. Check Refunds for eligible requests."
+                                        })
+                                    }
+                                    TextButton(onClick = { vm.load() }) { Text("Refresh status") }
+                                }
+                            }
                         }
 
                         if (a.status == "confirmed" && state.token == null) {
                             Spacer(Modifier.height(12.dp))
-                            Text("Your token is being generated.", style = MaterialTheme.typography.bodySmall)
+                            Text("Token unavailable. Refresh to check its status.")
+                            TextButton(onClick = { vm.load() }) { Text("Retry") }
                         }
 
                         a.refundStatus?.let { rs ->

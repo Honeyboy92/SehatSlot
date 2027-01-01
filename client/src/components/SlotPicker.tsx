@@ -11,8 +11,8 @@ interface DayInfo { date: string; hasSchedule: boolean; available: number; total
 const STATE_LABEL: Record<string, string> = { booked: 'Booked', held: 'On hold', full: 'Full', blocked: 'Off', past: 'Passed' };
 
 /** Date strip + exact-time slot grid for one doctor at one hospital. All data comes from the live slot engine. */
-export function SlotPicker({ doctorId, hospitalId, date, time, onDate, onTime, reloadKey = 0 }: {
-  doctorId: number; hospitalId: number; date: string; time: string; onDate: (d: string) => void; onTime: (t: string) => void; reloadKey?: number;
+export function SlotPicker({ doctorId, hospitalId, date, time, onDate, onTime, preferredTime, reloadKey = 0 }: {
+  doctorId: number; hospitalId: number; date: string; time: string; onDate: (d: string) => void; onTime: (t: string) => void; preferredTime?: string; reloadKey?: number;
 }) {
   const days = useLoad(() => api.get<{ days: DayInfo[] }>(`/public/doctors/${doctorId}/days?hospitalId=${hospitalId}`), [doctorId, hospitalId, reloadKey]);
   const list = days.data?.days || [];
@@ -31,6 +31,9 @@ export function SlotPicker({ doctorId, hospitalId, date, time, onDate, onTime, r
   const avail = useLoad(() => (date ? api.get<Avail>(`/public/doctors/${doctorId}/availability?hospitalId=${hospitalId}&date=${date}`) : Promise.resolve(null)), [doctorId, hospitalId, date, reloadKey]);
   useEffect(() => { onTime(''); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [hospitalId, date]);
 
+  useEffect(()=>{
+    if (preferredTime && avail.data?.date===date && avail.data.slots.some(s=>s.available&&s.time===preferredTime)) onTime(preferredTime);
+  },[avail.data,date,preferredTime,onTime]);
   const groups = useMemo(() => {
     const g: Record<string, SlotInfo[]> = { Morning: [], Afternoon: [], Evening: [] };
     for (const s of avail.data?.slots || []) {
@@ -55,7 +58,7 @@ export function SlotPicker({ doctorId, hospitalId, date, time, onDate, onTime, r
               return (
                 <button key={x.date} disabled={off} onClick={() => onDate(x.date)} aria-pressed={date === x.date}
                   title={off ? (x.hasSchedule ? 'Fully booked' : 'Doctor not available') : `${x.available} slots open`}
-                  className={`flex w-16 shrink-0 flex-col items-center rounded-xl border py-2.5 transition ${date === x.date ? 'border-sehat-600 bg-sehat-600 text-white' : off ? 'cursor-not-allowed border-gray-100 bg-gray-50 text-ink-300' : 'border-gray-200 hover:border-sehat-300'}`}>
+                  className={`flex w-16 shrink-0 flex-col items-center rounded-xl border py-2.5 transition ${date === x.date ? 'border-sehat-600 bg-sehat-600 text-white' : off ? 'cursor-not-allowed border-ink-100 bg-ink-50 text-ink-300' : 'border-ink-200 hover:border-sehat-300'}`}>
                   <span className="text-xs">{DAYS_SHORT[dt.getDay()]}</span>
                   <span className="font-display text-xl font-bold">{dt.getDate()}</span>
                   <span className="text-xs opacity-80">{dt.toLocaleString('en-GB', { month: 'short' })}</span>
@@ -86,7 +89,7 @@ export function SlotPicker({ doctorId, hospitalId, date, time, onDate, onTime, r
                   {slots.map((s) => (
                     <button key={s.time} disabled={!s.available} onClick={() => onTime(s.time)} aria-pressed={time === s.time}
                       title={s.available ? `${fmtRange(s.time, s.end)} (${s.durationMinutes} min)` : STATE_LABEL[s.state]}
-                      className={`rounded-lg border px-2 py-2 text-center transition ${time === s.time ? 'border-sehat-600 bg-sehat-600 text-white' : s.available ? 'border-gray-200 hover:border-sehat-400 hover:bg-sehat-50' : 'cursor-not-allowed border-gray-100 bg-gray-50 text-ink-300'}`}>
+                      className={`rounded-lg border px-2 py-2 text-center transition ${time === s.time ? 'border-sehat-600 bg-sehat-600 text-white' : s.available ? 'border-ink-200 hover:border-sehat-400 hover:bg-sehat-50' : 'cursor-not-allowed border-ink-100 bg-ink-50 text-ink-300'}`}>
                       <div className="text-sm font-semibold">{fmtTime(s.time)}</div>
                       <div className={`text-[11px] ${time === s.time ? 'text-white/85' : s.available ? 'text-ink-500' : ''}`}>{s.available ? `to ${fmtTime(s.end)}` : STATE_LABEL[s.state]}</div>
                     </button>

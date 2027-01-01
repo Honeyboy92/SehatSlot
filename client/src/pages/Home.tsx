@@ -1,4 +1,4 @@
-import { karachiDate } from '../lib/format';
+import { fmtTime, rs, karachiDate } from '../lib/format';
 const specialties = [
   ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
   ['Dentistry','tooth',/dent/i,'Tooth pain and gum care.'],
@@ -7,6 +7,7 @@ const specialties = [
   ['Orthopedics','bone',/ortho/i,'Joint pain and fractures.'],
   ['Pulmonology','lungs',/pulmon|respiratory/i,'Asthma and breathing problems.']
 ] as const;
+import type { SlotInfo } from '../components/SlotPicker';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Building2, CalendarCheck, CreditCard, QrCode, Search, ShieldCheck, Stethoscope } from 'lucide-react';
@@ -26,15 +27,21 @@ const steps = [
 export default function Home() {
   const { config } = useAuth();
   const nav = useNavigate();
+  const [specialty,setSpecialty]=useState('');
+  const [visit,setVisit]=useState(()=>karachiDate());
   const [term, setTerm] = useState('');
   const specs=useLoad(()=>api.get<{specializations:string[]}>('/public/specializations'));
   const best = useLoad(() => api.get<{ doctors: DoctorSummary[] }>('/public/doctors?sort=experience&limit=2'));
   const surgeons = useLoad(() => api.get<{ doctors: DoctorSummary[] }>('/public/doctors?surgeon=true&limit=4'));
   const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'));
 
-  const submit = (e: FormEvent) => {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    nav(`/doctors${term.trim() ? `?search=${encodeURIComponent(term.trim())}` : ''}`);
+    const fields = new FormData(e.currentTarget);
+    const params = new URLSearchParams();
+    if (term.trim()) params.set('search',term.trim());
+    for(const key of ['hospitalId','location']) if(fields.get(key)) params.set(key,String(fields.get(key)));
+    nav('/doctors?' + params);
   };
 
   return (
@@ -43,16 +50,24 @@ export default function Home() {
         <Container className="intro-layout">
           <div>
             <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Private clinics and hospitals</span>
-            <h1 className="mt-6">{config?.content.heroTitle || 'Find a doctor in Karachi'}</h1>
+            <h1 className="mt-6 hero-title">{config?.content.heroTitle || 'Find a doctor in Karachi'}</h1>
             <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Compare fees, see available times and book your visit before you leave home.'}</p>
-            <form onSubmit={submit} className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-xl sm:flex-row">
+            <form onSubmit={submit} className="hero-search mt-6 grid max-w-xl gap-2 p-3">
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search className="h-5 w-5 text-ink-300" />
                 <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Doctor or specialty" aria-label="Search doctors" className="w-full bg-transparent py-3 text-ink-900 placeholder:text-ink-500 focus:outline-none" />
               </div>
-              <button className="btn-primary !rounded-xl !py-3">Find doctors</button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input name="location" className="input" placeholder="Area in Karachi" aria-label="Area in Karachi"/>
+                <select name="hospitalId" className="input min-w-0" aria-label="Hospital or clinic">
+                  <option value="">All hospitals and clinics</option>
+                  {hospitals.data?.hospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}
+                </select>
+              </div>
+              <button className="btn-primary">Find doctors</button>
             </form>
           </div>
+          <div className="min-w-0">
           <form className="visit-planner" aria-label="Find appointments by date" onSubmit={event => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
@@ -70,7 +85,7 @@ export default function Home() {
                   return <label key={iso}>
                     <input className="sr-only" type="radio" name="date" value={iso}
                       aria-label={date.toLocaleDateString('en-GB', {dateStyle:'full'})}
-                      defaultChecked={i === 0} required />
+                      checked={visit===iso} onChange={()=>setVisit(iso)} required />
                     <span>{i ? date.toLocaleString('en-GB', {weekday:'short'}) : 'Today'}
                       <b>{date.getDate()}</b>{date.toLocaleString('en-GB', {month:'short'})}</span>
                   </label>;
@@ -78,7 +93,7 @@ export default function Home() {
               </div>
             </fieldset>
             <label className="block text-sm font-semibold">Specialty
-              <select name="specialty" className="input mt-1 w-full font-normal">
+              <select name="specialty" value={specialty} onChange={e=>setSpecialty(e.target.value)} className="input mt-1 w-full font-normal">
                 <option value="">All specialties</option>
                 {specs.data?.specializations.map(name => <option key={name}>{name}</option>)}
               </select>
@@ -86,6 +101,8 @@ export default function Home() {
             {specs.error && <button type="button" className="text-sm underline" onClick={specs.reload}>Retry loading specialties</button>}
             <button className="btn-primary w-full">Show available doctors <ArrowRight aria-hidden="true" size={17}/></button>
           </form>
+          <SlotPreview key={visit+specialty} specialty={specialty} date={visit} hold={config?.policy?.holdMinutes ?? 30}/>
+          </div>
         </Container>
       </section>
       <Container className="py-6">
@@ -143,8 +160,8 @@ export default function Home() {
       <Container className="py-10">
         <div className="flex flex-col items-center gap-5 rounded-xl bg-ink-900 px-6 py-12 text-center text-white sm:px-12">
           <h2 className="text-3xl font-extrabold">Save more with a subscription</h2>
-          <p className="max-w-xl text-gray-300">Bronze, Silver and Gold plans give you discounted appointment token pricing and extra benefits.</p>
-          <Link to="/plans" className="btn-primary !bg-white !text-sehat-700 hover:!bg-sehat-50">View plans <ArrowRight className="h-4 w-4" /></Link>
+          <p className="max-w-xl text-sehat-100">Bronze, Silver and Gold plans give you discounted appointment token pricing and extra benefits.</p>
+          <Link to="/plans" className="btn-primary !bg-ink-paper !text-sehat-700 hover:!bg-sehat-50">View plans <ArrowRight className="h-4 w-4" /></Link>
         </div>
       </Container>
     </>
@@ -158,4 +175,26 @@ function SectionHead({ title, to }: { title: string; to: string }) {
       <Link to={to} className="flex items-center gap-1 text-sm font-semibold text-sehat-700 hover:underline">View all <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );
+}
+
+function SlotPreview({date,hold,specialty}:{date:string;hold:number;specialty:string}){
+  const result=useLoad(async()=>{
+    const {doctors}=await api.get<{doctors:DoctorSummary[]}>('/public/doctors?date='+date+'&sort=earliest&specialization='+encodeURIComponent(specialty));
+    const doctor=doctors[0];
+    const clinic=doctor?.hospitals.find(h=>(doctor.availableOnDate?.byHospital?.[h.id]??0)>0);
+    if(!doctor||!clinic)return null;
+    const query=new URLSearchParams({hospitalId:String(clinic.id),date});
+    const {slots}=await api.get<{slots:SlotInfo[]}>('/public/doctors/'+doctor.id+'/availability?'+query);
+    return {doctor,clinic,query,slots:slots.filter(s=>s.available).slice(0,3)};
+  },[date,specialty]);
+  const item=result.data;
+  return <section className="slot-preview" aria-label="Open appointments" aria-live="polite">
+    {result.loading ? 'Checking open times...' : result.error ? <button onClick={result.reload} className="btn-secondary">Unable to load times. Retry</button> :
+    !item?.slots.length ? 'No times to preview. Try a different date or specialty.' : <>
+      <div className="flex flex-wrap justify-between gap-1 font-bold"><span>{item.doctor.fullName}</span><span>{rs(item.clinic.fee??item.doctor.consultationFee)}</span></div>
+      <p>{item.doctor.specialization} at {item.clinic.name}</p>
+      <div className="my-2 flex flex-wrap gap-2">{item.slots.map(s=><Link key={s.time} className="btn-secondary" to={'/book/'+item.doctor.id+'?'+item.query+'&time='+encodeURIComponent(s.time)}>{fmtTime(s.time)}</Link>)}</div>
+      <p>After reservation, your time is held for {hold} minutes.</p>
+    </>}
+  </section>
 }

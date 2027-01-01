@@ -15,8 +15,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.sehatslot.app.R
 
-val SehatGreen600 = Color(0xFF148476)
-val SehatGreen700 = Color(0xFF087763)
+val SehatGreen600 = Color(0xFF0E7966)
+val SehatGreen700 = Color(0xFF095C50)
 val SehatGreen800 = Color(0xFF095C50)
 val SehatGreen50 = Color(0xFFE1F5F0)
 

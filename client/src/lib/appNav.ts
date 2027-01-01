@@ -1,4 +1,4 @@
-import { Calendar, ClipboardList, Home, MessageSquare, QrCode, ScanLine, User, UserPlus, Users, Wallet } from 'lucide-react';
+import { Calendar, ClipboardList, Home, MessageSquare, QrCode, ScanLine, User, UserPlus, Users } from 'lucide-react';
 import type { Role } from './auth';
 
 export interface AppTab { to: string; label: string; icon: typeof Home; match: (search: string) => boolean }
@@ -16,14 +16,12 @@ export function getBottomTabs(role: Role): AppTab[] | null {
         { to: '/patient?tab=home', label: 'Home', icon: Home, match: patientTab('home') },
         { to: '/patient?tab=appointments', label: 'Bookings', icon: Calendar, match: patientTab('appointments') },
         { to: '/patient?tab=chat', label: 'Chat', icon: MessageSquare, match: patientTab('chat') },
-        { to: '/patient?tab=refunds', label: 'Refunds', icon: Wallet, match: (s) => ['refunds', 'support'].includes(new URLSearchParams(s).get('tab') || '') },
         { to: '/patient?tab=profile', label: 'Profile', icon: User, match: patientTab('profile') },
       ];
     case 'doctor':
       return [
         { to: '/doctor?tab=today', label: 'Today', icon: ClipboardList, match: (s) => (new URLSearchParams(s).get('tab') || 'today') === 'today' },
         { to: '/doctor?tab=appointments', label: 'Patients', icon: Users, match: (s) => new URLSearchParams(s).get('tab') === 'appointments' },
-        { to: '/doctor?tab=chat', label: 'Chat', icon: MessageSquare, match: (s) => new URLSearchParams(s).get('tab') === 'chat' },
         { to: '/doctor?tab=schedule', label: 'Schedule', icon: Calendar, match: (s) => new URLSearchParams(s).get('tab') === 'schedule' },
         { to: '/doctor?tab=profile', label: 'Profile', icon: User, match: (s) => new URLSearchParams(s).get('tab') === 'profile' },
       ];

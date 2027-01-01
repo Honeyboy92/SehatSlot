@@ -29,7 +29,7 @@ class AppointmentDetailViewModel(private val repository: BookingRepository, priv
     val state: StateFlow<AppointmentDetailUiState> = _state.asStateFlow()
 
     fun load() {
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, token = null, detail = null) }
         viewModelScope.launch {
             repository.getAppointment(appointmentId).fold(
                 onSuccess = { detail ->
@@ -43,7 +43,9 @@ class AppointmentDetailViewModel(private val repository: BookingRepository, priv
 
     private fun loadToken() {
         viewModelScope.launch {
-            repository.getToken(appointmentId).onSuccess { t -> _state.update { it.copy(token = t) } }
+            repository.getToken(appointmentId).onSuccess { t ->
+                _state.update { if (it.detail?.appointment?.status == "confirmed" && t.appointmentId == appointmentId) it.copy(token = t) else it }
+            }.onFailure { _state.update { it.copy(error = "Could not refresh token. Check your connection.") } }
         }
     }
 

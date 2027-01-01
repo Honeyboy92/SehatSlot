@@ -1,5 +1,6 @@
+import { WorkspaceTools } from './WorkspaceTools';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bot, LogOut, Menu, Send, X, LayoutDashboard } from 'lucide-react';
 import { dashboardPath, useAuth } from '../lib/auth';
 import { api } from '../lib/api';
@@ -50,7 +51,7 @@ function Navbar() {
   ));
 
   return (
-    <header className="print:hidden sticky top-0 z-40 border-b border-gray-100 bg-white">
+    <header className="print:hidden sticky top-0 z-40 border-b border-ink-100 bg-ink-paper">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link to="/" aria-label="SehatSlot home"><Logo /></Link>
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Main">{destinations}</nav>
@@ -77,9 +78,9 @@ function Navbar() {
         </div>
       </div>
       {open && (
-        <div id="mobile-navigation" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-gray-100 bg-white px-4 pb-4 pt-2 xl:hidden">
+        <div id="mobile-navigation" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-ink-100 bg-ink-paper px-4 pb-4 pt-2 xl:hidden">
           <nav className="flex flex-col gap-1" aria-label="Mobile">{destinations}</nav>
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-ink-100 pt-3">
             {user ? (
               <>
                 <Link to={dashboardPath(user.role)} className="btn-primary flex-1">Dashboard</Link>
@@ -111,7 +112,7 @@ function Footer() {
           </p>
         </div>
         <div>
-          <h4 className="mb-3 text-sm font-semibold text-white">Platform</h4>
+          <h2 className="mb-3 text-sm font-semibold text-white">Platform</h2>
           <ul className="space-y-2 text-sm">
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/doctors">Find Doctors</Link></li>
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/hospitals">Hospitals</Link></li>
@@ -120,7 +121,7 @@ function Footer() {
           </ul>
         </div>
         <div>
-          <h4 className="mb-3 text-sm font-semibold text-white">Company</h4>
+          <h2 className="mb-3 text-sm font-semibold text-white">Company</h2>
           <ul className="space-y-2 text-sm">
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/about">About Us</Link></li>
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/contact">Contact Us</Link></li>
@@ -172,33 +173,32 @@ function AssistantWidget() {
   return (
     <>
       {open && (
-        <div className="fixed bottom-24 right-4 z-50 flex h-[28rem] max-h-[70vh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl sm:right-6" role="dialog" aria-label="SehatSlot assistant">
+        <div onKeyDown={e=>{if(e.key==="Escape")setOpen(false)}} className="fixed bottom-24 right-4 z-50 flex h-[28rem] max-h-[70vh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-ink-100 bg-ink-paper shadow-2xl sm:right-6" role="dialog" aria-label="SehatSlot assistant">
           <div className="flex items-center gap-2 bg-sehat-600 px-4 py-3 text-white">
             <Bot className="h-5 w-5" /> <span className="font-display font-bold">SehatSlot Assistant</span>
           </div>
-          <div className="flex-1 space-y-3 overflow-y-auto bg-gray-50 p-4">
+          <div className="flex-1 space-y-3 overflow-y-auto bg-ink-50 p-4">
             {msgs.map((m, i) => (
               <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm ${m.role === 'user' ? 'bg-sehat-600 text-white' : 'bg-white text-ink-700 shadow-sm'}`}>{m.content}</div>
+                <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm ${m.role === 'user' ? 'bg-sehat-600 text-white' : 'bg-ink-paper text-ink-700 shadow-sm'}`}>{m.content}</div>
               </div>
             ))}
-            {busy && <div className="text-xs text-ink-500">Typing…</div>}
+            {busy && <div role="status" className="text-sm text-ink-500 motion-safe:animate-pulse">Thinking...</div>}
             <div ref={end} />
           </div>
-          <form onSubmit={send} className="flex gap-2 border-t border-gray-100 p-3">
+          <form onSubmit={send} className="flex gap-2 border-t border-ink-100 p-3">
             <input className="input" placeholder="Ask about booking, tokens, plans…" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Your question" />
             <button className="btn-primary !px-3" disabled={busy || !text.trim()} aria-label="Send"><Send className="h-4 w-4" /></button>
           </form>
         </div>
       )}
-      <button onClick={() => setOpen(!open)} aria-label={open ? 'Close assistant' : 'Open assistant'} className="fixed bottom-5 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg transition hover:bg-sehat-700 sm:right-6">
+      <button aria-expanded={open} onClick={() => setOpen(!open)} aria-label={open ? 'Close assistant' : 'Open assistant'} className="fixed bottom-5 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg transition hover:bg-sehat-700 sm:right-6">
         {open ? <X className="h-6 w-6" /> : <Bot className="h-6 w-6" />}
       </button>
     </>
   );
 }
 
-const MARKETING_PATHS = ['/', '/about', '/doctors', '/hospitals', '/plans', '/contact', '/refund-policy'];
 
 export function Layout() {
   const { pathname } = useLocation();
@@ -208,16 +208,14 @@ export function Layout() {
 
   const portal = /^\/(patient|doctor|accountant|reception|refunds|hospital-admin|founder)\/?$/.test(pathname)
   if (appMode && (user || window.Capacitor?.isNativePlatform?.())) {
-    // App mode opens straight to Login/Register when signed out, instead of the marketing Home page -
-    // there is no footer or desktop navbar inside the native app shell.
     if (loading) return <div className="flex min-h-screen items-center justify-center"><Spinner /></div>;
-    if (!user && MARKETING_PATHS.includes(pathname)) return <Navigate to="/login" replace />;
     return <AppShell><div className={portal ? "portal" : ""}><Outlet /></div></AppShell>;
   }
 
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
+      <WorkspaceTools portal={portal} />
       <main className={portal ? 'portal flex-1' : 'flex-1'}><Outlet /></main>
       <Footer />
       <AssistantWidget />

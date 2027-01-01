@@ -33,19 +33,19 @@ export default function FounderDashboard() {
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
         { id: 'overview', label: 'Overview', icon: <Activity className="h-4 w-4" /> },
         ...(isFounder?[{id:'security' as const,label:'Security Center'}]:[]),
-        { id: 'doctors', label: 'Doctors', icon: <Stethoscope className="h-4 w-4" />, count: t?.pendingDoctors },
-        { id: 'users', label: 'Users', icon: <Users className="h-4 w-4" /> },
+        { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" />, count: t?.paymentsPending },
+        { id: 'methods', label: 'Payment methods', icon: <CreditCard className="h-4 w-4" /> },
         { id: 'hospitals', label: 'Hospitals', icon: <Building2 className="h-4 w-4" />, count: t?.pendingHospitals },
+        { id: 'users', label: 'Users', icon: <Users className="h-4 w-4" /> },
+        { id: 'doctors', label: 'Doctors', icon: <Stethoscope className="h-4 w-4" />, count: t?.pendingDoctors },
+        { id: 'content', label: 'Content & settings', icon: <Settings className="h-4 w-4" /> },
+        { id: 'plans', label: 'Plan pricing', icon: <Wallet className="h-4 w-4" /> },
         { id: 'queues', label: 'Live queues', icon: <Radio className="h-4 w-4" /> },
         { id: 'bookings', label: 'Bookings & tokens', icon: <CalendarCheck className="h-4 w-4" /> },
-        { id: 'payments', label: 'Payments', icon: <CreditCard className="h-4 w-4" />, count: t?.paymentsPending },
         { id: 'subscriptions', label: 'Subscriptions', icon: <Crown className="h-4 w-4" /> },
         { id: 'refunds', label: 'Refunds', icon: <RotateCcw className="h-4 w-4" />, count: t?.refundsPending },
         { id: 'verify', label: 'Verify token', icon: <ScanLine className="h-4 w-4" /> },
         { id: 'reports', label: 'Reports', icon: <BarChart3 className="h-4 w-4" /> },
-        { id: 'plans', label: 'Plan pricing', icon: <Wallet className="h-4 w-4" /> },
-        { id: 'methods', label: 'Payment methods', icon: <CreditCard className="h-4 w-4" /> },
-        { id: 'content', label: 'Content & settings', icon: <Settings className="h-4 w-4" /> },
       ]} />
       <div className="mt-5">
         {isFounder && tab === 'security' && <SecurityCenter/>}

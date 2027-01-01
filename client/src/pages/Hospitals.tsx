@@ -28,15 +28,20 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
         </div>
         <Select aria-label="Hospital type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Hospitals & clinics</option>
-          <option value="private">Hospitals</option>
+          <option value="private">Private hospitals</option>
+          {all.some(h=>h.type==='government') && <option value="government">Government hospitals</option>}
           <option value="clinic">Clinics</option>
         </Select>
         <button type="button" className="btn-secondary" onClick={()=>{setSearch('');setType('');setReset(n=>n+1)}}>Reset map</button>
       </div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {[...new Set<string>(all.map(h=>h.location?.trim()).filter(Boolean))].slice(0,6).map(area=>
+          <button key={area} aria-pressed={search===area} className={search===area?'btn-primary':'btn-secondary'} onClick={()=>setSearch(search===area?'':area)}>{area}</button>)}
+      </div>
       <div className="mb-4"><KarachiMap hospitals={all} type={type} search={search} reset={reset} directory /></div>
       {!mapOnly&&<><h2 className="mb-3 font-bold text-ink-900">SehatSlot listings</h2>
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
-        <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No matching SehatSlot listings" hint="Public directory markers are for reference only." /></div>
+        <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No matching SehatSlot listings" hint="Try another area or reset the map." /></div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {data!.hospitals.map((h) => (

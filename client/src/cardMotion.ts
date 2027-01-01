@@ -10,10 +10,10 @@ function resetTilt() {
 }
 
 function moveCard(event: PointerEvent) {
-  if (!(event.target instanceof Element)) return;
-  const card = event.target.closest<HTMLElement>('.card, .specialties a, .care-actions a, .plan-list > div, .token-sales');
+  if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return resetTilt();
+  const card = event.target.closest<HTMLElement>('[data-tilt]');
   if (active !== card) resetTilt();
-  if (!card || card.matches('form, :has(input, textarea, select, table, .card)')) return;
+  if (!card) return;
   active = card;
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
@@ -34,4 +34,11 @@ motion.addEventListener('change', syncMotion);
 document.documentElement.addEventListener('pointerleave', resetTilt);
 window.addEventListener('blur', resetTilt);
 syncMotion();
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  resetTilt();
+  motion.removeEventListener('change', syncMotion);
+  document.removeEventListener('pointermove', moveCard);
+  document.documentElement.removeEventListener('pointerleave', resetTilt);
+  window.removeEventListener('blur', resetTilt);
+});
 export {};

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { CheckCircle2, Eye, Keyboard, ScanLine, XCircle } from 'lucide-react';
 import { api, qs } from '../lib/api';
 import { Alert, Badge, Button, Empty, Field, Input, Modal, Spinner, Table, Textarea, useLoad } from './ui';
@@ -9,9 +9,9 @@ type StatusFilter = 'pending' | 'approved' | 'rejected';
 
 function FilterPills<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: T[] }) {
   return (
-    <div className="flex gap-1 rounded-xl bg-gray-100 p-1">
+    <div className="flex gap-1 rounded-xl bg-ink-50 p-1">
       {options.map((o) => (
-        <button key={o} onClick={() => onChange(o)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize transition ${value === o ? 'bg-white text-sehat-700 shadow-sm' : 'text-ink-500'}`}>{o}</button>
+        <button key={o} onClick={() => onChange(o)} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize transition ${value === o ? 'bg-ink-paper text-sehat-700 shadow-sm' : 'text-ink-500'}`}>{o}</button>
       ))}
     </div>
   );
@@ -42,7 +42,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
 
   return (
     <div className="card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 p-5">
         <div><h2 className="text-lg font-bold">Appointment payments</h2><p className="text-sm text-ink-500">A screenshot is never proof. Find the transaction ID in the JazzCash / EasyPaisa / bank account, confirm the amount, then approve.</p></div>
         <FilterPills value={status} onChange={setStatus} options={['pending', 'approved', 'rejected']} />
       </div>
@@ -65,7 +65,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
       {view && (
         <Modal title="Review payment" onClose={() => setView(null)} wide>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <a href={`/api/files/payments/${view.id}/screenshot`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+            <a href={`/api/files/payments/${view.id}/screenshot`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-ink-200 bg-ink-50">
               <img src={`/api/files/payments/${view.id}/screenshot`} alt="Payment screenshot" className="max-h-96 w-full object-contain" />
             </a>
             <dl className="space-y-2.5 text-sm">
@@ -77,7 +77,7 @@ export function PaymentsPanel({ onChange }: { onChange?: () => void }) {
           </div>
           {err && <div className="mt-4"><Alert>{err}</Alert></div>}
           {view.status === 'pending' && (
-            <div className="mt-6 space-y-4 border-t border-gray-100 pt-4">
+            <div className="mt-6 space-y-4 border-t border-ink-200 pt-4">
               {view.appointmentStatus === 'cancelled' && <Alert kind="info">This booking was cancelled by the doctor/hospital. Verifying the payment here only confirms the money was received so the Refund Team can refund it - no token is issued.</Alert>}
               <div className="rounded-xl bg-amber-50 p-4">
                 <div className="mb-2 text-sm font-bold text-amber-900">Independent verification</div>
@@ -118,7 +118,7 @@ export function SubscriptionsPanel({ onChange }: { onChange?: () => void }) {
   };
   return (
     <div className="card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 p-5">
         <div><h2 className="text-lg font-bold">Subscription payments</h2><p className="text-sm text-ink-500">Approving activates the plan for the patient immediately.</p></div>
         <FilterPills value={status} onChange={setStatus} options={['pending', 'active', 'rejected']} />
       </div>
@@ -164,24 +164,29 @@ export function VerifyPanel({ onChange }: { onChange?: () => void }) {
   const [rejectNote, setRejectNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
 
-  const lookup = async (c: string) => {
+  const lock=useRef(false);
+  const lookup = async (c: string, refresh=false) => {
+    if (lock.current && !refresh) return;
     setErr(''); setMsg(''); setToken(null); setRejecting(false);
     if (!c.trim()) return;
+    lock.current=true;setRejectNote('');
     setBusy(true);
     try { setToken((await api.get<{ token: any }>(`/staff/verify/lookup${qs({ code: c.trim() })}`)).token); }
     catch (e: any) { setErr(e.message); }
-    finally { setBusy(false); }
+    finally { if(!refresh){lock.current=false;setBusy(false)} }
   };
 
   const decide = async (decision: 'approve' | 'reject') => {
+    if(lock.current || token?.state!=='active') return;
+    lock.current=true;
     setBusy(true); setErr('');
     try {
       await api.post('/staff/verify/decision', { code: token.verificationCode, decision, note: rejectNote });
       setMsg(decision === 'approve' ? 'Token verified. Patient may proceed.' : 'Token rejected.');
       setToken(null); setCode(''); setRejecting(false); setRejectNote('');
       onChange?.();
-    } catch (e: any) { setErr(e.message); await lookup(token.verificationCode); }
-    finally { setBusy(false); }
+    } catch (e: any) { await lookup(token.verificationCode,true);setErr(e.message); }
+    finally { lock.current=false;setBusy(false); }
   };
 
   const info = token ? STATE_INFO[token.state] : null;
@@ -190,15 +195,15 @@ export function VerifyPanel({ onChange }: { onChange?: () => void }) {
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div className="card p-6">
         <h2 className="text-lg font-bold">Verify a token</h2>
-        <div className="my-4 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
-          <button onClick={() => setMode('scan')} className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold ${mode === 'scan' ? 'bg-white text-sehat-700 shadow-sm' : 'text-ink-500'}`}><ScanLine className="h-4 w-4" /> Scan QR</button>
-          <button onClick={() => setMode('manual')} className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold ${mode === 'manual' ? 'bg-white text-sehat-700 shadow-sm' : 'text-ink-500'}`}><Keyboard className="h-4 w-4" /> Enter code</button>
+        <div className="my-4 grid grid-cols-2 gap-1 rounded-xl bg-ink-100 p-1">
+          <button onClick={() => setMode('scan')} className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold ${mode === 'scan' ? 'bg-ink-paper text-sehat-700 shadow-sm' : 'text-ink-500'}`}><ScanLine className="h-4 w-4" /> Scan QR</button>
+          <button onClick={() => setMode('manual')} className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold ${mode === 'manual' ? 'bg-ink-paper text-sehat-700 shadow-sm' : 'text-ink-500'}`}><Keyboard className="h-4 w-4" /> Enter code</button>
         </div>
-        {mode === 'scan' ? (
-          <QrScanner onScan={(t) => { setCode(t.replace(/^SEHATSLOT:/, '')); lookup(t); }} />
+        {mode === 'scan' && token ? <button className="btn-secondary" disabled={busy} onClick={()=>{setToken(null);setCode('');setRejecting(false)}}>Scan another token</button> : mode === 'scan' ? (
+          <QrScanner onScan={(t) => { if(lock.current || token)return; setCode(t.replace(/^SEHATSLOT:/, '')); lookup(t); }} />
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); lookup(code); }} className="space-y-3">
-            <Field label="Verification code" hint="Printed above the QR code, e.g. K7M2P-9XQ4R"><Input autoFocus value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="XXXXX-XXXXX" className="font-mono text-lg tracking-wider" maxLength={20} /></Field>
+            <Field label="Verification code" hint="Printed above the QR code, e.g. K7M2P-9XQ4R"><Input autoFocus disabled={busy} value={code} onChange={e=>{setToken(null);setCode(e.target.value.toUpperCase())}} placeholder="XXXXX-XXXXX" className="font-mono text-lg tracking-wider" maxLength={20} /></Field>
             <Button loading={busy} className="w-full">Check token</Button>
           </form>
         )}
@@ -210,12 +215,13 @@ export function VerifyPanel({ onChange }: { onChange?: () => void }) {
         {!token && !msg && !err && <Empty title="Waiting for a token" hint="Scan a QR code or type the verification code to see the details." />}
         {token && info && (
           <div className="space-y-4">
+            <h3 role="status" className="text-2xl font-bold text-sehat-800">{token.state==='active'?'VALID':String(token.state).toUpperCase()}</h3>
             <Alert kind={info.kind}>{info.text}{token.state === 'used' && token.verifiedAt && <> Verified {fmtDateTime(token.verifiedAt)}.</>}</Alert>
             <div className="text-center">
               <div className="font-mono text-2xl font-extrabold tracking-wider">{token.verificationCode}</div>
               <div className="text-xs text-ink-500">{token.tokenNumber}</div>
             </div>
-            <dl className="divide-y divide-gray-50 text-sm">
+            <dl className="divide-y divide-ink-50 text-sm">
               {([['Patient', `${token.patientName} · ${token.patientCode}`], ['Doctor', token.doctorName], ['Hospital', token.hospitalName], ['Appointment', `${fmtDate(token.date)} · ${fmtTime(token.time)}`], ['Expires', `${fmtDateTime(token.expiresAt)}${token.state === 'active' ? ` (${timeLeft(token.expiresAt)})` : ''}`]] as [string, string][]).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 py-2"><dt className="text-ink-500">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>
               ))}
@@ -242,18 +248,21 @@ export function RefundsPanel({ onChange: _onChange }: { onChange?: () => void })
   const { data, loading, error } = useLoad(() => api.get<{ refunds: any[] }>(`/staff/refunds?status=${status}`), [status]);
   return (
     <div className="card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 p-5">
         <div><h2 className="text-lg font-bold">Refund requests (read-only)</h2><p className="text-sm text-ink-500">Refunds are approved, paid and verified by the Refund Team. Expired tokens refund 50%; doctor absence and hospital cancellation refund 100%.</p></div>
         <FilterPills value={status} onChange={setStatus} options={['pending', 'approved', 'processing', 'processed', 'rejected']} />
       </div>
       {loading ? <Spinner /> : error ? <div className="p-4"><Alert>{error}</Alert></div> : data!.refunds.length === 0 ? <Empty title={`No ${status} refunds`} /> : (
-        <Table head={['Patient', 'Token', 'Paid', 'Refund', 'Due', 'Status']}>
+        <Table head={['Patient', 'Token', 'Paid', 'Refund', 'Age', 'Due', 'Status']}>
           {data!.refunds.map((r) => (
             <tr key={r.id}>
               <td className="td"><div className="font-semibold">{r.patientName}</div><div className="text-xs text-ink-500">{r.patientCode}</div></td>
               <td className="td"><div className="font-mono text-xs">{r.tokenNumber}</div><div className="text-xs text-ink-500">{fmtDate(r.date)}</div></td>
               <td className="td">{rs(r.originalAmount)}</td>
               <td className="td font-bold text-sehat-700">{rs(r.refundAmount)} <span className="text-xs font-normal text-ink-500">({r.refundPercent}%)</span></td>
+              <td className="td text-xs">{r.createdAt && ['pending','approved','processing'].includes(r.status)
+                ? <time dateTime={r.createdAt} title={fmtDateTime(r.createdAt)}>{Math.max(0,Math.floor((Date.now()-Date.parse(r.createdAt))/3600000))} h</time>
+                : '-'}</td>
               <td className="td text-xs">{['pending', 'approved', 'processing'].includes(r.status) ? <span className={r.overdue ? 'font-bold text-red-600' : ''}>{timeLeft(r.dueBy)}</span> : r.processedAt ? fmtDateTime(r.processedAt) : '-'}</td>
               <td className="td"><Badge status={r.overdue ? 'overdue' : r.status} />{r.refundReference && <div className="mt-1 font-mono text-xs text-ink-500">{r.refundReference}</div>}</td>
             </tr>
@@ -299,7 +308,7 @@ export function ReportsPanel() {
           </div>
           <p className="text-sm text-ink-500">Refunds still owed: <strong>{rs(s.refundsPending)}</strong> · Payments awaiting review: <strong>{s.paymentsPending}</strong></p>
           <div className="card">
-            <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Transactions</h2></div>
+            <div className="border-b border-ink-200 p-5"><h2 className="text-lg font-bold">Transactions</h2></div>
             {data!.transactions.length === 0 ? <Empty title="No transactions in this period" /> : (
               <Table head={['Date', 'Type', 'Patient', 'Reference', 'Amount', 'Status']}>
                 {data!.transactions.map((t) => (

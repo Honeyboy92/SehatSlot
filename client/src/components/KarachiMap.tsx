@@ -36,7 +36,7 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
     fetch('/karachi-directory.json',{signal:ac.signal,credentials:'omit'}).then(r=>{
       if(!r.ok)throw Error();return r.json();
     }).then((d:Directory)=>{
-      if(!ac.signal.aborted)setSource({points:d.points.filter(valid),areas:d.areas.filter(valid)});
+      if(!ac.signal.aborted)setSource({points:[],areas:d.areas.filter(valid)});
     }).catch(()=>{if(!ac.signal.aborted)setFailed(true)}).finally(()=>{if(!ac.signal.aborted)setPending(false)});
     return ()=>ac.abort();
   },[directory,retry]);
@@ -51,8 +51,8 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
     const area=q.length>=3 ? source.areas.find(a=>key(a.name)===term) ??
       source.areas.find(a=>key(a.name).startsWith(term)) : undefined;
     const matches=(p:Point)=>key(p.name+' '+p.address).includes(q) || key(p.name+' '+p.address).includes(term);
-    const all=partners.concat(source.points.filter(p=>!partners.some(h=>key(h.name)===key(p.name)&&L.latLng(coords(p)).distanceTo(coords(h))<200)))
-      .filter(p=>!type||p.kind===(type==='private'?'hospital':type));
+    // Directory names guide the map. Only returned booking partners receive pins.
+    const all=partners.filter(p=>!type||hospitals.some(h=>'s'+h.id===p.id&&h.type===type));
     const points=area ? all.filter(p=>L.latLng(coords(p)).distanceTo(coords(area))<=3000)
       .sort((a,b)=>L.latLng(coords(a)).distanceTo(coords(area))-L.latLng(coords(b)).distanceTo(coords(area)))
       : all.filter(matches);
@@ -139,7 +139,7 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
       {tileError&&<p role="alert">Map tiles unavailable. Check your connection or use the list below.</p>}
       {failed&&<button className="btn-secondary" onClick={()=>setRetry(r=>r+1)}>Retry directory</button>}
       {directory&&<>
-        <p className="text-xs">Public map entries are not confirmed booking partners. Verify the address before visiting.</p>
+        <p className="text-xs">Only SehatSlot listings with Karachi coordinates have pins. Area names are for navigation.</p>
         <p className="text-xs">© OpenStreetMap contributors · <a className="underline" href="https://www.openstreetmap.org/copyright">ODbL</a> · <a className="underline" href="/karachi-directory.json" download>Directory data</a></p>
         {(search.trim()||tileError)&&<div className="max-h-52 divide-y overflow-auto">{points.slice(0,limit).map(p=>
           <button key={p.id} type="button" className="block w-full py-3 text-left" onClick={()=>{setFocus({...p});ref.current?.scrollIntoView({block:'nearest'})}}>

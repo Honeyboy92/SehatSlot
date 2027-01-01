@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LifeBuoy, Radio, CalendarCheck, CreditCard, Crown, Download, FileText, MessageSquare, Pill, QrCode, RotateCcw, UserRound, Upload } from 'lucide-react';
 import { api, toForm } from '../lib/api';
@@ -174,14 +174,28 @@ function AppointmentCard({ a, onOpenToken, onCancel }: { a: any; onOpenToken: (i
 
 function Appointments({ paid, appMode }: { paid: boolean; appMode?: boolean }) {
   const { data, loading, error, reload } = useLoad(() => api.get<{ appointments: any[] }>('/patient/appointments'));
+  const selectedRequest=useRef(0);
+  const [tokenPending, setTokenPending]=useState(false);
   const [token, setToken] = useState<any | null>(null);
   const [err, setErr] = useState('');
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
 
-  const open = async (id: number) => {
+  const open = async (id:number) => {
+    const request=++selectedRequest.current;
+    setTokenPending(true);
     setErr('');
-    try { setToken((await api.get<{ token: any }>(`/patient/appointments/${id}/token`)).token); } catch (e: any) { setErr(e.message); }
+    setToken(null);
+    try {
+      const result=await api.get<{token:import('../components/TokenCard').TokenData}>('/patient/appointments/'+id+'/token');
+      if(request!==selectedRequest.current)return;
+      setToken(result.token);
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>('.visit-ticket button')?.focus());
+    } catch(e:any){
+      if(request===selectedRequest.current)setErr(e.message);
+    } finally {
+      if(request===selectedRequest.current)setTokenPending(false);
+    }
   };
   const cancel = async (id: number) => {
     if (!confirm('Cancel this unpaid booking and release the slot?')) return;
@@ -230,6 +244,9 @@ function Appointments({ paid, appMode }: { paid: boolean; appMode?: boolean }) {
           {['awaiting_payment', 'pending_verification', 'confirmed', 'completed', 'cancelled', 'expired'].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}
         </Select>
       </div>
+      {tokenPending && <p role="status">Loading token...</p>}
+      <div className={token ? 'visit-detail' : ''}>
+      <div className="min-w-0 space-y-5">
       {appMode ? (
         <>
           <section className="space-y-3">
@@ -244,16 +261,21 @@ function Appointments({ paid, appMode }: { paid: boolean; appMode?: boolean }) {
       ) : (
         <>
           <section className="card">
-            <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Upcoming</h2></div>
+            <div className="border-b border-ink-100 p-5"><h2 className="text-lg font-bold">Upcoming</h2></div>
             {upcoming.length === 0 ? <Empty icon={<CalendarCheck className="h-8 w-8" />} title="No upcoming appointments" hint="Find a doctor and book your first token." /> : <Table head={head}>{upcoming.map((a) => <Row key={a.id} a={a} />)}</Table>}
           </section>
           <section className="card">
-            <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Booking history</h2></div>
+            <div className="border-b border-ink-100 p-5"><h2 className="text-lg font-bold">Booking history</h2></div>
             {previous.length === 0 ? <Empty title="No previous appointments" /> : <Table head={head}>{previous.map((a) => <Row key={a.id} a={a} />)}</Table>}
           </section>
         </>
       )}
-      {token && <Modal title="Your appointment token" onClose={() => setToken(null)}><TokenCard token={token} />{token.tokenStatus === 'expired' && <div className="mt-4"><Alert kind="info">This token has expired and cannot be used. If the policy refund applies you will find it in the Refunds tab.</Alert></div>}</Modal>}
+      </div>
+      {token && <aside className="visit-ticket" aria-label="Selected token">
+        <button className="btn-secondary mb-2" onClick={()=>setToken(null)}>Close token</button>
+        <TokenCard token={token} />
+      </aside>}
+      </div>
     </div>
   );
 }
@@ -265,7 +287,7 @@ function Payments() {
   return (
     <div className="space-y-6">
       <section className="card">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Appointment payments</h2></div>
+        <div className="border-b border-ink-100 p-5"><h2 className="text-lg font-bold">Appointment payments</h2></div>
         {data!.payments.length === 0 ? <Empty title="No payments yet" /> : (
           <Table head={['Date', 'Doctor', 'Method', 'Reference', 'Amount', 'Status']}>
             {data!.payments.map((p) => (
@@ -279,7 +301,7 @@ function Payments() {
         )}
       </section>
       <section className="card">
-        <div className="border-b border-gray-100 p-5"><h2 className="text-lg font-bold">Subscription payments</h2></div>
+        <div className="border-b border-ink-100 p-5"><h2 className="text-lg font-bold">Subscription payments</h2></div>
         {data!.subscriptionPayments.length === 0 ? <Empty title="No subscription payments" /> : (
           <Table head={['Date', 'Plan', 'Reference', 'Amount', 'Status']}>
             {data!.subscriptionPayments.map((s) => (
@@ -307,7 +329,7 @@ function Prescriptions() {
           </div>
           <ul className="mt-4 space-y-3">
             {rx.items.map((it: any, i: number) => (
-              <li key={i} className="rounded-xl bg-gray-50 p-3 text-sm">
+              <li key={i} className="rounded-xl bg-ink-50 p-3 text-sm">
                 <div className="font-semibold">{it.medicine}</div>
                 <div className="text-ink-700">{it.dosage} · {it.duration}</div>
                 {it.instructions && <div className="text-ink-500">{it.instructions}</div>}
@@ -378,7 +400,7 @@ function SubscribeModal({ plan, onClose, onDone }: { plan: any; onClose: () => v
           {m && <div className="rounded-xl bg-sehat-50 p-3 text-sm"><div className="text-ink-500">{m.accountTitle}</div><div className="font-mono font-bold">{m.accountNumber}</div>{m.instructions && <div className="mt-1">{m.instructions}</div>}</div>}
           <Field label="Transaction ID"><Input required minLength={4} value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
           <Field label="Payment screenshot">
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-gray-200 p-3 hover:border-sehat-400"><Upload className="h-5 w-5 text-sehat-600" /><span className="text-sm">{file ? file.name : 'Choose screenshot…'}</span><input type="file" required accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-ink-200 p-3 hover:border-sehat-400"><Upload className="h-5 w-5 text-sehat-600" /><span className="text-sm">{file ? file.name : 'Choose screenshot…'}</span><input type="file" required accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
           </Field>
           {err && <Alert>{err}</Alert>}
           <Button loading={busy} className="w-full" disabled={!m}>Submit for verification</Button>

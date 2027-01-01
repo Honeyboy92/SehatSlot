@@ -20,9 +20,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const customHeader = hasCustomHeader(loc.pathname, loc.search);
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-ink-paper">
       {!customHeader && (
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-gray-100 bg-white px-3" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <header className="sticky top-0 z-40 flex min-h-[calc(56px+env(safe-area-inset-top))] items-center gap-2 border-b border-ink-100 bg-ink-paper px-3" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           {!isRoot ? (
             <button className="btn-ghost !p-2" aria-label="Back" onClick={() => nav(-1)}><ChevronLeft className="h-5 w-5" /></button>
           ) : (
@@ -38,7 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           const active = loc.pathname === t.to.split('?')[0] && t.match(loc.search);
           const Icon = t.icon;
           return (
-            <Link key={t.to} to={t.to} className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[10px] min-[370px]:text-[11px] font-medium ${active ? 'text-sehat-700' : 'text-ink-500'}`}>
+            <Link key={t.to} aria-current={active ? 'page' : undefined} to={t.to} className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] min-h-12 justify-center font-medium ${active ? 'text-sehat-700' : 'text-ink-500'}`}>
               <Icon className="h-5 w-5" strokeWidth={active ? 2.5 : 2} />
               {t.label}
             </Link>
@@ -49,15 +49,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         const left = fab ? tabs.slice(0, mid) : tabs;
         const right = fab ? tabs.slice(mid) : [];
         return (
-          <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-gray-100 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Main">
+          <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-ink-100 bg-ink-paper pb-[env(safe-area-inset-bottom)]" aria-label="Main">
             {left.map(renderTab)}
-            {fab && <div className="relative w-12 shrink-0">{(
+            {fab && <div className="relative w-14 shrink-0">{(
               fab.kind === 'scanner' ? (
-                <Link to="/reception?tab=checkin" aria-label="Scan QR" className="absolute left-1/2 top-0 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-white">
+                <Link to="/reception?tab=checkin" aria-label="Scan QR" className="absolute left-1/2 top-0 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-ink-paper">
                   <fab.icon className="h-6 w-6" strokeWidth={2.25} />
                 </Link>
               ) : (
-                <button onClick={() => setQrOpen(true)} aria-label="My appointment QR" className="absolute left-1/2 top-0 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-white">
+                <button onClick={() => setQrOpen(true)} aria-label="My appointment QR" className="absolute left-1/2 top-0 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-sehat-600 text-white shadow-lg ring-4 ring-ink-paper">
                   <fab.icon className="h-6 w-6" strokeWidth={2.25} />
                 </button>
               )

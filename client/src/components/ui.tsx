@@ -39,7 +39,7 @@ const BADGE: Record<string, string> = {
   confirmed: 'bg-sehat-100 text-sehat-800', active: 'bg-sehat-100 text-sehat-800', approved: 'bg-sehat-100 text-sehat-800', processed: 'bg-sehat-100 text-sehat-800',
   completed: 'bg-blue-100 text-blue-800', used: 'bg-blue-100 text-blue-800',
   pending: 'bg-amber-100 text-amber-800', pending_verification: 'bg-amber-100 text-amber-800', awaiting_payment: 'bg-amber-100 text-amber-800',
-  expired: 'bg-gray-200 text-gray-700', cancelled: 'bg-gray-200 text-gray-700',
+  expired: 'bg-ink-50 text-ink-500', cancelled: 'bg-ink-50 text-ink-500',
   rejected: 'bg-red-100 text-red-800', overdue: 'bg-red-100 text-red-800',
   government: 'bg-sky-100 text-sky-800', private: 'bg-violet-100 text-violet-800', clinic: 'bg-teal-100 text-teal-800',
 };
@@ -47,7 +47,7 @@ const LABEL: Record<string, string> = { pending_verification: 'payment under rev
 
 export function Badge({ status, children }: { status: string; children?: ReactNode }) {
   return (
-    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${BADGE[status] || 'bg-gray-100 text-gray-700'}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${BADGE[status] || 'bg-ink-50 text-ink-500'}`}>
       {children ?? LABEL[status] ?? status.replace(/_/g, ' ')}
     </span>
   );
@@ -96,10 +96,10 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}>
-        <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-4">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-ink-paper shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}>
+        <div className="sticky top-0 flex items-center justify-between border-b border-ink-200 bg-ink-paper px-5 py-4">
           <h3 className="text-lg font-bold">{title}</h3>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-ink-500 hover:bg-gray-100" aria-label="Close"><X className="h-5 w-5" /></button>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-ink-500 hover:bg-ink-50" aria-label="Close"><X className="h-5 w-5" /></button>
         </div>
         <div className="p-5">{children}</div>
       </div>
@@ -116,11 +116,11 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
           role="tab"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={`flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${value === t.id ? 'bg-sehat-600 text-white shadow-sm' : 'text-ink-700 hover:bg-white'}`}
+          className={`flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${value === t.id ? 'bg-sehat-600 text-white shadow-sm' : 'text-ink-700 hover:bg-ink-paper'}`}
         >
           {t.icon}
           {t.label}
-          {!!t.count && <span className={`rounded-full px-1.5 text-xs ${value === t.id ? 'bg-white/25' : 'bg-amber-100 text-amber-800'}`}>{t.count}</span>}
+          {!!t.count && <span className={`rounded-full px-1.5 text-xs ${value === t.id ? 'bg-ink-paper/25' : 'bg-amber-100 text-amber-800'}`}>{t.count}</span>}
         </button>
       ))}
     </div>
@@ -140,11 +140,11 @@ export function StatCard({ label, value, icon, tone = 'green' }: { label: string
   );
 }
 
-export const Table = ({ head, children }: { head: string[]; children: ReactNode }) => (
-  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={head.join(", ")}>
-    <table className="min-w-full divide-y divide-gray-100">
+export const Table = ({ head, children, density }: { head: string[]; children: ReactNode; density?: "comfortable"|"compact" }) => (
+  <div data-density={density} className="overflow-x-auto" tabIndex={0} role="region" aria-label={head.join(", ")}>
+    <table className="min-w-full divide-y divide-ink-100">
       <thead><tr>{head.map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-      <tbody className="divide-y divide-gray-50">{children}</tbody>
+      <tbody className="divide-y divide-ink-100">{children}</tbody>
     </table>
   </div>
 );

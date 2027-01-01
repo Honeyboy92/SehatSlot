@@ -66,7 +66,7 @@ export function About() {
 export function Plans() {
   const { user } = useAuth();
   const { data, loading, error } = useLoad(() => api.get<{ plans: any[] }>('/public/plans'));
-  const best = data?.plans.length ? data.plans[data.plans.length - 1].name : '';
+  const best = data?.plans.slice().sort((a,b)=>b.discountPercent-a.discountPercent)[0]?.name;
   return (
     <Container className="py-12">
       <div className="mx-auto max-w-2xl text-center">
@@ -74,10 +74,10 @@ export function Plans() {
         <p className="mt-3 text-ink-500">Pay once, then enjoy discounted appointment token pricing on every booking for the length of your plan.</p>
       </div>
       {loading ? <Spinner /> : error ? <div className="mt-8"><Alert>{error}</Alert></div> : (
-        <div className="mx-auto mt-10 grid plan-list max-w-5xl gap-4">
+        <div className="mx-auto mt-10 grid tabular-nums plan-list max-w-5xl gap-4">
           {data!.plans.map((p) => (
-            <div key={p.id} className={`card relative flex flex-col p-7 ${p.name === best ? 'ring-2 ring-sehat-500' : ''}`}>
-              {p.name === best && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sehat-600 px-3 py-1 text-xs font-bold text-white">Best value</span>}
+            <div key={p.id} className={`card relative flex flex-col p-7 ${p.name === best ? 'recommended-plan ring-2 ring-sehat-500' : ''}`}>
+              {p.name === best && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sehat-600 px-3 py-1 text-xs font-bold text-white">Top discount</span>}
               <h2 className="text-xl font-bold">{p.name}</h2>
               <div className="mt-3"><span className="font-display text-4xl font-extrabold">{rs(p.price)}</span><span className="text-sm text-ink-500"> / {p.durationDays} days</span></div>
               <div className="mt-2 inline-block self-start rounded-full bg-sehat-50 px-3 py-1 text-sm font-bold text-sehat-700">{p.discountPercent}% off every token</div>
@@ -91,7 +91,7 @@ export function Plans() {
           ))}
         </div>
       )}
-      <p className="mx-auto mt-8 max-w-2xl text-center text-xs text-ink-500">Subscriptions are activated after our accountant verifies your payment. Discounts apply automatically to new bookings.</p>
+      <p className="mx-auto mt-8 max-w-2xl text-center text-xs text-ink-500">Subscriptions are activated after our accountant verifies your payment. Discounts apply automatically to new bookings. <Link className="underline" to="/refund-policy">Refund policy</Link></p>
     </Container>
   );
 }
