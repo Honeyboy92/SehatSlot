@@ -37,7 +37,7 @@ main:not(.portal){background:linear-gradient(165deg,#eaf7f2,transparent 750px),#
 @media(prefers-reduced-motion:no-preference) and (min-width:900px){.intro::after{animation:sehat-drift 16s ease-in-out alternate infinite}}
 @keyframes sehat-drift{to{transform:translate3d(-5%,4%,0)}}
 .intro-layout{display:grid;gap:var(--s8);align-items:center;padding-block:clamp(32px,5vw,80px)}
-.intro h1{color:#103c35;font-size:clamp(32px,3.8vw,54px);max-width:21ch;line-height:1.15}
+.intro h1{color:#103c35;font-size:clamp(28px,3.5vw,48px);text-wrap:balance;line-height:1.15}
 .intro form,.booking-guide{background:var(--base);border:1px solid var(--line);border-radius:var(--card);box-shadow:none}
 .intro form:focus-within{outline:2px solid var(--ink)}
 .intro input{min-width:0}

@@ -43,8 +43,8 @@ export default function Home() {
         <Container className="intro-layout">
           <div>
             <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Karachi · Private clinics and hospitals</span>
-            <h1 className="mt-6">{config?.content.heroTitle || 'Find a doctor. Choose your time.'}</h1>
-            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Search Karachi clinics, compare consultation fees and choose an available time.'}</p>
+            <h1 className="mt-6">{config?.content.heroTitle || 'Book a doctor online'}</h1>
+            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Compare fees, check availability and choose a time that suits you.'}</p>
             <form onSubmit={submit} className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-xl sm:flex-row">
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search className="h-5 w-5 text-ink-300" />

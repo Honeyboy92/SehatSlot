@@ -1,5 +1,12 @@
 import { q } from './db';
 
+// Recognize the original seeded copy without overwriting custom settings.
+const previousHero = {
+  hero_title: 'Skip the queue. Book your hospital token online.',
+  hero_subtitle:
+    'SehatSlot makes hospital appointments, doctor availability and token management simple across Karachi — for private hospitals and clinics.',
+};
+
 export const DEFAULT_SETTINGS: Record<string, string> = {
   ai_enabled: 'true',
   token_grace_minutes: '60',      // token stays valid this long after the booked slot time
@@ -12,9 +19,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   max_reschedules: '2',           // how many times one booking can be moved
   queue_arrival_buffer_minutes: '15', // patients are told to leave home this long before their estimated turn
   allow_government_hospitals: 'false', // SehatSlot starts with private hospitals and clinics only
-  hero_title: 'Skip the queue. Book your hospital token online.',
-  hero_subtitle:
-    'SehatSlot makes hospital appointments, doctor availability and token management simple across Karachi — for private hospitals and clinics.',
+  hero_title: 'Book a doctor online',
+  hero_subtitle: 'Compare fees, check availability and choose a time that suits you.',
   about_mission:
     "SehatSlot exists to make hospital appointments, doctor availability and token management easier in Karachi. Patients should spend their time getting care, not standing in queues.",
   contact_email: 'raomuneebabbas@gmail.com',
@@ -27,6 +33,9 @@ export async function getSettings(): Promise<Record<string, string>> {
   const rows = await q<{ key: string; value: string }>('SELECT key, value FROM settings');
   const out = { ...DEFAULT_SETTINGS };
   for (const r of rows) out[r.key] = r.value;
+  for (const key of ['hero_title', 'hero_subtitle'] as const) {
+    if (out[key] === previousHero[key]) out[key] = DEFAULT_SETTINGS[key];
+  }
   return out;
 }
 
