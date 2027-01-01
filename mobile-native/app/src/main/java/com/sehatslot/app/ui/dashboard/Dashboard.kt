@@ -60,7 +60,7 @@ internal fun Dashboard(
                     }
                 }.padding(horizontal=16.dp,vertical=4.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
-                    Image(painterResource(R.drawable.brand),null,Modifier.size(32.dp))
+                    com.sehatslot.app.ui.theme.PulseLogo(Modifier.size(32.dp))
                     Spacer(Modifier.width(7.dp))
                     Row(Modifier.weight(1f).padding(vertical=8.dp)) {
                         Text("Sehat",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold)

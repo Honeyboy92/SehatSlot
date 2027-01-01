@@ -27,7 +27,7 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.sehatslot.app.R.drawable.brand),null,Modifier.size(56.dp))
+        com.sehatslot.app.ui.theme.PulseLogo(Modifier.size(56.dp))
         val dark = MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue < 1.5f }
         Text(androidx.compose.ui.text.buildAnnotatedString {
             append("Sehat")

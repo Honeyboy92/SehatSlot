@@ -31,7 +31,7 @@ $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::C
 try {
     Get-ChildItem web -File -Recurse | ForEach-Object {
         $name=$_.FullName.Substring($web.Length+1).Replace('\','/')
-        if($name -match '^(assets/|medical/|syne.ttf|Syne-OFL.txt|verification.html|verification.js|index.html|karachi-directory.json|icon[^/]*\.png|favicon.svg|icons.svg|logo[^/]*\.svg|manifest.webmanifest)'){
+        if($name -match '^(assets/|pulse-logo.gif|medical/|syne.ttf|Syne-OFL.txt|verification.html|verification.js|index.html|karachi-directory.json|icon[^/]*\.png|favicon.svg|icons.svg|logo[^/]*\.svg|manifest.webmanifest)'){
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$_.FullName,$name) | Out-Null
         }
     }

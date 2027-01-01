@@ -74,7 +74,7 @@ internal sealed class DesktopWindow : Form {
         home.Click+=(s,e)=>{if(core!=null)core.Navigate(Site+"/");};
         print.Click+=(s,e)=>{if(core!=null)core.ShowPrintUI();};
         updates.Click+=async(s,e)=>await CheckUpdates();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.1");
         Shown+=(s,e)=>Start();
         FormClosed+=(s,e)=>{http.Dispose();bundle.Dispose();};
     }
@@ -89,6 +89,7 @@ internal sealed class DesktopWindow : Form {
             case ".js":return "text/javascript; charset=utf-8";
             case ".css":return "text/css; charset=utf-8";
             case ".svg":return "image/svg+xml";
+            case ".gif":return "image/gif";
             case ".png":return "image/png";
             case ".woff2":return "font/woff2";
             case ".ttf":return "font/ttf";
