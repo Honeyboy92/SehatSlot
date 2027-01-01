@@ -4,12 +4,21 @@ import { AuthProvider, Role, useAuth } from './lib/auth';
 import { Layout } from './components/Layout';
 import { Spinner } from './components/ui';
 import Home from './pages/Home';
-import { DoctorDetails, FindDoctors } from './pages/Doctors';
-import { HospitalDetails, Hospitals } from './pages/Hospitals';
-import { About, Contact, NotFound, Plans, RefundPolicy } from './pages/Info';
-import { Login, Register } from './pages/AuthPages';
-import { Booking, Payment } from './pages/Booking';
-import { BookingDetails, Receipt } from './pages/BookingDetails';
+const DoctorDetails=lazy(()=>import('./pages/Doctors').then(m=>({default:m.DoctorDetails})));
+const FindDoctors=lazy(()=>import('./pages/Doctors').then(m=>({default:m.FindDoctors})));
+const HospitalDetails=lazy(()=>import('./pages/Hospitals').then(m=>({default:m.HospitalDetails})));
+const Hospitals=lazy(()=>import('./pages/Hospitals').then(m=>({default:m.Hospitals})));
+const About=lazy(()=>import('./pages/Info').then(m=>({default:m.About})));
+const Contact=lazy(()=>import('./pages/Info').then(m=>({default:m.Contact})));
+const NotFound=lazy(()=>import('./pages/Info').then(m=>({default:m.NotFound})));
+const Plans=lazy(()=>import('./pages/Info').then(m=>({default:m.Plans})));
+const RefundPolicy=lazy(()=>import('./pages/Info').then(m=>({default:m.RefundPolicy})));
+const Login=lazy(()=>import('./pages/AuthPages').then(m=>({default:m.Login})));
+const Register=lazy(()=>import('./pages/AuthPages').then(m=>({default:m.Register})));
+const Booking=lazy(()=>import('./pages/Booking').then(m=>({default:m.Booking})));
+const Payment=lazy(()=>import('./pages/Booking').then(m=>({default:m.Payment})));
+const BookingDetails=lazy(()=>import('./pages/BookingDetails').then(m=>({default:m.BookingDetails})));
+const Receipt=lazy(()=>import('./pages/BookingDetails').then(m=>({default:m.Receipt})));
 const SecuritySettings=lazy(()=>import('./components/SecurityCenter').then(m=>({default:m.SecuritySettings})));
 const QueueBoard = lazy(() => import('./pages/QueueBoard'));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard'));
@@ -30,7 +39,7 @@ function Protected({ role, children }: { role: Role | Role[]; children: ReactNod
 }
 
 export default function App() {
-  if (window.location.pathname === '/karachi-map') return <BrowserRouter><Hospitals mapOnly /></BrowserRouter>;
+  if (window.location.pathname === '/karachi-map') return <BrowserRouter><Suspense fallback={<Spinner />}><Hospitals mapOnly /></Suspense></BrowserRouter>;
   return (
     <BrowserRouter>
       <AuthProvider>

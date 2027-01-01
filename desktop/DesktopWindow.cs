@@ -19,6 +19,7 @@ internal sealed class DesktopWindow : Form {
     readonly ToolStrip bar=new ToolStrip();
     readonly ToolStripLabel status=new ToolStripLabel("Starting…");
     readonly ToolStripButton back=new ToolStripButton("←  Back"), forward=new ToolStripButton("Forward  →"), refresh=new ToolStripButton("Reload"), updates=new ToolStripButton("Check for updates");
+    readonly ToolStripButton zoom=new ToolStripButton("100%");
     readonly ZipArchive bundle=new ZipArchive(new MemoryStream(Program.Resource("web.zip")));
     readonly HttpClient http=new HttpClient {Timeout=TimeSpan.FromSeconds(15)};
     CoreWebView2 core;
@@ -39,7 +40,9 @@ internal sealed class DesktopWindow : Form {
         bar.RenderMode=ToolStripRenderMode.System;
         bar.BackColor=Color.FromArgb(238,248,244);
         bar.ForeColor=Color.FromArgb(18,76,59);
-        bar.Font=new Font("Segoe UI",10);
+        bar.Font=new Font("Segoe UI",9.5f);
+        bar.CanOverflow=true;
+        bar.ShowItemToolTips=true;
         bar.Padding=new Padding(12,7,12,7);
         status.Margin=new Padding(18,0,0,0);
         updates.Alignment=ToolStripItemAlignment.Right;
@@ -47,7 +50,20 @@ internal sealed class DesktopWindow : Form {
         var home=new ToolStripButton("Home");
         var print=new ToolStripButton("Print");
         print.Alignment=ToolStripItemAlignment.Right;
-        bar.Items.AddRange(new ToolStripItem[]{back,forward,new ToolStripSeparator(),home,refresh,status,updates,print});
+        var smaller=new ToolStripButton("\u2212"){AccessibleName="Zoom out",ToolTipText="Zoom out"};
+        var larger=new ToolStripButton("+"){AccessibleName="Zoom in",ToolTipText="Zoom in"};
+        zoom.ToolTipText="Reset zoom to 100%";
+        zoom.AccessibleName="Reset zoom";
+        smaller.Click+=(s,e)=>SetScale(-.1);
+        larger.Click+=(s,e)=>SetScale(.1);
+        zoom.Click+=(s,e)=>SetScale(0);
+        status.Overflow=ToolStripItemOverflow.Never;
+        updates.Overflow=ToolStripItemOverflow.Never;
+        status.AutoSize=false;
+        status.Width=132;
+        bar.Items.AddRange(new ToolStripItem[]{back,forward,new ToolStripSeparator(),home,refresh,status,updates,print,smaller,zoom,larger});
+        bar.SizeChanged+=(s,e)=>status.Visible=bar.Width>920;
+        updates.Font=new Font(bar.Font,FontStyle.Bold);
         foreach(ToolStripItem item in bar.Items) item.Padding=new Padding(5,4,5,4);
         web.Dock=DockStyle.Fill;
         Controls.Add(web);Controls.Add(bar);
@@ -59,9 +75,14 @@ internal sealed class DesktopWindow : Form {
         home.Click+=(s,e)=>{if(core!=null)core.Navigate(Site+"/");};
         print.Click+=(s,e)=>{if(core!=null)core.ShowPrintUI();};
         updates.Click+=async(s,e)=>await CheckUpdates();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.0.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.1.0");
         Shown+=(s,e)=>Start();
         FormClosed+=(s,e)=>{http.Dispose();bundle.Dispose();};
+    }
+    void SetScale(double delta){
+        if(core==null)return;
+        web.ZoomFactor=delta==0?1:Math.Max(.7,Math.Min(1.8,Math.Round(web.ZoomFactor+delta,2)));
+        zoom.Text=Math.Round(web.ZoomFactor*100)+"%";
     }
     static string Mime(string key) {
         switch(Path.GetExtension(key)){
@@ -71,6 +92,7 @@ internal sealed class DesktopWindow : Form {
             case ".svg":return "image/svg+xml";
             case ".png":return "image/png";
             case ".woff2":return "font/woff2";
+            case ".ttf":return "font/ttf";
             case ".woff":return "font/woff";
             case ".webmanifest":return "application/manifest+json";
             default:return "application/octet-stream";
@@ -121,14 +143,14 @@ internal sealed class DesktopWindow : Form {
                     e.State=CoreWebView2PermissionState.Default;
             };
             core.HistoryChanged+=(s,e)=>{back.Enabled=core.CanGoBack;forward.Enabled=core.CanGoForward;};
-            core.ProcessFailed+=(s,e)=>{status.Text="Page stopped. Select Reload.";};
+            core.ProcessFailed+=(s,e)=>{status.Text="Stopped - reload";};
             core.NavigationCompleted+=async(s,e)=>{
-                if(!e.IsSuccess){status.Text="Connection failed. Select Reload.";return;}
-                status.Text="SehatSlot  ·  Windows 1.0";
+                if(!e.IsSuccess){status.Text="Offline - reload";return;}
+                status.Text="SehatSlot";
                 if(Program.Testing && !checking) {checking=true; await Smoke();}
                 else if(!Program.Testing) {
-                    try {using(var r=await http.GetAsync(Site+"/api/health"))r.EnsureSuccessStatusCode();}
-                    catch {if(!IsDisposed)status.Text="Offline. Reconnect and reload.";}
+                    try {using(var r=await http.GetAsync(Site+"/api/health"))r.EnsureSuccessStatusCode();if(!IsDisposed)status.Text="Online";}
+                    catch {if(!IsDisposed)status.Text="Offline - reload";}
                 }
             };
             core.Navigate(Site+"/login");
@@ -153,10 +175,10 @@ internal sealed class DesktopWindow : Form {
         updates.Enabled=false;
         try {
             var latest=await Latest();
-            if(latest!=null && latest>new Version("1.0.0")){
+            if(latest!=null && latest>new Version("1.1.0")){
                 if(MessageBox.Show("Windows version "+latest+" is available. Open GitHub releases?","SehatSlot",MessageBoxButtons.YesNo)==DialogResult.Yes)
                     Process.Start(new ProcessStartInfo(Releases){UseShellExecute=true});
-            } else MessageBox.Show(latest==null?"No Windows release is listed yet. Installed version 1.0.0.":"You are up to date. Version 1.0.0.","SehatSlot Desktop");
+            } else MessageBox.Show(latest==null?"No Windows release is listed yet. Installed version 1.1.0.":"You are up to date. Version 1.1.0.","SehatSlot Desktop");
         }catch{MessageBox.Show("Could not check for updates. Check your internet connection and try again.","SehatSlot Desktop");}
         finally {updates.Enabled=true;}
     }
@@ -168,6 +190,11 @@ internal sealed class DesktopWindow : Form {
                 await Task.Delay(500);
             }
             Program.Result("PASS: Login UI rendered");
+            SetScale(.1);
+            if(Math.Abs(web.ZoomFactor-1.1)>.001)throw new Exception("Zoom failed");
+            SetScale(0);
+            if(Math.Abs(web.ZoomFactor-1)>.001)throw new Exception("Reset failed");
+            Program.Result("PASS: Zoom and reset");
             if(Trusted("https://sehatslot.vercel.app.invalid") || Trusted("http://sehatslot.vercel.app") || !Trusted(Site+"/login"))throw new Exception("Origin checks failed");
             Program.Result("PASS: Origin checks");
             using(var res=await http.GetAsync(Site+"/api/health"))res.EnsureSuccessStatusCode();

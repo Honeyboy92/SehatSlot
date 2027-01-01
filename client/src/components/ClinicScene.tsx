@@ -31,10 +31,12 @@ export default function ClinicScene({slides}:{slides:{label:string,icon:string,u
   useEffect(()=>{
     if(!visible)return
     let closed=false,dispose:(()=>void)|undefined
-    import('./organScene').then(({mount})=>{
+    const load=()=>import('./organScene').then(({mount})=>{
       if(!closed)dispose=mount(host.current!,icon,!paused)
     }).catch(()=>{/* Keep the local image on devices without WebGL. */})
-    return ()=>{closed=true;dispose?.()}
+    // Let the lightweight specialty illustration paint before fetching WebGL.
+    const timer=window.setTimeout(load,350)
+    return ()=>{clearTimeout(timer);closed=true;dispose?.()}
   },[icon,visible,paused])
   return <aside className="organ" aria-label="Explore specialties" aria-roledescription="carousel"
     onFocus={e=>setFocused(e.target.matches(':focus-visible'))} onBlur={()=>setFocused(false)}>

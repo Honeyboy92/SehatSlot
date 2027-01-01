@@ -29,7 +29,13 @@
 }
 body{background:#f6f8f7;color:var(--ink);font-weight:400;line-height:1.55}
 h1,h2,h3,h4{font-weight:700!important;letter-spacing:-.022em;overflow-wrap:anywhere}
-.intro{background:#e7f5ef;border-bottom:1px solid var(--line);margin-bottom:var(--s8)}
+main:not(.portal){background:linear-gradient(165deg,#eaf7f2,transparent 750px),#f6faf8}
+.intro{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(108deg,#f4fcf8,#dcf5ec 65%,#c5ecdf);border-bottom:1px solid var(--line);margin-bottom:var(--s8)}
+.intro::before,.intro::after{content:"";position:absolute;z-index:-1;pointer-events:none}
+.intro::before{inset:0;background:radial-gradient(#0e796628 1px,transparent 1.5px) 0 0/20px 20px;mask-image:linear-gradient(100deg,transparent 25%,black)}
+.intro::after{width:clamp(420px,56vw,930px);aspect-ratio:1;right:-4%;top:-35%;border-radius:50%;border:1px solid #ffffffb0;box-shadow:0 0 0 42px #ffffff38,0 0 0 90px #ffffff30,0 0 0 150px #ffffff25;background:radial-gradient(ellipse at 30% 65%,#8cdac966,transparent 62%)}
+@media(prefers-reduced-motion:no-preference) and (min-width:900px){.intro::after{animation:sehat-drift 16s ease-in-out alternate infinite}}
+@keyframes sehat-drift{to{transform:translate3d(-5%,4%,0)}}
 .intro-layout{display:grid;gap:var(--s8);align-items:center;padding-block:clamp(32px,5vw,80px)}
 .intro h1{color:#103c35;font-size:clamp(32px,3.8vw,54px);max-width:21ch;line-height:1.15}
 .intro form,.booking-guide{background:var(--base);border:1px solid var(--line);border-radius:var(--card);box-shadow:none}
@@ -144,3 +150,22 @@ footer .brand-accent{color:inherit}
 .portal-identity .token-sales{margin-left:auto;margin-right:6px;gap:6px;font-size:11px;padding:5px 9px;line-height:1.25}
 .portal-identity .token-sales strong{font-size:15px}
 @media(max-width:380px){.portal-identity .token-sales svg{display:none}}
+
+/* Bundled Windows app only */
+@media screen {
+  .windows-app .portal + footer {display:none}
+  .windows-app .portal {background:#f3f8f6}
+  .windows-app .portal > .max-w-7xl {max-width:1480px}
+  .windows-app .portal .portal-heading {align-items:center;padding:22px 26px;border-radius:16px}
+  .windows-app .portal .card {box-shadow:0 3px 12px #0b483b08}
+  .windows-app .portal tbody tr:hover {background:#ebf8f3}
+  .windows-app .portal .portal-tabs button {font-size:14px;min-height:46px}
+  .windows-app :focus-visible {outline:3px solid #12816d;outline-offset:2px}
+}
+@media screen and (min-width:1100px) {
+  .windows-app .portal > .max-w-7xl:has(> .portal-tabs) {display:grid;grid-template-columns:222px minmax(0,1fr);column-gap:24px;align-items:start}
+  .windows-app .portal > .max-w-7xl:has(> .portal-tabs) > * {grid-column:1/-1;min-width:0}
+  .windows-app .portal > .max-w-7xl > .portal-tabs.portal-tabs {grid-column:1;position:sticky;top:84px;max-height:calc(100vh - 104px);overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr);padding:10px;gap:5px}
+  .windows-app .portal > .max-w-7xl > .portal-tabs ~ * {grid-column:2;min-width:0;margin-top:0}
+  .windows-app .portal > .max-w-7xl > .portal-tabs button {justify-content:flex-start;white-space:normal;text-align:left}
+}
