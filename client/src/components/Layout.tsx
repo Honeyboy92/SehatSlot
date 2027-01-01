@@ -102,34 +102,34 @@ function Navbar() {
 function Footer() {
   const { config } = useAuth();
   return (
-    <footer className="print:hidden mt-20 bg-ink-900 text-gray-300">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
-        <div className="md:col-span-2">
+    <footer className="print:hidden mt-20 bg-[color:var(--hover)] text-white [overflow-wrap:anywhere]">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[2fr_1fr_minmax(13rem,1fr)]">
+        <div className="min-w-0">
           <Logo light />
-          <p className="mt-4 max-w-sm text-sm leading-relaxed text-gray-400">
+          <p className="mt-4 max-w-sm text-sm leading-relaxed">
             Apna turn, apne waqt par &mdash; book your slot, skip the wait.
           </p>
         </div>
         <div>
           <h4 className="mb-3 text-sm font-semibold text-white">Platform</h4>
           <ul className="space-y-2 text-sm">
-            <li><Link className="hover:text-white" to="/doctors">Find Doctors</Link></li>
-            <li><Link className="hover:text-white" to="/hospitals">Hospitals</Link></li>
-            <li><Link className="hover:text-white" to="/plans">Subscription Plans</Link></li>
-            <li><Link className="hover:text-white" to="/refund-policy">Refund Policy</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/doctors">Find Doctors</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/hospitals">Hospitals</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/plans">Subscription Plans</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/refund-policy">Refund Policy</Link></li>
           </ul>
         </div>
         <div>
           <h4 className="mb-3 text-sm font-semibold text-white">Company</h4>
           <ul className="space-y-2 text-sm">
-            <li><Link className="hover:text-white" to="/about">About Us</Link></li>
-            <li><Link className="hover:text-white" to="/contact">Contact Us</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/about">About Us</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/contact">Contact Us</Link></li>
             {config?.content.contactEmail && <li>{config.content.contactEmail}</li>}
             {config?.content.contactPhone && <li>{config.content.contactPhone}</li>}
           </ul>
         </div>
       </div>
-      <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-gray-500">
+      <div className="border-t border-white/25 px-4 py-5 max-sm:pb-24 text-center text-xs">
         © {new Date().getFullYear()} SehatSlot · Karachi, Pakistan. For emergencies call 1122 or go to the nearest emergency department.
       </div>
     </footer>
