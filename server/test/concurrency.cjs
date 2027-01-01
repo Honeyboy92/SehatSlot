@@ -33,14 +33,14 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  await q(`INSERT INTO users(role,full_name,email) VALUES ('patient','A','a@test.invalid'),('patient','B','b@test.invalid'),('doctor','C','c@test.invalid'),('accountant','D','d@test.invalid'),('receptionist','E','e@test.invalid'),('founder','F','f@test.invalid');
  INSERT INTO hospitals(name,type,location) VALUES ('One','private','A');
  INSERT INTO receptionist_hospitals VALUES(5,1);
- INSERT INTO doctors(user_id,doctor_code,specialization,qualifications,verified,consultation_fee) VALUES(3,'D123','Test','Test',true,500);
+ INSERT INTO doctors(user_id,doctor_code,specialization,qualifications,verified,consultation_fee) VALUES(3,'D123','Test','Test',true,250);
  INSERT INTO patients(user_id,patient_code) VALUES(1,'PT001'),(2,'PT002');
  INSERT INTO doctor_hospitals(doctor_id,hospital_id) VALUES(3,1);
  INSERT INTO schedules(doctor_id,hospital_id,day_of_week,start_time,end_time) SELECT 3,1,i,'09:00','12:00' FROM generate_series(0,6)i;
  INSERT INTO payment_methods(name,kind,account_title,account_number) VALUES('Test','bank','Test','123456')`)
  const app=express()
  app.use(express.json(),(req,res,next)=>{const id=Number(req.get('actor'));req.user={id,role:['','patient','patient','doctor','accountant','receptionist','founder'][id]};next()})
- for(const name of ['patient','staff','doctor','reception','refunds']) app.use('/'+name,require('../dist/routes/'+name)[name+'Router'])
+ for(const name of ['patient','staff','doctor','reception','refunds','public']) app.use('/'+name,require('../dist/routes/'+name)[name+'Router'])
  app.use((e,req,res,next)=>res.status(e.status||500).json({error:e.message}))
  server=app.listen(0,'127.0.0.1')
  await new Promise(r=>server.once('listening',r))
@@ -56,9 +56,20 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
    return responses.find(r=>r.status===expected)
  }
  const date=(await q("SELECT ((now() AT TIME ZONE 'Asia/Karachi')::date+1)::text d")).rows[0].d
+ const publicDoctor=async()=> (await (await fetch('http://127.0.0.1:'+server.address().port+'/public/doctors/3')).json()).doctor
+ assert.equal((await publicDoctor()).minFee,325)
+ await q('UPDATE doctor_hospitals SET fee=255 WHERE doctor_id=3')
+ assert.equal((await publicDoctor()).hospitals[0].fee,332)
+ await q('UPDATE doctor_hospitals SET fee=NULL WHERE doctor_id=3')
+ const stale=await post(1,'/patient/appointments',{doctorId:3,hospitalId:1,date,time:'10:00',expectedTotal:250})
+ assert.equal(stale.status,409)
  const book=actor=>post(actor,'/patient/appointments',{doctorId:3,hospitalId:1,date,time:'10:00'})
  const winner=await race('same slot',book(1),book(2))
+ assert.equal(winner.data.amountDue,325)
  const id=winner.data.appointmentId
+ const snapshot=(await pool.query("SELECT detail FROM appointment_events WHERE appointment_id=$1 AND event='slot_reserved'",[id])).rows[0].detail
+ assert.equal(snapshot.tokenBase,250)
+ assert.equal(snapshot.platformFee,75)
  function pay(){
    const f=new FormData()
    f.set('screenshot',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')],{type:'image/png'}),'test.png')
@@ -74,9 +85,9 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  assert.equal((await profile(1)).status,403)
  await race('payment',pay(),pay())
  assert.equal(await sales(),0)
- const approve=()=>post(4,'/staff/payments/1/decision',{decision:'approve',receivedAmount:500,verifiedInProvider:true})
+ const approve=()=>post(4,'/staff/payments/1/decision',{decision:'approve',receivedAmount:325,verifiedInProvider:true})
  await race('approval',approve(),approve(),200)
- assert.equal(await sales(),500)
+ assert.equal(await sales(),250)
  const token=(await q('SELECT verification_code FROM tokens')).rows[0].verification_code
  await q("UPDATE appointments SET appt_date=(now() AT TIME ZONE 'Asia/Karachi')::date;UPDATE tokens SET expires_at=now()+interval '1 hour'")
  const scan=()=>post(5,'/reception/check-in',{code:token,method:'qr'})
@@ -88,7 +99,7 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  const rx=()=>post(3,'/doctor/prescriptions',{patientCode:'PT00'+winner.actor,appointmentId:id,items:[{medicine:'Test',dosage:'Test',duration:'Test'}]})
  await race('prescription',rx(),rx())
  await q(`INSERT INTO refunds(appointment_id,patient_id,original_amount,refund_amount,due_by,status,payout_method,payout_account,payout_title)
- SELECT id,patient_id,500,500,now()+interval '1 day','approved','bank','123456789','Test' FROM appointments`)
+ SELECT id,patient_id,325,325,now()+interval '1 day','approved','bank','123456789','Test' FROM appointments`)
  assert.equal(await sales(),0)
  const payout=()=>post(6,'/refunds/refunds/1/action',{action:'start_processing',payoutReference:'FAKEREF'})
  await race('refund',payout(),payout(),200)

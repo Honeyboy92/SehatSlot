@@ -2,12 +2,12 @@ import ClinicScene from '../components/ClinicScene';
 import {lazy,Suspense} from 'react';
 const TiltedCard=lazy(()=>import('../components/TiltedCard'));
 const specialties = [
-  ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart health, blood pressure and irregular heartbeat'],
-  ['Dentistry','tooth',/dent/i,'Tooth pain, gum care and dental checkups'],
-  ['Neurology','brain',/neuro/i,'Headaches, migraines and nerve problems'],
-  ['Eye care','eye',/ophthalm|eye/i,'Vision checks, eye irritation and cataracts'],
-  ['Orthopedics','bone',/ortho/i,'Joint pain, fractures and sports injuries'],
-  ['Pulmonology','lungs',/pulmon|respiratory/i,'Asthma, persistent cough and lung health']
+  ['Cardiology','anatomical_heart',/cardio|heart/i,'Cardiologists assess heart rhythm, blood pressure and circulation.'],
+  ['Dentistry','tooth',/dent/i,'Dentists treat tooth pain and gum problems and provide routine dental care.'],
+  ['Neurology','brain',/neuro/i,'Neurologists investigate recurring headaches, migraines and nerve problems.'],
+  ['Eye care','eye',/ophthalm|eye/i,'Eye specialists check your vision and treat irritation and cataracts.'],
+  ['Orthopedics','bone',/ortho/i,'Orthopedic doctors help with joint pain, fractures and sports injuries.'],
+  ['Pulmonology','lungs',/pulmon|respiratory/i,'Lung specialists assess persistent coughs, asthma and breathing difficulties.']
 ] as const;
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -72,9 +72,9 @@ export default function Home() {
           <div>{specialties.map(([label,icon,pattern,description])=>{
             const exact=specs.data?.specializations?.find(name=>pattern.test(name))
             return <Link key={icon} to={'/doctors?'+(exact?'specialization='+encodeURIComponent(exact):'search='+encodeURIComponent(label))}>
-              <img alt="" width="56" height="56" loading="lazy" src={'/medical/'+icon+'.png'}/>
-              <span><strong>{label}</strong><span>{description}</span></span>
-              <ArrowRight size={18} aria-hidden="true" />
+              <strong>{label}</strong>
+              <span>{description}</span>
+              <small>Find doctors <ArrowRight size={16} aria-hidden="true"/></small>
             </Link>
           })}</div>
         </section>

@@ -49,7 +49,11 @@ publicRouter.get('/specializations', wrap(async (_req, res) => {
 }));
 
 // ---------- Hospitals ----------
-const FEE = `COALESCE(dh.fee, d.consultation_fee)`;
+const BASE = 'COALESCE(dh.fee, d.consultation_fee)';
+// Integer PKR, rounded half up. Public prices include the platform fee.
+const onlinePrice = (base:string) => `((${base} * 130 + 50) / 100)`;
+const FEE = onlinePrice(BASE);
+const DEFAULT_FEE = onlinePrice('d.consultation_fee');
 
 publicRouter.get('/hospitals', wrap(async (req, res) => {
   const { search = '', type = '' } = req.query as Record<string, string>;
@@ -93,7 +97,7 @@ interface DoctorFilter {
 async function doctorQuery(f: DoctorFilter) {
   const policy = await getPolicy();
   const allowed = allowedHospitalTypes(policy);
-  const minFeeSql = `COALESCE((SELECT MIN(${FEE}) FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id AND h.is_active AND h.approved AND h.type = ANY($8) WHERE dh.doctor_id=d.user_id), d.consultation_fee)`;
+  const minFeeSql = `COALESCE((SELECT MIN(${FEE}) FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id AND h.is_active AND h.approved AND h.type = ANY($8) WHERE dh.doctor_id=d.user_id), ${DEFAULT_FEE})`;
   const sort =
     f.sort === 'fee_asc' ? `${minFeeSql} ASC, u.full_name`
     : f.sort === 'fee_desc' ? `${minFeeSql} DESC, u.full_name`
@@ -102,9 +106,9 @@ async function doctorQuery(f: DoctorFilter) {
   const rows = await q<any>(
     `SELECT d.user_id AS id, d.doctor_code AS "doctorCode", u.full_name AS "fullName", u.profile_picture AS "profilePicture",
             d.specialization, d.qualifications, d.experience_years AS "experienceYears", d.is_surgeon AS "isSurgeon",
-            d.featured, d.bio, d.consultation_fee AS "consultationFee", ${minFeeSql} AS "minFee",
-            COALESCE((SELECT MAX(${FEE}) FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id AND h.is_active AND h.approved AND h.type = ANY($8) WHERE dh.doctor_id=d.user_id), d.consultation_fee) AS "maxFee",
-            COALESCE((SELECT json_agg(json_build_object('id',h.id,'name',h.name,'type',h.type,'location',h.location,'address',h.address,'phone',h.phone,'fee',${FEE}) ORDER BY h.name)
+            d.featured, d.bio, ${DEFAULT_FEE} AS "consultationFee", ${minFeeSql} AS "minFee",
+            COALESCE((SELECT MAX(${FEE}) FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id AND h.is_active AND h.approved AND h.type = ANY($8) WHERE dh.doctor_id=d.user_id), ${DEFAULT_FEE}) AS "maxFee",
+            COALESCE((SELECT json_agg(json_build_object('id',h.id,'name',h.name,'type',h.type,'location',h.location,'address',h.address,'phone',h.phone,'tokenBase',${BASE},'fee',${FEE}) ORDER BY h.name)
               FROM doctor_hospitals dh JOIN hospitals h ON h.id=dh.hospital_id AND h.is_active AND h.approved AND h.type = ANY($8)
               WHERE dh.doctor_id=d.user_id), '[]'::json) AS hospitals,
             COALESCE((SELECT json_agg(json_build_object('id',s.id,'hospitalId',s.hospital_id,'day',s.day_of_week,'start',to_char(s.start_time,'HH24:MI'),'end',to_char(s.end_time,'HH24:MI'),

@@ -52,29 +52,35 @@ function organ(name:string){
       }
       break
     case 'brain':
-      // Two lobes with winding grooves cut into their surfaces.
+      // A flattened medial wall keeps a narrow fissure between the hemispheres.
       for(const side of [-1,1]){
-        const shape=new T.SphereGeometry(1,144,96)
+        const shape=new T.SphereGeometry(1,196,144)
         const pos=shape.attributes.position
         const colors=[]
         for(let i=0;i<pos.count;i++){
           const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
-          const u=x+.22*Math.sin(5*y+2*z)+.11*Math.sin(7*z-3*y)
-          const v=y+.24*Math.sin(4*x+3*z)+.1*Math.sin(9*x-2*z)
-          const fold=Math.sin(10*u+2*z+side*.8)+Math.cos(11*v-4*z)+.58*Math.sin(12*z+4*y)
-          const groove=Math.exp(-fold*fold*7)
-          const r=1-.095*groove+.022*Math.sin(8*v+5*u)
-          pos.setXYZ(i,side*.42+.74*x*r*(1-.12*y*y),.86*y*r+.06*z-.14*side*x,.96*z*r)
-          colors.push(1-.3*groove,1-.55*groove,1-.48*groove)
+          const u=x+.28*Math.sin(5*y+2*z)+.12*Math.sin(8*z-3*y)
+          const v=y+.21*Math.sin(4*x+3*z)+.09*Math.sin(8*x-2*z+side)
+          const fold=Math.sin(7*u+2*z+side*.7)+Math.cos(12*v-4*z)+.53*Math.sin(11*z+4*y)
+          const groove=Math.exp(-fold*fold*3)
+          const r=1-.12*groove+.028*Math.sin(8*v+5*u)
+          const lateral=side*x
+          const medial=lateral<0?1-Math.pow(1+lateral,3.6):0
+          const width=.575-.08*y*y
+          pos.setXYZ(i,side*(.012+width*(1-medial+Math.max(lateral,0)*r)+.028*groove),.08+1.10*y*r-.055*lateral,.95*z*r)
+          colors.push(1-.41*groove,1-.64*groove,1-.59*groove)
         }
         shape.setAttribute('color',new T.Float32BufferAttribute(colors,3))
         shape.computeVertexNormals()
-        const lobe=mesh(shape,0xff9c9b)
+        const lobe=mesh(shape,0xf7848b)
         lobe.material.vertexColors=true
-        lobe.material.roughness=.62
+        lobe.material.roughness=.63
+        for(let j=0;j<9;j++){
+          const scale=Math.sqrt(1-((j-4)/5)**2)
+          oval(0xd9747c,side*.44,-.66-j*.05,-.28,.48*scale,.15,.46*scale,side*.08)
+        }
       }
-      oval(0xd5777b,0,-.51,-.22,.61,.38,.45)
-      group.rotation.x=.48
+      group.rotation.x=.08
       break
     default:
       oval(red,.08,-.25,0,.72,.92,.62,.45)
@@ -109,7 +115,7 @@ export function mount(el:HTMLElement,name:string,animate:boolean){
     if(animate)frame=requestAnimationFrame(draw)
     if(now-last<40)return
     last=now
-    model.rotation.y=.48*Math.sin((now-start)*.00075)-.1
+    model.rotation.y=(name==='brain' ? .23 : .48)*Math.sin((now-start)*.00075)-(name==='brain'?0:.1)
     renderer.render(scene,camera)
   }
   draw(start)

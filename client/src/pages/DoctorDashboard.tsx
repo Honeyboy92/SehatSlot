@@ -20,7 +20,7 @@ function TokenSales({value}:{value?:string | number}){
   const amount=value==null?NaN:Number(value)
   return <div className="token-sales">
     <Wallet size={20} aria-hidden />
-    <div><span>Verified token sales</span>
+    <div><span>Verified base sales</span>
       <strong>{Number.isSafeInteger(amount)&&amount>=0?'Rs '+amount.toLocaleString('en-PK'):'Unavailable'}</strong>
     </div>
   </div>
@@ -360,6 +360,12 @@ function Hospitals() {
   );
 }
 
+function PricePreview({base}:{base:number}){
+  if(!Number.isInteger(base)||base<0||base>100000)return null
+  const charge=Math.round(base*30/100)
+  return <div className="mt-2 text-xs text-sehat-800">Online price <b>Rs {(base+charge).toLocaleString('en-PK')}</b> incl. Rs {charge} platform fee (30%) before discounts</div>
+}
+
 function FeeCell({ h, onSaved }: { h: any; onSaved: () => void }) {
   const [v, setV] = useState(h.fee == null ? '' : String(h.fee));
   const [err, setErr] = useState('');
@@ -373,6 +379,7 @@ function FeeCell({ h, onSaved }: { h: any; onSaved: () => void }) {
     <div>
       <input className="input !w-28 !py-1.5" type="number" min={0} max={100000} placeholder={String(h.effectiveFee)} value={v} onChange={(e) => setV(e.target.value)} onBlur={save} aria-label={`Fee at ${h.name}`} />
       <div className="mt-0.5 text-xs text-ink-500">{h.fee == null ? 'Using your base fee' : 'Custom fee'}</div>
+      {(v!==''||h.fee==null)&&<PricePreview base={v===''?h.effectiveFee:Number(v)}/>}
       {err && <div className="text-xs text-red-700">{err}</div>}
     </div>
   );
@@ -511,7 +518,7 @@ function ProfileForm({ p, onSaved }: { p: any; onSaved: () => void }) {
         <Field label="Specialization"><Input required value={f.specialization} onChange={set('specialization')} /></Field>
         <Field label="Qualifications"><Input required value={f.qualifications} onChange={set('qualifications')} /></Field>
         <Field label="Years of experience"><Input type="number" min={0} max={70} required value={f.experienceYears} onChange={set('experienceYears')} /></Field>
-        <Field label="Consultation fee (Rs)"><Input type="number" min={0} required value={f.consultationFee} onChange={set('consultationFee')} /></Field>
+        <Field label="Your base token price (Rs)"><Input type="number" min={0} max={100000} required value={f.consultationFee} onChange={set('consultationFee')} /><PricePreview base={Number(f.consultationFee)}/></Field>
         <Field label="Are you a surgeon?"><Select value={f.isSurgeon} onChange={set('isSurgeon')}><option value="false">No</option><option value="true">Yes</option></Select></Field>
       </div>
       <Field label="Hospital affiliation (text)"><Input value={f.affiliation} onChange={set('affiliation')} /></Field>

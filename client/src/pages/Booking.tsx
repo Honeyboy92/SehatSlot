@@ -37,7 +37,7 @@ export function Booking() {
     if (!d || !hospital) return null;
     const fee = hospital.fee ?? d.consultationFee;
     const discount = sub ? Math.round((fee * sub.discountPercent) / 100) : 0;
-    return { fee, discount, due: fee - discount };
+    return { fee, tokenBase:hospital.tokenBase, discount, due: fee - discount };
   }, [d, hospital, sub]);
   const sched = d?.schedules.filter((x) => x.hospitalId === hospitalId) || [];
   const slotMinutes = sched.find((x) => x.slotMinutes)?.slotMinutes;
@@ -50,7 +50,7 @@ export function Booking() {
   const confirm = async () => {
     setBusy(true); setErr('');
     try {
-      const r = await api.post<{ appointmentId: number; requiresPayment: boolean }>('/patient/appointments', { doctorId: d.id, hospitalId, date, time });
+      const r = await api.post<{ appointmentId: number; requiresPayment: boolean }>('/patient/appointments', { doctorId: d.id, hospitalId, date, time, expectedTotal:price?.due });
       nav(r.requiresPayment ? `/payment/${r.appointmentId}` : `/booking/${r.appointmentId}`);
     } catch (e: any) { setErr(e.message); setReloadKey((k) => k + 1); setTime(''); }
     finally { setBusy(false); }
@@ -99,14 +99,15 @@ export function Booking() {
             </dl>
             {price && (
               <dl className="mt-4 space-y-2 border-t border-gray-100 pt-4 text-sm">
-                <div className="flex justify-between"><dt className="text-ink-500">Fee</dt><dd>{rs(price.fee)}</dd></div>
+                <div className="flex justify-between"><dt>Doctor token</dt><dd>{rs(price.tokenBase ?? price.fee)}</dd></div>
+                {price.tokenBase != null && <div className="flex justify-between"><dt>Platform fee (30%)</dt><dd>{rs(price.fee-price.tokenBase)}</dd></div>}
                 {price.discount > 0 && <div className="flex justify-between text-sehat-700"><dt>{sub.plan} discount ({sub.discountPercent}%)</dt><dd>- {rs(price.discount)}</dd></div>}
                 <div className="flex justify-between border-t border-gray-100 pt-2 font-display text-lg font-bold"><dt>Total</dt><dd>{rs(price.due)}</dd></div>
               </dl>
             )}
             {!sub && <p className="mt-3 text-xs text-ink-500"><Link to="/plans" className="font-semibold text-sehat-700 underline">Subscribe</Link> to save on every token.</p>}
             {err && <div className="mt-4"><Alert>{err}</Alert></div>}
-            <Button className="mt-5 w-full" disabled={!time || !date || !hospitalId} loading={busy} onClick={confirm}>Reserve slot &amp; continue</Button>
+            <Button className="mt-5 w-full" disabled={!time || !date || !hospitalId || !price || profile.loading} loading={busy} onClick={confirm}>Reserve slot &amp; continue</Button>
             {config?.policy && (
               <p className="mt-3 text-xs leading-relaxed text-ink-500">
                 Free cancellation of an unpaid slot anytime. After payment: cancel up to {config.policy.cancelCutoffHours}h before ({config.policy.cancelRefundPercent}% refund) or reschedule up to {config.policy.maxReschedules}×. Your token stays valid {config.policy.tokenValidityMinutes} min from the appointment start.

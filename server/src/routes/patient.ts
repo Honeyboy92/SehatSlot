@@ -64,6 +64,7 @@ patientRouter.get('/payment-methods', wrap(async (_req, res) => {
 
 // ---------- Booking ----------
 const bookSchema = z.object({
+  expectedTotal: z.number().int().nonnegative().optional(),
   doctorId: z.coerce.number().int().positive(),
   hospitalId: z.coerce.number().int().positive(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -73,7 +74,7 @@ const bookSchema = z.object({
 patientRouter.post('/appointments', bookingLimiter, wrap(async (req, res) => {
   const d = validate(bookSchema, req.body);
   const policy = await getPolicy();
-  const fee = await assertBookable(d.doctorId, d.hospitalId, policy);
+  const tokenBase = await assertBookable(d.doctorId, d.hospitalId, policy);
   const today = await karachiToday();
   if (d.date < today) throw new HttpError(400, 'You cannot book a date in the past');
   if (d.date > addDays(today, policy.bookingWindowDays)) throw new HttpError(400, `Appointments can be booked up to ${policy.bookingWindowDays} days ahead`);
@@ -87,8 +88,12 @@ patientRouter.post('/appointments', bookingLimiter, wrap(async (req, res) => {
   if (!slot.available) throw new HttpError(409, SLOT_MESSAGES[slot.state] || 'This slot is not available.');
 
   const sub = await activeSubscription(req.user!.id);
+  const platformFee = Math.round(tokenBase * 30 / 100);
+  const fee = tokenBase + platformFee;
   const discount = sub ? Math.round((fee * sub.discountPercent) / 100) : 0;
   const due = fee - discount;
+  if (d.expectedTotal !== undefined && d.expectedTotal !== due)
+    throw new HttpError(409, 'The token price changed. Refresh to review the new total.');
 
   try {
     const apptId = await tx(async (c) => {
@@ -96,13 +101,18 @@ patientRouter.post('/appointments', bookingLimiter, wrap(async (req, res) => {
       const sch = await c.query('SELECT slot_minutes, max_tokens, is_active FROM schedules WHERE id=$1 FOR UPDATE', [slot.scheduleId]);
       if (!sch.rows[0]?.is_active || sch.rows[0].slot_minutes !== slot.durationMinutes) throw new HttpError(409, "The doctor's schedule just changed. Please reload and pick a slot again.");
       if ((await sessionCount(c, slot.scheduleId, d.date)) >= sch.rows[0].max_tokens) throw new HttpError(409, SLOT_MESSAGES.full);
+      const price = await c.query(
+        `SELECT COALESCE(dh.fee,d.consultation_fee) AS base FROM doctors d
+         JOIN doctor_hospitals dh ON dh.doctor_id=d.user_id
+         WHERE d.user_id=$1 AND dh.hospital_id=$2 FOR SHARE OF d,dh`,[d.doctorId,d.hospitalId]);
+      if (price.rows[0]?.base !== tokenBase) throw new HttpError(409, 'Price changed. Please refresh and try again.');
       const r = await c.query(
         `INSERT INTO appointments (patient_id, doctor_id, hospital_id, schedule_id, appt_date, slot_time, duration_minutes, fee, discount, amount_due, hold_until)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now() + ($11 || ' minutes')::interval) RETURNING id`,
         [req.user!.id, d.doctorId, d.hospitalId, slot.scheduleId, d.date, d.time, slot.durationMinutes, fee, discount, due, String(policy.holdMinutes)]
       );
       const id: number = r.rows[0].id;
-      await logEvent(c, id, 'slot_reserved', { holdMinutes: policy.holdMinutes, date: d.date, time: d.time });
+      await logEvent(c, id, 'slot_reserved', { tokenBase, platformFee, holdMinutes: policy.holdMinutes, date: d.date, time: d.time });
       if (due === 0) await issueToken(c, id); // fully discounted: nothing to pay, confirm straight away
       return id;
     });

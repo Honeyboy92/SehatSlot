@@ -9,7 +9,7 @@ export interface DoctorSummary {
   minFee?: number; maxFee?: number;
   nextAvailable?: { date: string; time: string; hospitalId: number } | null;
   availableOnDate?: { available: number; total: number } | null;
-  hospitals: { id: number; name: string; type: HospitalType; location: string; address?: string | null; phone?: string | null; fee?: number }[];
+  hospitals: { id: number; name: string; type: HospitalType; location: string; address?: string | null; phone?: string | null; fee?: number; tokenBase?: number }[];
   schedules: { id?: number; hospitalId: number; day: number; start: string; end: number | string; maxTokens: number; slotMinutes?: number; breaks?: { start: string; end: string }[] }[];
 }
 export type HospitalType = 'government' | 'private' | 'clinic';

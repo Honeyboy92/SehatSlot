@@ -26,7 +26,10 @@ doctorRouter.get('/profile', wrap(async (req, res) => {
     `SELECT u.id, u.full_name AS "fullName", u.email, u.profile_picture AS "profilePicture", d.doctor_code AS "doctorCode",
             d.specialization, d.qualifications, d.experience_years AS "experienceYears", d.bio, d.consultation_fee AS "consultationFee",
             d.is_surgeon AS "isSurgeon", d.affiliation_text AS "affiliation", d.verified, d.rejected,
-            (SELECT COALESCE(SUM(a.amount_due),0) FROM appointments a
+            (SELECT COALESCE(SUM(COALESCE(
+               (SELECT (e.detail->>'tokenBase')::int FROM appointment_events e
+                WHERE e.appointment_id=a.id AND e.event='slot_reserved' ORDER BY e.id LIMIT 1),
+               a.amount_due)),0) FROM appointments a
              WHERE a.doctor_id=u.id AND a.status IN ('confirmed','completed') AND a.amount_due>0
                AND EXISTS (SELECT 1 FROM payments pay WHERE pay.appointment_id=a.id
                  AND pay.patient_id=a.patient_id AND pay.status='approved' AND pay.verified_in_provider
