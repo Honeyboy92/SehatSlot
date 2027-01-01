@@ -52,22 +52,29 @@ function organ(name:string){
       }
       break
     case 'brain':
-      for(const s of [-1,1]){
-        oval(0xd16a78,s*.5,0,0,.59,.85,.82)
-        for(let i=0;i<8;i++){
-          const a=i*Math.PI/4
-          const pts:Point[]=[]
-          for(let j=0;j<=16;j++){
-            const t=j/16
-            const r=.46+.36*Math.sin(t*Math.PI)
-            const b=a+.15*Math.sin(t*10+i)
-            pts.push([s*(.19+t*.78),r*Math.sin(b),r*Math.cos(b)])
-          }
-          tube(0xffa3a3,.175,...pts)
-          for(const [x,y,z] of [pts[0],pts[16]])oval(0xffa3a3,x,y,z,.175,.175,.175)
+      // Two lobes with winding grooves cut into their surfaces.
+      for(const side of [-1,1]){
+        const shape=new T.SphereGeometry(1,144,96)
+        const pos=shape.attributes.position
+        const colors=[]
+        for(let i=0;i<pos.count;i++){
+          const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+          const u=x+.22*Math.sin(5*y+2*z)+.11*Math.sin(7*z-3*y)
+          const v=y+.24*Math.sin(4*x+3*z)+.1*Math.sin(9*x-2*z)
+          const fold=Math.sin(10*u+2*z+side*.8)+Math.cos(11*v-4*z)+.58*Math.sin(12*z+4*y)
+          const groove=Math.exp(-fold*fold*7)
+          const r=1-.095*groove+.022*Math.sin(8*v+5*u)
+          pos.setXYZ(i,side*.42+.74*x*r*(1-.12*y*y),.86*y*r+.06*z-.14*side*x,.96*z*r)
+          colors.push(1-.3*groove,1-.55*groove,1-.48*groove)
         }
+        shape.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+        shape.computeVertexNormals()
+        const lobe=mesh(shape,0xff9c9b)
+        lobe.material.vertexColors=true
+        lobe.material.roughness=.62
       }
-      group.rotation.x=.34
+      oval(0xd5777b,0,-.51,-.22,.61,.38,.45)
+      group.rotation.x=.48
       break
     default:
       oval(red,.08,-.25,0,.72,.92,.62,.45)

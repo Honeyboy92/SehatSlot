@@ -6,11 +6,11 @@ import { NotificationBell } from './NotificationBell';
  * Big rounded-bottom green hero header used at the top of each role's "Home" tab in app mode -
  * replaces AppShell's slim white top bar on that one screen (see appNav.hasCustomHeader).
  */
-export function HeroHeader({ name, idLabel, idValue, photo, extra }: { name: string; idLabel: string; idValue?: string | null; photo?: string | null; extra?: ReactNode }) {
+export function HeroHeader({ name, idLabel, idValue, photo, extra, summary }: { name: string; idLabel: string; idValue?: string | null; photo?: string | null; summary?: ReactNode; extra?: ReactNode }) {
   return (
     <div className="relative overflow-hidden portal-identity px-5 pb-6 text-white" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 18px)' }}>
       <div className="relative z-10 flex items-center justify-between">
-        <span className="font-bold">SehatSlot</span><NotificationBell light />
+        <span className="font-bold">SehatSlot</span>{summary}<NotificationBell light />
       </div>
       <div className="relative z-10 mt-3 flex items-center gap-3">
         <Avatar src={photo || undefined} name={name} size={56} className="ring-2 ring-white/40" />

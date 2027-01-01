@@ -62,6 +62,10 @@ export default function Home() {
         </Container>
       </section>
       <Container className="py-6">
+        <nav className="care-actions" aria-label="Plan your visit">
+          <Link to="/hospitals"><Building2/><span><strong>Explore Karachi clinics</strong>Find hospitals and check live queues</span><ArrowRight/></Link>
+          <Link to="/doctors?surgeon=true"><Stethoscope/><span><strong>Find a surgeon</strong>Compare experience and consultation fees</span><ArrowRight/></Link>
+        </nav>
         <section className="specialties" aria-label="Find care by specialty">
           <h2 className="text-2xl font-bold">Find care by specialty</h2>
           <p>Choose a specialty to see doctors in Karachi, compare fees and check available times.</p>

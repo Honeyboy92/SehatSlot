@@ -65,9 +65,18 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
    f.set('methodId','1');f.set('reference','TESTREF')
    return post(winner.actor,'/patient/appointments/'+id+'/pay',f)
  }
+ const profile=actor=>fetch('http://127.0.0.1:'+server.address().port+'/doctor/profile',{headers:{actor:String(actor)}})
+ async function sales(){
+   const r=await profile(3)
+   assert.equal(r.status,200)
+   return Number((await r.json()).profile.verifiedTokenSales)
+ }
+ assert.equal((await profile(1)).status,403)
  await race('payment',pay(),pay())
+ assert.equal(await sales(),0)
  const approve=()=>post(4,'/staff/payments/1/decision',{decision:'approve',receivedAmount:500,verifiedInProvider:true})
  await race('approval',approve(),approve(),200)
+ assert.equal(await sales(),500)
  const token=(await q('SELECT verification_code FROM tokens')).rows[0].verification_code
  await q("UPDATE appointments SET appt_date=(now() AT TIME ZONE 'Asia/Karachi')::date;UPDATE tokens SET expires_at=now()+interval '1 hour'")
  const scan=()=>post(5,'/reception/check-in',{code:token,method:'qr'})
@@ -80,6 +89,7 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  await race('prescription',rx(),rx())
  await q(`INSERT INTO refunds(appointment_id,patient_id,original_amount,refund_amount,due_by,status,payout_method,payout_account,payout_title)
  SELECT id,patient_id,500,500,now()+interval '1 day','approved','bank','123456789','Test' FROM appointments`)
+ assert.equal(await sales(),0)
  const payout=()=>post(6,'/refunds/refunds/1/action',{action:'start_processing',payoutReference:'FAKEREF'})
  await race('refund',payout(),payout(),200)
 })

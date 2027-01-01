@@ -1,6 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, MessageSquare, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Wallet, Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, MessageSquare, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
@@ -16,6 +16,16 @@ import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format'
 
 type Tab = 'today' | 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile' | 'chat';
 
+function TokenSales({value}:{value?:string | number}){
+  const amount=value==null?NaN:Number(value)
+  return <div className="token-sales">
+    <Wallet size={20} aria-hidden />
+    <div><span>Verified token sales</span>
+      <strong>{Number.isSafeInteger(amount)&&amount>=0?'Rs '+amount.toLocaleString('en-PK'):'Unavailable'}</strong>
+    </div>
+  </div>
+}
+
 export default function DoctorDashboard() {
   const appMode = useIsAppMode();
   const [sp, setSp] = useSearchParams();
@@ -23,14 +33,20 @@ export default function DoctorDashboard() {
   const setTab = (t: Tab) => setSp({ tab: t }, { replace: true });
   const profile = useLoad(() => api.get<{ profile: any }>('/doctor/profile'));
   const p = profile.data?.profile;
+  useEffect(()=>{
+    const refresh=()=>{if(!document.hidden)profile.reload()}
+    const timer=setInterval(refresh,60000)
+    document.addEventListener('visibilitychange',refresh)
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
+  },[profile.reload]);
 
   if (appMode && tab === 'today' && p) {
-    return <DoctorHome p={p} onNavigate={setTab} />;
+    return <DoctorHome p={profile.error?{...p,verifiedTokenSales:undefined}:p} onNavigate={setTab} />;
   }
 
   return (
     <Container className={appMode ? 'py-4' : 'py-8'}>
-      {!appMode && <PageHeader title={p ? `Dr. ${p.fullName.replace(/^dr\.?\s*/i, '')}` : 'Doctor dashboard'} subtitle="Manage your schedule, patients and prescriptions." />}
+      {!appMode && <PageHeader action={p?<TokenSales value={profile.error?undefined:p.verifiedTokenSales}/>:profile.error?<Button onClick={profile.reload}>Retry profile</Button>:<Spinner/>} title={p ? `Dr. ${p.fullName.replace(/^dr\.?\s*/i, '')}` : 'Doctor dashboard'} subtitle="Manage your schedule, patients and prescriptions." />}
       {p && !p.verified && (
         <div className="mb-6"><Alert kind="info">{p.rejected ? 'Your registration was not approved. Please contact support.' : 'Your account is awaiting verification by the SehatSlot team. You can complete your profile now; scheduling and prescriptions unlock once you are verified, and your profile is hidden from patients until then.'}</Alert></div>
       )}
@@ -83,6 +99,7 @@ function DoctorHome({ p, onNavigate }: { p: any; onNavigate: (t: Tab) => void })
   return (
     <div>
       <HeroHeader name={p.fullName.replace(/^dr\.?\s*/i, 'Dr. ')} idLabel="Doctor ID" idValue={p.doctorCode} photo={p.profilePicture}
+        summary={<TokenSales value={p.verifiedTokenSales}/>}
         extra={!p.verified ? <Badge status="pending">Awaiting verification</Badge> : undefined} />
       <div className="space-y-4 p-4">
         <DoctorToday />
