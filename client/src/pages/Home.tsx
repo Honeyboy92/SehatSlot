@@ -55,7 +55,10 @@ export default function Home() {
               <button className="btn-primary !rounded-xl !py-3">Find doctors</button>
             </form>
           </div>
-          <ClinicScene />
+          <ClinicScene slides={specialties.map(([label,icon,pattern])=>{
+            const match=specs.data?.specializations?.find(name=>pattern.test(name))
+            return {label,icon,url:'/doctors?'+(match?'specialization='+encodeURIComponent(match):'search='+encodeURIComponent(label))}
+          })} />
         </Container>
       </section>
       <Container className="py-6">

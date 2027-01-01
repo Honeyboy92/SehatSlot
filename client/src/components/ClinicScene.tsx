@@ -1,65 +1,60 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowUpRight, Pause, Play } from 'lucide-react'
+import {useEffect,useRef,useState} from 'react'
+import {Link} from 'react-router-dom'
+import {ArrowUpRight,ChevronLeft,ChevronRight,Pause,Play} from 'lucide-react'
 
-export default function ClinicScene(){
- const host=useRef<HTMLDivElement>(null)
- const [paused,setPaused]=useState(true)
- const [available,setAvailable]=useState(true)
- useEffect(()=>{
-   const el=host.current
-   if(!el || !window.IntersectionObserver)return
-   const media=matchMedia('(min-width: 900px) and (prefers-reduced-motion: no-preference)')
-   let slow=false, frame=0, visible=false, revision=0, scene:{destroy():void}|undefined
-   function stop(){
-     cancelAnimationFrame(frame)
-     revision++
-     scene?.destroy()
-     scene=undefined
-   }
-   async function sync(){
-     stop()
-     const current=revision
-     if(slow || !el || !visible || !media.matches || document.hidden || paused)return
-     try{
-       if(!document.createElement('canvas').getContext('webgl2')){setAvailable(false);return}
-       const [{default:waves},THREE]=await Promise.all([import('vanta/dist/vanta.waves.min.js'),import('three')])
-       if(current!==revision)return
-       const start=typeof waves==='function'?waves:(waves as {default:typeof waves}).default
-       scene=start({el,THREE,mouseControls:false,touchControls:false,gyroControls:false,
-         color:parseInt(getComputedStyle(el).getPropertyValue('--primary').trim().slice(1),16),
-         waveHeight:9,waveSpeed:0.36,shininess:18,zoom:0.9,scale:2.5})
-       setAvailable(!!el.querySelector('canvas'))
-       const warm=performance.now()+700
-       let frames=0
-       function sample(now:number){
-         if(current!==revision)return
-         if(now>=warm)frames++
-         if(now<warm+2000)frame=requestAnimationFrame(sample)
-         else if(frames<80){
-           slow=true
-           stop()
-           setAvailable(false)
-         }
-       }
-       frame=requestAnimationFrame(sample)
-     }catch(error){console.warn('Scene unavailable',error);stop();setAvailable(false)}
-   }
-   const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;void sync()})
-   observer.observe(el)
-   media.addEventListener('change',sync)
-   document.addEventListener('visibilitychange',sync)
-   return ()=>{stop();observer.disconnect();media.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync)}
- },[paused])
- return <aside className="clinic-scene">
-   <div ref={host} className="clinic-waves" aria-hidden />
-   <Link to="/hospitals">
-     <img src="/medical/hospital.png" width="256" height="256" alt="" />
-     <span><span>Explore Karachi</span><strong>Hospitals &amp; clinics</strong></span>
-     <ArrowUpRight aria-hidden />
-   </Link>
-   {available && <button type="button" onClick={()=>setPaused(!paused)} aria-label={paused?'Play waves':'Pause waves'}>{paused?<Play size={16}/>:<Pause size={16}/>}</button>}
- </aside>
+export default function ClinicScene({slides}:{slides:{label:string,icon:string,url:string}[]}){
+  const [index,setIndex]=useState(0)
+  const [paused,setPaused]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [visible,setVisible]=useState(false)
+  const [focused,setFocused]=useState(false)
+  const host=useRef<HTMLDivElement>(null)
+  const hover=useRef<number | undefined>(undefined)
+  const total=slides.length
+  const {icon,label,url}=slides[index]
+  const running=visible&&!paused&&!focused
+  function move(step:number){setIndex(i=>(i+step+total)%total)}
+  function cancel(){clearTimeout(hover.current)}
+  useEffect(()=>{
+    const el=host.current!
+    let inside=false
+    const sync=()=>setVisible(inside&&!document.hidden)
+    const observer=new IntersectionObserver(([entry])=>{inside=entry.isIntersecting;sync()})
+    observer.observe(el)
+    document.addEventListener('visibilitychange',sync)
+    return ()=>{cancel();observer.disconnect();document.removeEventListener('visibilitychange',sync)}
+  },[])
+  useEffect(()=>{
+    if(!running)return
+    const id=setTimeout(()=>setIndex(i=>(i+1)%total),10000)
+    return ()=>clearTimeout(id)
+  },[index,running,total])
+  useEffect(()=>{
+    if(!visible)return
+    let closed=false,dispose:(()=>void)|undefined
+    import('./organScene').then(({mount})=>{
+      if(!closed)dispose=mount(host.current!,icon,!paused)
+    }).catch(()=>{/* Keep the local image on devices without WebGL. */})
+    return ()=>{closed=true;dispose?.()}
+  },[icon,visible,paused])
+  return <aside className="organ" aria-label="Explore specialties" aria-roledescription="carousel"
+    onFocus={e=>setFocused(e.target.matches(':focus-visible'))} onBlur={()=>setFocused(false)}>
+    <Link to={url} aria-label={'Find doctors for '+label}>
+      <div ref={host} className="organ-stage" aria-hidden="true">
+        <img src={'/medical/'+icon+'.png'} alt="" width="180" height="180"/>
+      </div>
+      <span className="organ-caption" aria-live={running?'off':'polite'}>
+        <span>Find a specialist<strong>{label}</strong></span><ArrowUpRight/>
+      </span>
+    </Link>
+    {[-1,1].map(step=><button key={step} type="button" className={step<0?'prev':'next'}
+      aria-label={step<0?'Previous specialty':'Next specialty'}
+      onPointerEnter={e=>{if(e.pointerType==='mouse'){cancel();hover.current=window.setTimeout(()=>move(step),450)}}}
+      onPointerLeave={cancel} onPointerDown={cancel} onClick={()=>move(step)}>
+      {step<0?<ChevronLeft/>:<ChevronRight/>}
+    </button>)}
+    <button type="button" className="play" aria-label={paused?'Play carousel':'Pause carousel'} onClick={()=>setPaused(!paused)}>
+      {paused?<Play size={16}/>:<Pause size={16}/>}
+    </button>
+    <span className="organ-count" aria-hidden="true">0{index+1} / 0{total}</span>
+  </aside>
 }
-
-
