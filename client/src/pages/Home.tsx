@@ -1,6 +1,4 @@
 import ClinicScene from '../components/ClinicScene';
-import {lazy,Suspense} from 'react';
-const TiltedCard=lazy(()=>import('../components/TiltedCard'));
 const specialties = [
   ['Cardiology','anatomical_heart',/cardio|heart/i,'Cardiologists assess heart rhythm, blood pressure and circulation.'],
   ['Dentistry','tooth',/dent/i,'Dentists treat tooth pain and gum problems and provide routine dental care.'],
@@ -80,7 +78,7 @@ export default function Home() {
         </section>
         <SectionHead title="Featured doctors" to="/doctors" />
         {best.loading ? <Spinner /> : best.data?.doctors.length ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">{best.data.doctors.slice(0,2).map((d) => <Suspense key={d.id} fallback={<DoctorCard d={d}/>}><TiltedCard className="care-tilt" containerWidth="100%" imageWidth="100%" containerHeight="auto" imageHeight="auto" intro={false} rotateAmplitude={4} scaleOnHover={1} glare={0} shadow={0} radius={10} showTooltip={false}><DoctorCard d={d}/></TiltedCard></Suspense>)}</div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">{best.data.doctors.slice(0,2).map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         ) : <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="Doctors are being verified" hint="Verified doctors appear here as soon as they are approved." /></div>}
       </Container>
 

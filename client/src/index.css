@@ -169,3 +169,40 @@ footer .brand-accent{color:inherit}
   .windows-app .portal > .max-w-7xl > .portal-tabs ~ * {grid-column:2;min-width:0;margin-top:0}
   .windows-app .portal > .max-w-7xl > .portal-tabs button {justify-content:flex-start;white-space:normal;text-align:left}
 }
+
+/* Compact, content-sized cards. */
+.specialties a {padding:16px 18px;gap:5px}
+.specialties small {padding-top:3px}
+.specialties a>span {max-width:none}
+.hospital-summary {display:grid;grid-template-columns:clamp(76px,23%,150px) minmax(0,1fr)}
+.hospital-summary> :first-child {height:100%;min-height:112px;width:100%;object-fit:cover}
+.hospital-summary> :last-child {padding:14px;overflow-wrap:anywhere}
+.hospital-summary h3 {line-height:1.3}
+.doctor-summary {container-type:inline-size}
+@container (min-width:450px){
+  .doctor-summary>div:nth-child(2){display:grid;grid-template-columns:1fr 1.3fr;gap:6px 14px;align-items:start}
+  .doctor-summary>div:nth-child(2)>div{margin:0}
+  .doctor-summary>div:nth-child(2)>div:last-child{grid-column:2;grid-row:1/3}
+}
+.portal .portal-tile {flex-direction:row;text-align:left;padding:14px;gap:10px}
+.portal .portal-tile>span {flex-shrink:0}
+@media(max-width:560px){
+  .portal .grid:has(> :is(a,button) .portal-tile){grid-template-columns:1fr;gap:9px}
+  .hospital-summary>div:last-child>div:first-child{flex-wrap:wrap}
+}
+@media(min-width:720px){
+  .plan-list>div {display:grid;grid-template-columns:minmax(200px,1fr) 1.4fr;gap:8px 24px;align-items:center;padding:20px}
+  .plan-list>div>* {grid-column:1;margin-top:0}
+  .plan-list>div>ul {grid-column:2;grid-row:1/6}
+}
+:is(.card,.specialties a,.care-actions a,.plan-list>div,.token-sales){min-width:0;transition:transform .16s ease,box-shadow .2s,border-color .2s}
+@media(hover:hover) and (pointer:fine){
+  :is(.card,.specialties a,.care-actions a,.plan-list>div,.token-sales):hover:not(:has(.card:hover)){
+    border-color:#60ad99;box-shadow:0 8px 20px #075e4e1a,0 2px 5px #075e4e0a;
+  }
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  :is(.card,.specialties a,.care-actions a,.plan-list>div,.token-sales):hover:not(form,:has(input,textarea,select,table,.card)){
+    transform:translateY(-2px) var(--card-tilt,rotateX(0deg));
+  }
+}

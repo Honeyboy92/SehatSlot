@@ -31,9 +31,9 @@ export function timingSummary(s: DoctorSummary['schedules'], hospitalId?: number
 export function DoctorCard({ d }: { d: DoctorSummary }) {
   const timings = timingSummary(d.schedules).slice(0, 2);
   return (
-    <article className="card flex h-full flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
+    <article className="card doctor-summary flex h-full flex-col p-4">
       <div className="flex gap-4">
-        <Avatar src={d.profilePicture} name={d.fullName} size={64} />
+        <Avatar src={d.profilePicture} name={d.fullName} size={52} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="truncate text-lg font-bold">{d.fullName}</h3>
@@ -43,7 +43,7 @@ export function DoctorCard({ d }: { d: DoctorSummary }) {
           <p className="mt-0.5 line-clamp-1 text-sm text-ink-500">{d.qualifications}</p>
         </div>
       </div>
-      <div className="mt-4 space-y-2 text-sm text-ink-700">
+      <div className="mt-3 space-y-1 text-sm text-ink-700">
         <div className="flex items-center gap-2"><Award className="h-4 w-4 text-sehat-500" /> {d.experienceYears} {d.experienceYears === 1 ? 'year' : 'years'} experience</div>
         {d.hospitals.length > 0 && (
           <div className="flex items-start gap-2"><Building2 className="mt-0.5 h-4 w-4 shrink-0 text-sehat-500" /><span className="line-clamp-2">{d.hospitals.map((h) => h.name).join(' · ')}</span></div>
@@ -54,11 +54,11 @@ export function DoctorCard({ d }: { d: DoctorSummary }) {
           <div className="flex items-center gap-2 text-ink-500"><Clock className="h-4 w-4" /> Timings not published yet</div>
         )}
       </div>
-      <div className={`mt-4 rounded-lg px-3 py-2 text-xs font-semibold ${d.nextAvailable ? 'bg-sehat-50 text-sehat-800' : 'bg-gray-50 text-ink-500'}`}>
+      <div className={`mt-3 rounded-lg px-3 py-2 text-xs font-semibold ${d.nextAvailable ? 'bg-sehat-50 text-sehat-800' : 'bg-gray-50 text-ink-500'}`}>
         {d.nextAvailable ? <>Next available: {nextSlotLabel(d.nextAvailable)}</> : 'No open slots right now'}
         {d.availableOnDate && <span className="ml-2 font-normal">· {d.availableOnDate.available} slots on selected date</span>}
       </div>
-      <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
         <div><div className="text-xs text-ink-500">Consultation</div><div className="font-display font-bold">{feeLabel(d)}</div></div>
         <div className="flex gap-2">
           <Link to={`/doctors/${d.id}`} className="btn-secondary !px-3.5">Profile</Link>

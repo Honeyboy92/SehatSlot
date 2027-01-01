@@ -74,7 +74,7 @@ internal sealed class DesktopWindow : Form {
         home.Click+=(s,e)=>{if(core!=null)core.Navigate(Site+"/");};
         print.Click+=(s,e)=>{if(core!=null)core.ShowPrintUI();};
         updates.Click+=async(s,e)=>await CheckUpdates();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.2");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.3");
         Shown+=(s,e)=>Start();
         FormClosed+=(s,e)=>{http.Dispose();bundle.Dispose();};
     }
@@ -160,7 +160,25 @@ internal sealed class DesktopWindow : Form {
         } finally {if(!IsDisposed)refresh.Enabled=true;}
     }
     async Task<Version> Latest(){
-        var json=await http.GetStringAsync("https://api.github.com/repos/Honeyboy92/SehatSlot/releases?per_page=100");
+        string json;
+        using(var response=await http.GetAsync("https://api.github.com/repos/Honeyboy92/SehatSlot/releases?per_page=100")){
+            if((int)response.StatusCode==403 || (int)response.StatusCode==429){
+                // Public GitHub API quota can be shared by an entire clinic.
+                using(var request=new HttpRequestMessage(HttpMethod.Head,"https://github.com/Honeyboy92/SehatSlot/releases/latest"))
+                using(var release=await http.SendAsync(request)){
+                    release.EnsureSuccessStatusCode();
+                    string url=release.RequestMessage.RequestUri.AbsoluteUri;
+                    const string prefix="https://github.com/Honeyboy92/SehatSlot/releases/tag/desktop-v";
+                    Version version;
+                    if(url.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) &&
+                       Version.TryParse(url.Substring(prefix.Length),out version) &&
+                       version.Build>=0 && version.Revision<0)return version;
+                    throw new InvalidDataException();
+                }
+            }
+            response.EnsureSuccessStatusCode();
+            json=await response.Content.ReadAsStringAsync();
+        }
         var releases=new JavaScriptSerializer().Deserialize<List<Dictionary<string,object>>>(json);
         Version newest=null;
         foreach(var item in releases) {

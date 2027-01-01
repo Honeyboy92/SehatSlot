@@ -74,7 +74,7 @@ export function Plans() {
         <p className="mt-3 text-ink-500">Pay once, then enjoy discounted appointment token pricing on every booking for the length of your plan.</p>
       </div>
       {loading ? <Spinner /> : error ? <div className="mt-8"><Alert>{error}</Alert></div> : (
-        <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-3">
+        <div className="mx-auto mt-10 grid plan-list max-w-5xl gap-4">
           {data!.plans.map((p) => (
             <div key={p.id} className={`card relative flex flex-col p-7 ${p.name === best ? 'ring-2 ring-sehat-500' : ''}`}>
               {p.name === best && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sehat-600 px-3 py-1 text-xs font-bold text-white">Best value</span>}

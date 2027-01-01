@@ -101,7 +101,7 @@ export function FindDoctors() {
       ) : (
         <>
           <p role="status" className="mb-4 text-sm font-semibold text-sehat-700">{list.data!.doctors.length} doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         </>
       )}
     </Container>
