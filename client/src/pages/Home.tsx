@@ -1,4 +1,4 @@
-import ClinicScene from '../components/ClinicScene';
+import { karachiDate } from '../lib/format';
 const specialties = [
   ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
   ['Dentistry','tooth',/dent/i,'Tooth pain and gum care.'],
@@ -53,10 +53,39 @@ export default function Home() {
               <button className="btn-primary !rounded-xl !py-3">Find doctors</button>
             </form>
           </div>
-          <ClinicScene slides={specialties.map(([label,icon,pattern])=>{
-            const match=specs.data?.specializations?.find(name=>pattern.test(name))
-            return {label,icon,url:'/doctors?'+(match?'specialization='+encodeURIComponent(match):'search='+encodeURIComponent(label))}
-          })} />
+          <form className="visit-planner" aria-label="Find appointments by date" onSubmit={event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            const params = new URLSearchParams({date: String(fields.get('date'))});
+            if (fields.get('specialty')) params.set('specialization', String(fields.get('specialty')));
+            nav('/doctors?' + params);
+          }}>
+            <h2><CalendarCheck aria-hidden="true" size={23}/> When can you visit?</h2>
+            <fieldset>
+              <legend className="sr-only">Visit date in Karachi</legend>
+              <div className="visit-days">
+                {Array.from({length:5}, (_, i) => {
+                  const iso = karachiDate(i);
+                  const date = new Date(iso + 'T12:00:00');
+                  return <label key={iso}>
+                    <input className="sr-only" type="radio" name="date" value={iso}
+                      aria-label={date.toLocaleDateString('en-GB', {dateStyle:'full'})}
+                      defaultChecked={i === 0} required />
+                    <span>{i ? date.toLocaleString('en-GB', {weekday:'short'}) : 'Today'}
+                      <b>{date.getDate()}</b>{date.toLocaleString('en-GB', {month:'short'})}</span>
+                  </label>;
+                })}
+              </div>
+            </fieldset>
+            <label className="block text-sm font-semibold">Specialty
+              <select name="specialty" className="input mt-1 w-full font-normal">
+                <option value="">All specialties</option>
+                {specs.data?.specializations.map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            {specs.error && <button type="button" className="text-sm underline" onClick={specs.reload}>Retry loading specialties</button>}
+            <button className="btn-primary w-full">Show available doctors <ArrowRight aria-hidden="true" size={17}/></button>
+          </form>
         </Container>
       </section>
       <Container className="py-6">

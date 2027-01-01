@@ -8,7 +8,7 @@ export interface DoctorSummary {
   experienceYears: number; isSurgeon: boolean; featured: boolean; bio: string | null; consultationFee: number; doctorCode: string;
   minFee?: number; maxFee?: number;
   nextAvailable?: { date: string; time: string; hospitalId: number } | null;
-  availableOnDate?: { available: number; total: number } | null;
+  availableOnDate?: { available: number; byHospital: Record<number, number> } | null;
   hospitals: { id: number; name: string; type: HospitalType; location: string; address?: string | null; phone?: string | null; fee?: number; tokenBase?: number }[];
   schedules: { id?: number; hospitalId: number; day: number; start: string; end: number | string; maxTokens: number; slotMinutes?: number; breaks?: { start: string; end: string }[] }[];
 }
@@ -28,7 +28,11 @@ export function timingSummary(s: DoctorSummary['schedules'], hospitalId?: number
   });
 }
 
-export function DoctorCard({ d }: { d: DoctorSummary }) {
+export function DoctorCard({ d, visitDate }: { d: DoctorSummary; visitDate?: string }) {
+  const clinic = d.hospitals.find(h => (d.availableOnDate?.byHospital?.[h.id] ?? 0) > 0);
+  const bookingQuery = visitDate && clinic
+    ? '?' + new URLSearchParams({hospitalId: String(clinic.id), date: visitDate})
+    : '';
   const timings = timingSummary(d.schedules).slice(0, 2);
   return (
     <article className="card doctor-summary flex h-full flex-col p-4">
@@ -54,15 +58,17 @@ export function DoctorCard({ d }: { d: DoctorSummary }) {
           <div className="flex items-center gap-2 text-ink-500"><Clock className="h-4 w-4" /> Timings not published yet</div>
         )}
       </div>
-      <div className={`mt-3 rounded-lg px-3 py-2 text-xs font-semibold ${d.nextAvailable ? 'bg-sehat-50 text-sehat-800' : 'bg-gray-50 text-ink-500'}`}>
-        {d.nextAvailable ? <>Next available: {nextSlotLabel(d.nextAvailable)}</> : 'No open slots right now'}
-        {d.availableOnDate && <span className="ml-2 font-normal">· {d.availableOnDate.available} slots on selected date</span>}
+      <div className={`mt-3 rounded-lg px-3 py-2 text-xs font-semibold ${d.nextAvailable || d.availableOnDate?.available ? 'bg-sehat-50 text-sehat-800' : 'bg-gray-50 text-ink-500'}`}>
+        {visitDate && d.availableOnDate ? <>
+          {d.availableOnDate.available} {d.availableOnDate.available === 1 ? 'slot' : 'slots'} on {fmtDate(visitDate)}
+        </> : d.nextAvailable ? <>Next available: {nextSlotLabel(d.nextAvailable)}</> : 'No open slots right now'}
+
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
         <div><div className="text-xs text-ink-500">Consultation</div><div className="font-display font-bold">{feeLabel(d)}</div></div>
         <div className="flex gap-2">
           <Link to={`/doctors/${d.id}`} className="btn-secondary !px-3.5">Profile</Link>
-          <Link to={`/book/${d.id}`} className="btn-primary !px-3.5">Book token</Link>
+          <Link to={`/book/${d.id}${bookingQuery}`} className="btn-primary !px-3.5">Book token</Link>
         </div>
       </div>
     </article>

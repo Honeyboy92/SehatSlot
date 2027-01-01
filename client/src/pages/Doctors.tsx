@@ -97,11 +97,11 @@ export function FindDoctors() {
         </div>
       </div>
       {list.loading || search.trim() !== urlSearch.trim() ? <div role="status" className="flex items-center justify-center gap-3 text-sehat-700"><Spinner />Finding doctors...</div> : list.error ? <div role="alert"><Alert>{list.error}</Alert><button className="btn-secondary mt-3" onClick={list.reload}>Retry search</button></div> : list.data!.doctors.length === 0 ? (
-        <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint="Try a different name, specialization or hospital." />{filtered && <div className="flex justify-center pb-6"><button className="btn-primary" onClick={reset}>Show all doctors</button></div>}</div>
+        <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint={date ? "No open slots for these filters. Try another date or specialty." : "Try a different name, specialization or hospital."} />{filtered && <div className="flex justify-center pb-6"><button className="btn-primary" onClick={reset}>Show all doctors</button></div>}</div>
       ) : (
         <>
           <p role="status" className="mb-4 text-sm font-semibold text-sehat-700">{list.data!.doctors.length} doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} visitDate={date} />)}</div>
         </>
       )}
     </Container>

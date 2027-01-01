@@ -231,3 +231,14 @@ footer .brand-accent{color:inherit}
     transform:translateY(-2px) var(--card-tilt,rotateX(0deg));
   }
 }
+
+.intro form.visit-planner {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:clamp(14px,2vw,24px);box-shadow:0 12px 36px #075e4e12;color:#103c35}
+.visit-planner h2 {display:flex;align-items:center;gap:10px;font-size:clamp(18px,2vw,22px);font-weight:700}
+.visit-planner h2 svg {color:#087760}
+.visit-planner fieldset {min-width:0}
+.visit-days {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(4px,.6vw,10px)}
+.visit-days span {display:grid;text-align:center;cursor:pointer;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:9px;padding:8px 0;color:#386156;background:#f5faf8}
+.visit-days b {font-size:22px;line-height:1.35}
+.visit-days label:hover span {border-color:#087760}
+.visit-days input:checked+span {background:#086b59;color:white;border-color:#086b59}
+.visit-days input:focus-visible+span {outline:2px solid #103c35;outline-offset:2px}

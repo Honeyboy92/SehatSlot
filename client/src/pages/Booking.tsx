@@ -7,7 +7,7 @@ import { Container } from '../components/Layout';
 import { DoctorSummary, HospitalTypeBadge, timingSummary } from '../components/DoctorCard';
 import { SlotPicker } from '../components/SlotPicker';
 import { Alert, Avatar, Button, Empty, Field, Input, Spinner, useLoad } from '../components/ui';
-import { countdown, fmtDate, fmtRange, fmtTime, rs } from '../lib/format';
+import { karachiDate, countdown, fmtDate, fmtRange, fmtTime, rs } from '../lib/format';
 
 /** Hospital -> date -> exact time slot -> create booking (slot is held), then go to payment. */
 export function Booking() {
@@ -18,7 +18,9 @@ export function Booking() {
   const doc = useLoad(() => api.get<{ doctor: DoctorSummary }>(`/public/doctors/${doctorId}`), [doctorId]);
   const profile = useLoad(() => (user?.role === 'patient' ? api.get<any>('/patient/profile') : Promise.resolve(null)), [user?.id]);
   const [hospitalId, setHospitalId] = useState<number | null>(sp.get('hospitalId') ? Number(sp.get('hospitalId')) : null);
-  const [date, setDate] = useState('');
+  const requested = sp.get('date') || '';
+  const preferredDate = /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested >= karachiDate() ? requested : '';
+  const [date, setDate] = useState(preferredDate);
   const [time, setTime] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -29,7 +31,7 @@ export function Booking() {
     if (!d) return;
     if (!hospitalId || !d.hospitals.some((h) => h.id === hospitalId)) setHospitalId(d.nextAvailable?.hospitalId ?? d.hospitals[0]?.id ?? null);
   }, [d, hospitalId]);
-  useEffect(() => { setDate(''); }, [hospitalId]);
+  useEffect(() => { setDate(preferredDate); }, [hospitalId, preferredDate]);
 
   const hospital = d?.hospitals.find((h) => h.id === hospitalId);
   const sub = profile.data?.subscription;
@@ -44,7 +46,7 @@ export function Booking() {
 
   if (authLoading || doc.loading) return <Container className="py-10"><Spinner /></Container>;
   if (!d) return <Container className="py-10"><Alert>{doc.error || 'Doctor not found'}</Alert></Container>;
-  if (!user) return <Navigate to="/login" state={{ from: `/book/${doctorId}${hospitalId ? `?hospitalId=${hospitalId}` : ''}` }} replace />;
+  if (!user) return <Navigate to="/login" state={{ from: `/book/${doctorId}?${sp.toString()}` }} replace />;
   if (user.role !== 'patient') return <Container className="py-10"><Alert kind="info">Only patient accounts can book appointments. Log in with a patient account.</Alert></Container>;
 
   const confirm = async () => {
