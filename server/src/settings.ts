@@ -19,8 +19,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   max_reschedules: '2',           // how many times one booking can be moved
   queue_arrival_buffer_minutes: '15', // patients are told to leave home this long before their estimated turn
   allow_government_hospitals: 'false', // SehatSlot starts with private hospitals and clinics only
-  hero_title: 'Book a doctor online',
-  hero_subtitle: 'Compare fees, check availability and choose a time that suits you.',
+  hero_title: 'Find a doctor in Karachi',
+  hero_subtitle: 'Compare fees, see available times and book your visit before you leave home.',
   about_mission:
     "SehatSlot exists to make hospital appointments, doctor availability and token management easier in Karachi. Patients should spend their time getting care, not standing in queues.",
   contact_email: 'raomuneebabbas@gmail.com',

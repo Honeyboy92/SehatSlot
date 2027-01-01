@@ -42,9 +42,9 @@ export default function Home() {
       <section className="intro">
         <Container className="intro-layout">
           <div>
-            <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Karachi · Private clinics and hospitals</span>
-            <h1 className="mt-6">{config?.content.heroTitle || 'Book a doctor online'}</h1>
-            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Compare fees, check availability and choose a time that suits you.'}</p>
+            <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Private clinics and hospitals</span>
+            <h1 className="mt-6">{config?.content.heroTitle || 'Find a doctor in Karachi'}</h1>
+            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Compare fees, see available times and book your visit before you leave home.'}</p>
             <form onSubmit={submit} className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-xl sm:flex-row">
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search className="h-5 w-5 text-ink-300" />
