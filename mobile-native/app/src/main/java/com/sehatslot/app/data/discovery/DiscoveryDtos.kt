@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class HospitalRefDto(
     val id: Int, val name: String, val type: String, val location: String? = null,
-    val address: String? = null, val phone: String? = null, val fee: Int? = null,
+    val address: String? = null, val phone: String? = null, val fee: Int? = null, val tokenBase: Int? = null,
 )
 
 @Serializable

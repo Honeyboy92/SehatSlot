@@ -23,12 +23,13 @@ fun DoctorSearchScreen(repository: DiscoveryRepository, onBack: () -> Unit, onOp
 
     LaunchedEffect(Unit) { vm.start() }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Find a Doctor") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Find a doctor") }, navigationIcon = { TextButton(onClick=onBack){Text("Back")} }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(
                 value = state.query,
                 onValueChange = vm::onQueryChange,
-                label = { Text("Search by name, specialization or hospital") },
+                label = { Text("Doctor, specialty or hospital") },
+                trailingIcon = { if(state.query.isNotEmpty()) TextButton(onClick={vm.onQueryChange("")}){ Text("Clear") } },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
@@ -51,7 +52,10 @@ fun DoctorSearchScreen(repository: DiscoveryRepository, onBack: () -> Unit, onOp
                     }
                 }
                 state.doctors.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No doctors match your search.")
+                    Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                        Text("No matching doctors",style=MaterialTheme.typography.titleMedium)
+                        TextButton(onClick={vm.onSpecializationChange(null);vm.onQueryChange("")}){Text("Reset search and filters")}
+                    }
                 }
                 else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.doctors) { doc -> DoctorCard(doc, onClick = { onOpenDoctor(doc.id) }) }
@@ -65,10 +69,10 @@ fun DoctorSearchScreen(repository: DiscoveryRepository, onBack: () -> Unit, onOp
 @Composable
 private fun DoctorCard(doc: DoctorSummaryDto, onClick: () -> Unit) {
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(doc.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (doc.featured) AssistChip(onClick = {}, label = { Text("Featured") })
+                if (doc.featured) Surface(shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.primaryContainer){Text("Featured",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium)}
             }
             Text(doc.specialization, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
             Text("${doc.experienceYears} yrs experience" + if (doc.isSurgeon) " · Surgeon" else "", style = MaterialTheme.typography.bodySmall)
@@ -76,10 +80,12 @@ private fun DoctorCard(doc: DoctorSummaryDto, onClick: () -> Unit) {
                 Text(it.name + if (doc.hospitals.size > 1) " +${doc.hospitals.size - 1} more" else "", style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PKR ${doc.minFee ?: doc.consultationFee}", fontWeight = FontWeight.Medium)
+            Divider()
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text("From PKR ${doc.minFee ?: doc.consultationFee}", fontWeight = FontWeight.Medium)
                 doc.nextAvailable?.let { Text("Next: ${it.date} ${it.time}", style = MaterialTheme.typography.bodySmall) }
-                    ?: Text("No upcoming slots", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    ?: Text("No upcoming slots", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("View profile and slots",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
             }
         }
     }

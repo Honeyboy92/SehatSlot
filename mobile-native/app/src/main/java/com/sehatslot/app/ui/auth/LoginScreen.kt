@@ -31,7 +31,7 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
         val dark = MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue < 1.5f }
         Text(androidx.compose.ui.text.buildAnnotatedString {
             append("Sehat")
-            pushStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.Color(if (dark) 0xFFFFAC94 else 0xFFFF7054)))
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.Color(if (dark) 0xFFB4E6C6 else 0xFF0F7D6B)))
             append("Slot")
             pop()
         }, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,

@@ -1,6 +1,9 @@
 package com.sehatslot.app.ui.booking
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +48,7 @@ fun BookingConfirmScreen(
                 else -> {
                     val d = state.doctor!!
                     val hospital = d.hospitals.firstOrNull { it.id == hospitalId }
-                    Column(Modifier.fillMaxSize().padding(24.dp)) {
+                    Column(Modifier.align(Alignment.TopCenter).widthIn(max=640.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                         Text("Review your appointment", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(20.dp))
                         ElevatedCard(Modifier.fillMaxWidth()) {
@@ -56,7 +59,12 @@ fun BookingConfirmScreen(
                                 SummaryRow("Date", date)
                                 SummaryRow("Time", time)
                                 Divider(Modifier.padding(vertical = 12.dp))
-                                SummaryRow("Consultation fee", "PKR ${state.fee ?: d.consultationFee}", emphasize = true)
+                                val total = state.fee ?: d.consultationFee
+                                hospital?.tokenBase?.let { base ->
+                                    SummaryRow("Doctor token", "PKR $base")
+                                    SummaryRow("Platform fee (30%)", "PKR ${total-base}")
+                                }
+                                SummaryRow("Before discounts", "PKR $total", emphasize = true)
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -70,7 +78,7 @@ fun BookingConfirmScreen(
                             Spacer(Modifier.height(12.dp))
                             Text(it, color = MaterialTheme.colorScheme.error)
                         }
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(20.dp))
                         Button(onClick = { vm.confirmAndReserve() }, enabled = !state.reserving, modifier = Modifier.fillMaxWidth()) {
                             if (state.reserving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Confirm & Reserve Slot")
                         }
@@ -84,7 +92,7 @@ fun BookingConfirmScreen(
 @Composable
 private fun SummaryRow(label: String, value: String, emphasize: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Normal)
+        Text(label, modifier=Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, modifier=Modifier.weight(1.25f), textAlign=TextAlign.End, fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Normal)
     }
 }

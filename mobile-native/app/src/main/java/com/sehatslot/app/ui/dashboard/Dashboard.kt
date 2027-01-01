@@ -30,7 +30,6 @@ import com.sehatslot.app.ui.update.UpdateAction
 internal data class Tile(val label:String, val icon:ImageVector, val open:()->Unit)
 private val ink = Color(0xFF123A36)
 private val teal = Color(0xFF087763)
-private val tones = listOf(teal, Color(0xFFC74935), Color(0xFF4663B1), Color(0xFF936011), Color(0xFF7646AB), Color(0xFF006E92))
 
 @Composable
 internal fun Dashboard(
@@ -40,8 +39,8 @@ internal fun Dashboard(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val large = LocalDensity.current.fontScale > 1.1f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340
-    Scaffold(containerColor=Color(0xFFF3F8F7), bottomBar={
-        Surface(color=Color.White, shadowElevation=8.dp) {
+    Scaffold(containerColor=MaterialTheme.colorScheme.background, bottomBar={
+        Surface(color=MaterialTheme.colorScheme.surface, shadowElevation=4.dp) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical=5.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Dock(Tile("Home", Icons.Filled.Home) { scope.launch { scroll.animateScrollTo(0) } })
@@ -65,12 +64,9 @@ internal fun Dashboard(
                     Spacer(Modifier.width(7.dp))
                     Row(Modifier.weight(1f).padding(vertical=8.dp)) {
                         Text("Sehat",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold)
-                        Text("Slot",color=Color(0xFFFFAB94),fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        Text("Slot",color=Color(0xFFB5F4E1),fontSize=18.sp,fontWeight=FontWeight.Bold)
                     }
-                    if(!large) {
-                        CompositionLocalProvider(LocalContentColor provides Color.White) { UpdateAction() }
-                        TextButton(onClick=logout) { Text("Log out",color=Color.White) }
-                    }
+                    if(!large) TextButton(onClick=logout) { Text("Log out",color=Color.White) }
                 }
                 if(large) TextButton(onClick=logout) { Text("Log out",color=Color.White) }
                 Row(Modifier.padding(top=6.dp,bottom=20.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -85,7 +81,14 @@ internal fun Dashboard(
                     }
                 }
             }
-            Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max=820.dp).padding(14.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                if(large) {
+                    Text("Quick actions",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    UpdateAction(fullLabel=true)
+                } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text("Quick actions",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    UpdateAction(fullLabel=true)
+                }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                     val available = ((maxWidth.value+10)/(110*scale)).toInt().coerceIn(1,4)
@@ -101,20 +104,20 @@ internal fun Dashboard(
                             rows[previous + 1] = rows[previous].takeLast(1) + rows.last()
                             rows[previous] = rows[previous].dropLast(1)
                         }
-                        rows.forEachIndexed { row, group ->
+                        rows.forEach { group ->
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                group.forEachIndexed { index, item ->
-                                    val tone=tones[(row*count+index)%tones.size]
-                                    ElevatedCard(onClick=item.open,modifier=Modifier.weight(1f).fillMaxHeight(),
-                                        shape=RoundedCornerShape(18.dp),colors=CardDefaults.elevatedCardColors(containerColor=Color.White)) {
+                                group.forEach { item ->
+                                    val tone=MaterialTheme.colorScheme.primary
+                                    OutlinedCard(onClick=item.open,modifier=Modifier.weight(1f).fillMaxHeight(),
+                                        shape=RoundedCornerShape(18.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface),border=BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                         Column(Modifier.fillMaxWidth().heightIn(min=102.dp).padding(horizontal=3.dp,vertical=10.dp),
                                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                                             Box(Modifier.size(44.dp).background(tone.copy(alpha=.10f),CircleShape),contentAlignment=Alignment.Center) {
                                                 Icon(item.icon,null,Modifier.size(25.dp),tint=tone)
                                             }
                                             Spacer(Modifier.height(8.dp))
-                                            Text(item.label,color=ink,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,
-                                                fontSize=13.sp,lineHeight=17.sp)
+                                            Text(item.label,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,
+                                                fontSize=14.sp,lineHeight=19.sp)
                                         }
                                     }
                                 }
@@ -123,7 +126,7 @@ internal fun Dashboard(
                     }
                 }
                 extra()
-                if (large) UpdateAction(fullLabel=true)
+
             }
         }
     }
@@ -135,9 +138,9 @@ private fun RowScope.Dock(item:Tile, raised:Boolean=false) {
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
         Box(Modifier.size(if(raised) 42.dp else 30.dp).background(if(raised) teal else Color.Transparent,CircleShape),
             contentAlignment=Alignment.Center) {
-            Icon(item.icon,null,tint=if(raised) Color.White else ink)
+            Icon(item.icon,null,tint=if(raised) Color.White else MaterialTheme.colorScheme.onSurface)
         }
-        Text(item.label,color=ink,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
+        Text(item.label,color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
     }
 }
 

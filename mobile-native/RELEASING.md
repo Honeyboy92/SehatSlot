@@ -14,35 +14,18 @@ versionCode = <previous + 1>   // must always increase - this is what update che
 versionName = "<human-readable name>"
 ```
 
-**Keep the same signing key.** This project currently ships debug-signed
-builds (`assembleDebug`) for CI-based testing. Before a real production
-release, add a release keystore and sign with it - but once you do, every
-future release **must** use that same keystore. `ApkVerifier` in the app
-checks the new APK's signing certificate against the *currently installed*
-app's certificate and refuses to let the system installer proceed if they
-differ, so a signing-key change requires users to manually uninstall and
-reinstall (and will lose local data) - avoid this except for a deliberate,
-communicated key rotation.
+**Keep the same signing key.** The direct-download QA channel through build 26 uses the original local QA certificate.
+The Play production signing process must be planned separately. Do not rotate keys for existing installations.
 
-## 2. Build it
+## 2. Build and verify
 
-Push to `main` touching `mobile-native/**` (or run the workflow manually):
-GitHub Actions (`.github/workflows/android-native-ci.yml`) builds the debug
-APK, runs the unit tests, and if both pass:
-- uploads `app-debug.apk` as a workflow artifact, and
-- publishes it as a GitHub Release asset tagged `native-mobile-<run_number>`.
+Run the release unit tests and assemble the release variant with the existing local QA signing configuration outside version control.
+Confirm the package, higher version code, non-debuggable flag and matching certificate using Android Build Tools.
+CI debug artifacts are for testing only. They use a different signing key and must not enter the update channel.
 
-Get the release's asset URL:
-```
-https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-<N>/app-debug.apk
-```
+## 3. Publish the verified APK
 
-## 3. Compute the SHA-256 the app will check
-
-```bash
-curl -sL -o app-debug.apk "https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-<N>/app-debug.apk"
-sha256sum app-debug.apk
-```
+Upload the signed APK as a versioned GitHub release asset. Download it and compare its SHA-256 with the local file before changing the manifest.
 
 ## 4. Update the manifest
 
@@ -51,7 +34,7 @@ Edit `mobile-native/update/manifest.json`:
 {
   "versionCode": <the new versionCode>,
   "versionName": "<the new versionName>",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/native-mobile-<N>/app-debug.apk",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/<release-tag>/SehatSlot-<versionCode>.apk",
   "releaseNotes": "<what changed, shown in the in-app update dialog>",
   "mandatory": false,
   "minSupportedVersionCode": <lowest versionCode still allowed to run without forcing an update>,
