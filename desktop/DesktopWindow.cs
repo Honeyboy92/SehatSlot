@@ -14,7 +14,6 @@ using Microsoft.Web.WebView2.WinForms;
 
 internal sealed class DesktopWindow : Form {
     new const string Site="https://sehatslot.vercel.app";
-    const string Releases="https://github.com/Honeyboy92/SehatSlot/releases";
     readonly WebView2 web=new WebView2();
     readonly ToolStrip bar=new ToolStrip();
     readonly ToolStripLabel status=new ToolStripLabel("Starting…");
@@ -75,7 +74,7 @@ internal sealed class DesktopWindow : Form {
         home.Click+=(s,e)=>{if(core!=null)core.Navigate(Site+"/");};
         print.Click+=(s,e)=>{if(core!=null)core.ShowPrintUI();};
         updates.Click+=async(s,e)=>await CheckUpdates();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.0");
         Shown+=(s,e)=>Start();
         FormClosed+=(s,e)=>{http.Dispose();bundle.Dispose();};
     }
@@ -173,14 +172,23 @@ internal sealed class DesktopWindow : Form {
     }
     async Task CheckUpdates(){
         updates.Enabled=false;
+        updates.Text="Checking...";
         try {
             var latest=await Latest();
-            if(latest!=null && latest>new Version("1.1.0")){
-                if(MessageBox.Show("Windows version "+latest+" is available. Open GitHub releases?","SehatSlot",MessageBoxButtons.YesNo)==DialogResult.Yes)
-                    Process.Start(new ProcessStartInfo(Releases){UseShellExecute=true});
-            } else MessageBox.Show(latest==null?"No Windows release is listed yet. Installed version 1.1.0.":"You are up to date. Version 1.1.0.","SehatSlot Desktop");
-        }catch{MessageBox.Show("Could not check for updates. Check your internet connection and try again.","SehatSlot Desktop");}
-        finally {updates.Enabled=true;}
+            if(latest==null)throw new InvalidDataException();
+            if(latest<=Updater.Current){
+                MessageBox.Show("You are up to date. Version "+Updater.Current.ToString(3),"SehatSlot Desktop");
+                return;
+            }
+            await Updater.Install(latest,delegate(string message){updates.Text=message;});
+            Close();
+        }catch(System.Security.Cryptography.CryptographicException){
+            MessageBox.Show("The update signature was invalid. Your current app was kept.","SehatSlot");
+        }catch(UnauthorizedAccessException){
+            MessageBox.Show("Move SehatSlot to a folder you can write to, then try again.","SehatSlot");
+        }catch{
+            MessageBox.Show("Update failed. Check your connection, close other copies of SehatSlot and try again.","SehatSlot");
+        }finally{if(!IsDisposed){updates.Text="Check for updates";updates.Enabled=true;}}
     }
     async Task Smoke(){
         try {
@@ -199,6 +207,8 @@ internal sealed class DesktopWindow : Form {
             Program.Result("PASS: Origin checks");
             using(var res=await http.GetAsync(Site+"/api/health"))res.EnsureSuccessStatusCode();
             Program.Result("PASS: API health");
+            if(Updater.Authentic(new byte[32],new byte[384]))throw new Exception("Invalid signature accepted");
+            Program.Result("PASS: Invalid update rejected");
             await Latest();Program.Result("PASS: Desktop update request");
             core.Navigate(Site+"/register");
             for(int i=0;i<40;i++){

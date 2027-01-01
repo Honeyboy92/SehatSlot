@@ -107,7 +107,7 @@ function Footer() {
         <div className="min-w-0">
           <Logo light />
           <p className="mt-4 max-w-sm text-sm leading-relaxed">
-            Apna turn, apne waqt par &mdash; book your slot, skip the wait.
+            Book your appointment and spend less time in line.
           </p>
         </div>
         <div>
