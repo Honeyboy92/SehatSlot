@@ -1,5 +1,3 @@
-import {lazy,Suspense} from 'react';
-const CountUp=lazy(()=>import('../components/CountUp'));
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Award, Building2, Clock, GraduationCap, MapPin, Phone, Search, Scissors, Stethoscope } from 'lucide-react';
@@ -45,15 +43,21 @@ export function FindDoctors() {
     const t = setTimeout(() => search !== urlSearch && set('search', search.trim()), 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, sp]);
+
+  const filtered = Boolean(location || maxFee || minExperience || date || specialization || hospitalId || surgeon || search || sort !== 'experience');
+  const reset = () => {
+    setSearch('');
+    setSp({}, { replace: true });
+  };
 
   return (
     <Container className="py-10">
       <PageHeader title="Find a doctor" subtitle="Verified doctors at Karachi's private hospitals and clinics. Filter by area, fee and availability." />
-      <div className="card mb-8 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="card mb-5 grid grid-cols-1 gap-3 p-4 [&>*]:min-w-0 sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative lg:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-          <input className="input !pl-9" placeholder="Search by doctor name or specialization" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search doctors" />
+          <input className="input !pl-9" type="search" placeholder="Doctor or specialty" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search doctors" />
         </div>
         <Select aria-label="Specialization" value={specialization} onChange={(e) => set('specialization', e.target.value)}>
           <option value="">All specializations</option>
@@ -89,14 +93,14 @@ export function FindDoctors() {
             <input type="checkbox" className="h-4 w-4 accent-sehat-600" checked={surgeon} onChange={(e) => set('surgeon', e.target.checked ? 'true' : '')} />
             <Scissors className="h-4 w-4 text-sehat-600" /> Surgeons only
           </label>
-          {(location || maxFee || minExperience || date || specialization || hospitalId || surgeon || urlSearch) && <button className="text-sm font-semibold text-sehat-700 underline" onClick={() => { setSearch(''); setSp({}, { replace: true }); }}>Clear all filters</button>}
+          {filtered && <button className="text-sm font-semibold text-sehat-700 underline" onClick={reset}>Clear all filters</button>}
         </div>
       </div>
-      {list.loading ? <Spinner /> : list.error ? <Alert>{list.error}</Alert> : list.data!.doctors.length === 0 ? (
-        <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint="Try a different name, specialization or hospital." /></div>
+      {list.loading || search.trim() !== urlSearch.trim() ? <div role="status" className="flex items-center justify-center gap-3 text-sehat-700"><Spinner />Finding doctors...</div> : list.error ? <div role="alert"><Alert>{list.error}</Alert><button className="btn-secondary mt-3" onClick={list.reload}>Retry search</button></div> : list.data!.doctors.length === 0 ? (
+        <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint="Try a different name, specialization or hospital." />{filtered && <div className="flex justify-center pb-6"><button className="btn-primary" onClick={reset}>Show all doctors</button></div>}</div>
       ) : (
         <>
-          <p className="mb-4 text-sm text-ink-500"><Suspense fallback={list.data!.doctors.length}><CountUp to={list.data!.doctors.length} duration={0.22} /></Suspense> doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
+          <p role="status" className="mb-4 text-sm font-semibold text-sehat-700">{list.data!.doctors.length} doctor{list.data!.doctors.length === 1 ? '' : 's'} found</p>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{list.data!.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
         </>
       )}

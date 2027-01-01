@@ -12,8 +12,8 @@ android {
         applicationId = "com.sehatslot.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.12.0-rc11"
+        versionCode = 28
+        versionName = "0.12.0-rc12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Live production API - same backend the website and Capacitor app already use. Never embed secrets here.
         buildConfigField("String", "API_BASE_URL", "\"https://sehatslot.vercel.app/api/\"")

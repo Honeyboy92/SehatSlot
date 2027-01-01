@@ -54,10 +54,16 @@ fun DoctorSearchScreen(repository: DiscoveryRepository, onBack: () -> Unit, onOp
                 state.doctors.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally){
                         Text("No matching doctors",style=MaterialTheme.typography.titleMedium)
-                        TextButton(onClick={vm.onSpecializationChange(null);vm.onQueryChange("")}){Text("Reset search and filters")}
+                        TextButton(onClick=vm::reset){Text("Reset search and filters")}
                     }
                 }
                 else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        val count = state.doctors.size
+                        Text(if (count == 1) "1 doctor found" else "$count doctors found",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
                     items(state.doctors) { doc -> DoctorCard(doc, onClick = { onOpenDoctor(doc.id) }) }
                 }
             }
