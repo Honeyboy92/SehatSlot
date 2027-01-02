@@ -1,3 +1,4 @@
+import {FeaturedQueue} from '../components/FeaturedReview';
 import SecurityCenter from '../components/SecurityCenter';
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -114,12 +115,14 @@ function Overview({ stats }: { stats: ReturnType<typeof useLoad<any>> }) {
 }
 
 function Doctors({ onChange }: { onChange: () => void }) {
+  const isFounder=useAuth().user?.role==='founder';
   const [status, setStatus] = useState('pending');
   const { data, loading, error, reload } = useLoad(() => api.get<{ doctors: any[] }>(`/admin/doctors${qs({ status })}`), [status]);
   const [err, setErr] = useState('');
   const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); reload(); onChange(); } catch (e: any) { setErr(e.message); } };
   return (
     <div className="card">
+      {isFounder && <FeaturedQueue onChange={()=>{reload();onChange()}}/>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5">
         <div><h2 className="text-lg font-bold">Doctors</h2><p className="text-sm text-ink-500">Only verified doctors appear publicly.</p></div>
         <Select className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter doctors"><option value="pending">Pending verification</option><option value="verified">Verified</option><option value="rejected">Rejected</option><option value="">All</option></Select>
@@ -132,12 +135,12 @@ function Doctors({ onChange }: { onChange: () => void }) {
               <td className="td"><div className="flex items-center gap-3"><Avatar src={d.profilePicture} name={d.fullName} size={40} /><div><div className="font-semibold">{d.fullName}</div><div className="font-mono text-xs text-ink-500">{d.doctorCode}</div><div className="text-xs text-ink-500">{d.email}</div></div></div></td>
               <td className="td"><div>{d.specialization}</div><div className="text-xs text-ink-500">{d.qualifications} · {d.experienceYears} yrs</div></td>
               <td className="td text-sm">{d.affiliation || '-'}</td>
-              <td className="td"><Badge status={d.verified ? 'approved' : d.rejected ? 'rejected' : 'pending'}>{d.verified ? 'Verified' : d.rejected ? 'Rejected' : 'Pending'}</Badge>{d.featured && <div className="mt-1 text-xs text-amber-700">Top rated</div>}</td>
+              <td className="td"><Badge status={d.verified ? 'approved' : d.rejected ? 'rejected' : 'pending'}>{d.verified ? 'Verified' : d.rejected ? 'Rejected' : 'Pending'}</Badge>{d.featured && <div className="mt-1 text-xs text-amber-700">Featured</div>}</td>
               <td className="td">
                 <div className="flex flex-wrap gap-2">
                   {!d.verified && <Button className="!px-3 !py-1.5" onClick={() => act(() => api.post(`/admin/doctors/${d.id}/verify`, { approve: true }))}>Approve</Button>}
                   {!d.rejected && <Button variant={d.verified ? 'secondary' : 'danger'} className="!px-3 !py-1.5" onClick={() => act(() => api.post(`/admin/doctors/${d.id}/verify`, { approve: false }))}>{d.verified ? 'Revoke' : 'Reject'}</Button>}
-                  {d.verified && <Button variant="secondary" className="!px-3 !py-1.5" onClick={() => act(() => api.put(`/admin/doctors/${d.id}`, { featured: !d.featured }))}>{d.featured ? 'Unfeature' : 'Feature'}</Button>}
+                  {isFounder && d.featured && <Button variant="secondary" onClick={() => act(() => api.put('/admin/doctors/'+d.id, { featured: false }))}>Unfeature</Button>}
                   {d.verified && <Button variant="secondary" className="!px-3 !py-1.5" onClick={() => act(() => api.put(`/admin/doctors/${d.id}`, { isSurgeon: !d.isSurgeon }))}>{d.isSurgeon ? 'Not surgeon' : 'Mark surgeon'}</Button>}
                 </div>
               </td>

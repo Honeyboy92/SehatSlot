@@ -39,8 +39,8 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
  INSERT INTO schedules(doctor_id,hospital_id,day_of_week,start_time,end_time) SELECT 3,1,i,'09:00','12:00' FROM generate_series(0,6)i;
  INSERT INTO payment_methods(name,kind,account_title,account_number) VALUES('Test','bank','Test','123456')`)
  const app=express()
- app.use(express.json(),(req,res,next)=>{const id=Number(req.get('actor'));req.user={id,role:['','patient','patient','doctor','accountant','receptionist','founder'][id]};next()})
- for(const name of ['patient','staff','doctor','reception','refunds','public']) app.use('/'+name,require('../dist/routes/'+name)[name+'Router'])
+ app.use(express.json(),(req,res,next)=>{const id=Number(req.get('actor'));req.user={id,role:['','patient','patient','doctor','accountant','receptionist','founder','admin'][id]};next()})
+ for(const name of ['patient','staff','doctor','reception','refunds','public','admin']) app.use('/'+name,require('../dist/routes/'+name)[name+'Router'])
  app.use((e,req,res,next)=>res.status(e.status||500).json({error:e.message}))
  server=app.listen(0,'127.0.0.1')
  await new Promise(r=>server.once('listening',r))
@@ -54,6 +54,36 @@ test('concurrent booking, payment, review, check-in, refund and prescription', {
    assert.deepEqual(responses.map(r=>r.status).sort(),[expected,409],label+' status mismatch')
    console.log(label,expected,409)
    return responses.find(r=>r.status===expected)
+ }
+ {
+ const request='/doctor/featured', body={pmdc:'12345-P'}
+ assert.equal((await post(1,request,body)).status,403)
+ assert.equal((await post(3,request,{pmdc:''})).status,400)
+ await race('PMDC submission',post(3,request,body),post(3,request,body))
+ const review=async()=>'/admin/featured/'+(await q("select id from doctor_feature_requests where status='pending'")).rows[0].id
+ const first=await review()
+ const call=(actor,path,method='GET',body)=>fetch('http://127.0.0.1:'+server.address().port+path,{method,headers:{actor:String(actor),'content-type':'application/json'},body:JSON.stringify(body)})
+ assert.equal((await call(7,'/admin/featured')).status,403)
+ assert.equal((await call(6,'/admin/doctors/3','PUT',{featured:true})).status,403)
+ assert.equal((await (await call(6,'/admin/featured')).json()).requests[0].pmdc,body.pmdc)
+ assert.equal((await (await call(3,'/doctor/profile')).json()).profile.featureRequest.status,'pending')
+ assert.equal((await (await call(1,'/public/doctors?featured=true')).json()).doctors.length,0)
+ const approve={approve:true,checked:true}
+ assert.equal((await post(7,first,approve)).status,403)
+ assert.equal((await post(3,first,approve)).status,403)
+ assert.equal((await post(6,first,{approve:true})).status,400)
+ assert.equal((await post(6,first,{approve:false,reason:'Check number'})).status,200)
+ assert.equal((await post(3,request,body)).status,201)
+ assert.equal((await post(6,first,approve)).status,409)
+ const next=await review()
+ await race('PMDC decision',post(6,next,approve),post(6,next,approve),200)
+ assert.equal((await q('select featured from doctors where user_id=3')).rows[0].featured,true)
+ const listed=await (await call(1,'/public/doctors?featured=true')).json()
+ assert.equal(listed.doctors.length,1)
+ assert.equal(JSON.stringify(listed).includes(body.pmdc),false)
+ assert.equal((await call(7,'/admin/doctors/3','PUT',{featured:false})).status,403)
+ assert.equal((await call(6,'/admin/doctors/3','PUT',{featured:false})).status,200)
+ assert.equal((await (await call(3,'/doctor/profile')).json()).profile.featureRequest.status,'revoked')
  }
  const date=(await q("SELECT ((now() AT TIME ZONE 'Asia/Karachi')::date+1)::text d")).rows[0].d
  const publicDoctor=async()=> (await (await fetch('http://127.0.0.1:'+server.address().port+'/public/doctors/3')).json()).doctor

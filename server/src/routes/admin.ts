@@ -1,3 +1,4 @@
+import {founderFeatures, withdraw} from '../featured';
 import { Router } from 'express';
 import {take,record} from '../security';
 import { strongPassword, hashPassword, matches } from '../passwords';
@@ -14,6 +15,7 @@ import { getSettings, setSetting, TOKEN_MAX_MINUTES, TOKEN_MIN_MINUTES } from '.
  *  founder-only so an admin can never grant itself more access or lock the founder out. */
 export const adminRouter = Router();
 adminRouter.use(requireRole('founder', 'admin'));
+founderFeatures(adminRouter);
 const founderOnly = requireRole('founder');
 
 const hospitalUpload = imageUpload('hospitals');
@@ -252,8 +254,11 @@ adminRouter.get('/doctors', wrap(async (req, res) => {
 
 adminRouter.post('/doctors/:id/verify', wrap(async (req, res) => {
   const { approve } = validate(z.object({ approve: z.boolean() }), req.body);
-  const r = await q(`UPDATE doctors SET verified=$1, rejected=NOT $1, featured = CASE WHEN $1 THEN featured ELSE FALSE END WHERE user_id=$2 RETURNING user_id`, [approve, req.params.id]);
+  await tx(async c=>{
+  const {rows:r} = await c.query(`UPDATE doctors SET verified=$1, rejected=NOT $1, featured = CASE WHEN $1 THEN featured ELSE FALSE END WHERE user_id=$2 RETURNING user_id`, [approve, req.params.id]);
   if (!r[0]) throw new HttpError(404, 'Doctor not found');
+  if(!approve) await withdraw(c,r[0].user_id,req.user!.id,'Doctor verification revoked.');
+  });
   await audit(req.user!.id, approve ? 'doctor_verified' : 'doctor_rejected', `doctor ${req.params.id}`);
   res.json({ ok: true });
 }));
@@ -263,10 +268,15 @@ adminRouter.put('/doctors/:id', wrap(async (req, res) => {
     z.object({ featured: z.boolean().optional(), isSurgeon: z.boolean().optional(), consultationFee: z.number().int().min(0).max(100000).optional() }),
     req.body
   );
-  await q(
-    `UPDATE doctors SET featured=COALESCE($1,featured), is_surgeon=COALESCE($2,is_surgeon), consultation_fee=COALESCE($3,consultation_fee) WHERE user_id=$4`,
-    [d.featured ?? null, d.isSurgeon ?? null, d.consultationFee ?? null, req.params.id]
-  );
+  if(d.featured!==undefined && (req.user!.role!=='founder' || d.featured))
+    throw new HttpError(403,'Use the Founder PMDC review queue to approve requests.');
+  await tx(async c=>{
+    const {rows:[doctor]}=await c.query(`UPDATE doctors SET featured=COALESCE($1,featured), is_surgeon=COALESCE($2,is_surgeon),
+      consultation_fee=COALESCE($3,consultation_fee) WHERE user_id=$4 RETURNING user_id`,
+      [d.featured ?? null,d.isSurgeon ?? null,d.consultationFee ?? null,req.params.id]);
+    if(!doctor) throw new HttpError(404,'Doctor not found');
+    if(d.featured===false) await withdraw(c,doctor.user_id,req.user!.id,'Featured placement removed by the founder.');
+  });
   res.json({ ok: true });
 }));
 

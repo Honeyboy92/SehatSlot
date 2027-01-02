@@ -1,6 +1,7 @@
+import {ApplyFeatured} from '../components/FeaturedReview';
 import { FormEvent, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Wallet, Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, MessageSquare, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Star, Wallet, Radio, CalendarDays, CalendarClock, Check, ClipboardList, Hospital, MessageSquare, Pencil, Pill, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
@@ -14,7 +15,7 @@ import { RefChips } from '../components/RefChips';
 import { Alert, Avatar, Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useLoad } from '../components/ui';
 import { DAYS, fmtDate, fmtDateTime, fmtTime, karachiDate } from '../lib/format';
 
-type Tab = 'today' | 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile' | 'chat';
+type Tab = 'featured' | 'today' | 'queue' | 'appointments' | 'schedule' | 'hospitals' | 'prescriptions' | 'profile' | 'chat';
 
 function TokenSales({value}:{value?:string | number}){
   const amount=value==null?NaN:Number(value)
@@ -67,10 +68,12 @@ export default function DoctorDashboard() {
           { id: 'schedule', label: 'Schedule', icon: <CalendarClock className="h-4 w-4" /> },
           { id: 'hospitals', label: 'Hospitals', icon: <Hospital className="h-4 w-4" /> },
           { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
+          { id: 'featured', label: 'Featured', icon: <Star className="h-4 w-4" /> },
           { id: 'profile', label: 'Profile', icon: <UserRound className="h-4 w-4" /> },
         ]} />
       )}
       <div className={appMode ? '' : 'mt-5'}>
+        {tab === 'featured' && (profile.loading ? <Spinner/> : profile.error || !p ? <Button onClick={profile.reload}>Retry profile</Button> : <ApplyFeatured profile={p} reload={profile.reload}/> )}
         {tab === 'today' && <DoctorToday />}
         {tab === 'queue' && <QueueConsole />}
         {tab === 'appointments' && <Appointments appMode={appMode} />}
@@ -109,6 +112,7 @@ function DoctorHome({ p, onNavigate }: { p: any; onNavigate: (t: Tab) => void })
           <HomeTile icon={MessageSquare} label="Chat" hint="Your patients" tone="light" onClick={() => onNavigate('chat')} />
           <HomeTile icon={CalendarClock} label="Schedule" hint="Timings" tone="light" onClick={() => onNavigate('schedule')} />
           <HomeTile icon={Hospital} label="Hospitals" hint="Where you work" tone="light" onClick={() => onNavigate('hospitals')} />
+          <HomeTile icon={Star} label="Featured" hint="PMDC review" tone="light" onClick={() => onNavigate('featured')} />
           <HomeTile icon={Pill} label="Prescriptions" hint="Written" tone="light" onClick={() => onNavigate('prescriptions')} />
         </section>
       </div>

@@ -22,7 +22,7 @@ export default function Home() {
   const nav = useNavigate();
   const [term, setTerm] = useState('');
   const specs=useLoad(()=>api.get<{specializations:string[]}>('/public/specializations'));
-  const best = useLoad(() => api.get<{ doctors: DoctorSummary[] }>('/public/doctors?sort=experience&limit=2'));
+  const best = useLoad(() => api.get<{ doctors: DoctorSummary[] }>('/public/doctors?featured=true&limit=2'));
   const surgeons = useLoad(() => api.get<{ doctors: DoctorSummary[] }>('/public/doctors?surgeon=true&limit=4'));
   const hospitals = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'));
 
@@ -99,7 +99,7 @@ export default function Home() {
         <SectionHead title="Featured doctors" to="/doctors" />
         {best.loading || best.error ? <ListingFeedback label="featured doctors" loading={best.loading} retry={best.reload} count={2}/> : best.data?.doctors.length ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">{best.data.doctors.slice(0,2).map((d) => <DoctorCard key={d.id} d={d} />)}</div>
-        ) : <NoListings label="featured doctors" to="/hospitals" action="Explore the clinic map"/>}
+        ) : <NoListings label="featured doctors" to="/doctors" action="Browse doctors"/>}
       </Container>
 
       <Container className="py-10">

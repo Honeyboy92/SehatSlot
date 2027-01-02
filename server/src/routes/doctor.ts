@@ -1,3 +1,4 @@
+import {doctorFeatures, withdraw} from '../featured';
 import {chatRoutes} from '../chat';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -12,6 +13,7 @@ import { consultAction, karachiDay, loadQueue, sessionAction, stretchLiveTokens 
 export const doctorRouter = Router();
 doctorRouter.use(requireRole('doctor'));
 
+doctorFeatures(doctorRouter);
 const profileUpload = imageUpload('profiles');
 const hospitalUpload = imageUpload('hospitals');
 
@@ -25,7 +27,9 @@ doctorRouter.get('/profile', wrap(async (req, res) => {
   const p = await q1<any>(
     `SELECT u.id, u.full_name AS "fullName", u.email, u.profile_picture AS "profilePicture", d.doctor_code AS "doctorCode",
             d.specialization, d.qualifications, d.experience_years AS "experienceYears", d.bio, d.consultation_fee AS "consultationFee",
-            d.is_surgeon AS "isSurgeon", d.affiliation_text AS "affiliation", d.verified, d.rejected,
+            d.is_surgeon AS "isSurgeon", d.affiliation_text AS "affiliation", d.verified, d.rejected, d.featured,
+            (SELECT json_build_object('status',f.status,'reason',f.reason,'pmdc',f.pmdc)
+              FROM doctor_feature_requests f WHERE f.doctor_id=d.user_id ORDER BY f.id DESC LIMIT 1) AS "featureRequest",
             (SELECT COALESCE(SUM(COALESCE(
                (SELECT (e.detail->>'tokenBase')::int FROM appointment_events e
                 WHERE e.appointment_id=a.id AND e.event='slot_reserved' ORDER BY e.id LIMIT 1),
@@ -57,6 +61,10 @@ doctorRouter.put('/profile', profileUpload.single('profilePicture'), wrap(async 
     req.body
   );
   await tx(async (c) => {
+    const {rows:[previous]}=await c.query(`SELECT u.full_name,d.specialization,d.qualifications FROM users u JOIN doctors d ON d.user_id=u.id
+      WHERE u.id=$1 FOR UPDATE OF u,d`,[req.user!.id]);
+    if(previous && (previous.full_name!==d.fullName || previous.specialization!==d.specialization || previous.qualifications!==d.qualifications))
+      await withdraw(c,req.user!.id,req.user!.id,'Credentials changed. Please request review again.');
     await c.query('UPDATE users SET full_name=$1, profile_picture=COALESCE($2, profile_picture) WHERE id=$3', [d.fullName, uploadedPath('profiles', req.file), req.user!.id]);
     await c.query(
       `UPDATE doctors SET specialization=$1, qualifications=$2, experience_years=$3, bio=$4, consultation_fee=$5, is_surgeon=$6, affiliation_text=$7 WHERE user_id=$8`,
