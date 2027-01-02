@@ -74,7 +74,7 @@ internal sealed class DesktopWindow : Form {
         home.Click+=(s,e)=>{if(core!=null)core.Navigate(Site+"/");};
         print.Click+=(s,e)=>{if(core!=null)core.ShowPrintUI();};
         updates.Click+=async(s,e)=>await CheckUpdates();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.6");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SehatSlot-Windows/1.2.7");
         Shown+=(s,e)=>Start();
         FormClosed+=(s,e)=>{http.Dispose();bundle.Dispose();};
     }
