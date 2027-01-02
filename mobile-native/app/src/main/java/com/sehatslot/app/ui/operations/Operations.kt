@@ -60,6 +60,7 @@ fun Operations(start: String, title: String, deskSection: String = "", back: ()-
     val open: (String)->Unit = { if(!busy && it!=path) stack.add(it) }
     val submit: Submit = { url,body,put ->
         if(!busy) {
+            error=""
             busy=true
             scope.launch {
                 try {
@@ -96,9 +97,16 @@ fun Operations(start: String, title: String, deskSection: String = "", back: ()-
         data?.let { result ->
             key(path,revision) {
                 LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)) {
-                    item {
+                    if (path == "admin/featured") {
+                        val requests = result.rows("requests")
+                        if (requests.isEmpty()) item { Text("No pending Featured requests.") }
+                        items(requests.size, key = { requests[it].value("id") }) { i ->
+                            FeaturedReview(requests[i], busy, submit)
+                        }
+                    } else item {
                         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             when(path) {
+                                "doctor/profile" -> FeaturedDoctor(result,busy,submit)
                                 "hospital/desk" -> Desk(result,submit,deskSection)
                                 "patient/subscriptions" -> Membership(api,result,open)
                                 "staff/reports" -> Finance(result,open)

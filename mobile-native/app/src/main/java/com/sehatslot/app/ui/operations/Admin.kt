@@ -78,6 +78,15 @@ internal fun Admin(path:String,d:JsonObject,open:(String)->Unit,submit:Submit) {
         if(collection=="doctors"){
             val verified=r.value("verified")=="true"
             Text(if(verified)"Verified" else "Unverified")
+            if (r.value("featured") == "true") {
+                var confirm by remember(id) { mutableStateOf(false) }
+                OutlinedButton({ confirm = true }) { Text("Remove Featured") }
+                if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+                    title = { Text("Remove Featured placement?") },
+                    text = { Text(r.value("fullName") + " will remain a verified doctor.") },
+                    confirmButton = { TextButton({ confirm = false; submit("admin/doctors/$id",payload("featured" to false),true) }) { Text("Remove") } },
+                    dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
+            }
             if(!verified) {
                 Button({submit("admin/doctors/$id/verify",payload("approve" to true),false)}){Text("Verify doctor")}
                 OutlinedButton({submit("admin/doctors/$id/verify",payload("approve" to false),false)}){Text("Reject")}

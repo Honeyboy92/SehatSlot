@@ -8,8 +8,8 @@ using System.Security.Cryptography;
 
 [assembly: AssemblyTitle("SehatSlot Desktop")]
 [assembly: AssemblyProduct("SehatSlot")]
-[assembly: AssemblyVersion("1.2.7.0")]
-[assembly: AssemblyFileVersion("1.2.7.0")]
+[assembly: AssemblyVersion("1.2.8.0")]
+[assembly: AssemblyFileVersion("1.2.8.0")]
 
 internal static class Program {
     internal static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SehatSlot","Desktop");
