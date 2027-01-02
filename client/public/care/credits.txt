@@ -1,0 +1,11 @@
+Illustrative photography under the Pexels license https://www.pexels.com/license/
+Photos are cropped to 600 x 340. They do not identify SehatSlot providers or facilities.
+
+heart.jpg https://www.pexels.com/photo/close-up-photo-of-a-stethoscope-40568/
+tooth.jpg https://www.pexels.com/photo/dental-chair-and-equipment-in-a-clinic-6812480/
+brain.jpg https://www.pexels.com/photo/brain-image-on-digital-tablet-6010927/
+eye.jpg https://www.pexels.com/photo/a-man-wearing-a-trial-frame-with-trial-lenses-6749739/
+bone.jpg https://www.pexels.com/photo/therapeutic-knee-physiotherapy-session-30483049/
+lungs.jpg https://www.pexels.com/photo/doctor-looking-at-lung-scans-she-is-holding-4225926/
+clinic.jpg https://www.pexels.com/photo/bright-hospital-corridor-with-windows-37036967/
+surgery.jpg https://www.pexels.com/photo/surgical-instruments-on-sterile-blue-drape-28727572/

@@ -36,6 +36,7 @@ export function DoctorCard({ d, visitDate }: { d: DoctorSummary; visitDate?: str
   const timings = timingSummary(d.schedules).slice(0, 2);
   return (
     <article className="card doctor-summary flex h-full flex-col p-4">
+      <img className="doctor-cover" src={d.isSurgeon ? '/care/surgery.jpg' : '/care/heart.jpg'} alt="" width="600" height="340" loading="lazy" decoding="async"/>
       <div className="flex gap-4">
         <Avatar src={d.profilePicture} name={d.fullName} size={52} />
         <div className="min-w-0 flex-1">

@@ -1,5 +1,5 @@
 const specialties = [
-  ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
+  ['Cardiology','heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
   ['Dentistry','tooth',/dent/i,'Tooth pain and gum care.'],
   ['Neurology','brain',/neuro/i,'Migraines and nerve problems.'],
   ['Eye care','eye',/ophthalm|eye/i,'Vision checks and cataracts.'],
@@ -83,8 +83,8 @@ export default function Home() {
       </section>
       <Container className="py-6">
         <nav className="care-actions" aria-label="Plan your visit">
-          <Link to="/hospitals"><Building2/><span><strong>Karachi clinics</strong>Hospitals and live queues</span><ArrowRight/></Link>
-          <Link to="/doctors?surgeon=true"><Stethoscope/><span><strong>Find a surgeon</strong>Compare fees and experience</span><ArrowRight/></Link>
+          <Link to="/hospitals"><img src="/care/clinic.jpg" alt="" width="600" height="340" loading="lazy"/><span><strong>Karachi clinics</strong>Hospitals and live queues</span><ArrowRight/></Link>
+          <Link to="/doctors?surgeon=true"><img src="/care/surgery.jpg" alt="" width="600" height="340" loading="lazy"/><span><strong>Find a surgeon</strong>Compare fees and experience</span><ArrowRight/></Link>
         </nav>
         <section className="specialties" aria-label="Find care by specialty">
           <h2 className="text-2xl font-bold">Find care by specialty</h2>
@@ -92,6 +92,7 @@ export default function Home() {
           <div>{specialties.map(([label,icon,pattern,description])=>{
             const exact=specs.data?.specializations?.find(name=>pattern.test(name))
             return <Link key={icon} to={'/doctors?'+(exact?'specialization='+encodeURIComponent(exact):'search='+encodeURIComponent(label))}>
+              <img src={`/care/${icon}.jpg`} alt="" width="600" height="340" loading="lazy" decoding="async"/>
               <strong>{label}</strong>
               <span>{description}</span>
               <small>Find doctors <ArrowRight size={16} aria-hidden="true"/></small>
