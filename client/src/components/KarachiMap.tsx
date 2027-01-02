@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { metres, type Position } from '../lib/nearby';
 
 export interface MapPin {
   id: number; name: string; location: string; latitude: number | null; longitude: number | null;
@@ -17,8 +18,8 @@ const valid=(p:Area)=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&bounds.con
 const aliases:Record<string,string>={dha:'defence',defense:'defence',gulshan:'gulshaneiqbal',johar:'gulistanejauhar',jauhar:'gulistanejauhar',northkhi:'northkarachi',gulshaniqbal:'gulshaneiqbal',gulistanjohar:'gulistanejauhar'};
 const empty:Directory={areas:[],points:[]};
 
-export function KarachiMap({hospitals,height=360,search='',type='',directory=false,reset=0}:{
-  hospitals:MapPin[];height?:number;search?:string;type?:string;directory?:boolean;reset?:number;
+export function KarachiMap({hospitals,height=360,search='',type='',directory=false,reset=0,origin}:{
+  hospitals:MapPin[];height?:number;search?:string;type?:string;directory?:boolean;reset?:number;origin?:Position;
 }) {
   const ref=useRef<HTMLDivElement>(null);
   const mapRef=useRef<L.Map|null>(null);
@@ -36,7 +37,7 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
     fetch('/karachi-directory.json',{signal:ac.signal,credentials:'omit'}).then(r=>{
       if(!r.ok)throw Error();return r.json();
     }).then((d:Directory)=>{
-      if(!ac.signal.aborted)setSource({points:[],areas:d.areas.filter(valid)});
+      if(!ac.signal.aborted)setSource({points:d.points.filter(p=>valid(p)&&p.name?.trim()),areas:d.areas.filter(valid)});
     }).catch(()=>{if(!ac.signal.aborted)setFailed(true)}).finally(()=>{if(!ac.signal.aborted)setPending(false)});
     return ()=>ac.abort();
   },[directory,retry]);
@@ -48,16 +49,22 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
     })).filter(valid);
     const q=key(search.trim());
     const term=Object.hasOwn(aliases,q)?aliases[q]:q;
-    const area=q.length>=3 ? source.areas.find(a=>key(a.name)===term) ??
+    const area=!origin&&q.length>=3 ? source.areas.find(a=>key(a.name)===term) ??
       source.areas.find(a=>key(a.name).startsWith(term)) : undefined;
     const matches=(p:Point)=>key(p.name+' '+p.address).includes(q) || key(p.name+' '+p.address).includes(term);
-    // Directory names guide the map. Only returned booking partners receive pins.
-    const all=partners.filter(p=>!type||hospitals.some(h=>'s'+h.id===p.id&&h.type===type));
-    const points=area ? all.filter(p=>L.latLng(coords(p)).distanceTo(coords(area))<=3000)
+    const all=partners.filter(p=>!type||type===p.kind||hospitals.some(h=>'s'+h.id===p.id&&h.type===type));
+    const names=new Set(partners.map(p=>key(p.name)));
+    for(const p of source.points){
+      if(type&&p.kind!==type)continue;
+      if(names.has(key(p.name))&&partners.some(h=>key(h.name)===key(p.name)&&metres(p,h)<100))continue;
+      all.push(p);
+    }
+    const points=origin ? all.filter(p=>metres(p,origin)<=3000&&matches(p)).sort((a,b)=>metres(a,origin)-metres(b,origin))
+      : area ? all.filter(p=>L.latLng(coords(p)).distanceTo(coords(area))<=3000)
       .sort((a,b)=>L.latLng(coords(a)).distanceTo(coords(area))-L.latLng(coords(b)).distanceTo(coords(area)))
       : all.filter(matches);
     return {points,area,missing:hospitals.length-partners.length};
-  },[source,hospitals,search,type]);
+  },[source,hospitals,search,type,origin]);
 
   useEffect(()=>{
     if(!ref.current)return;
@@ -83,6 +90,7 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
   useEffect(()=>{
     const map=mapRef.current;if(!map)return;
     const layer=L.layerGroup().addTo(map);
+    if(origin)L.circleMarker([origin.lat,origin.lon],{radius:9,color:'white',weight:3,fillColor:'#1267cc',fillOpacity:1}).bindTooltip('Your location').addTo(layer);
     const sorted=new Map<string,Point[]>();
     for(const p of points){
       const id=p.lat+','+p.lon;
@@ -106,6 +114,33 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
       },{maxHeight:155,maxWidth:230});
       if(group.some(h=>h.id===focus?.id))selected=marker;
     });
+    // Keep names readable at city zoom without mounting a label for every pin.
+    const labels=L.layerGroup().addTo(layer);
+    const drawNames=()=>{
+      labels.clearLayers();
+      const size=map.getSize();
+      const occupied:L.Bounds[]=[];
+      const visible=map.getBounds();
+      sorted.forEach(([p])=>{
+        if(!visible.contains(coords(p)))return;
+        const pt=map.latLngToContainerPoint(coords(p));
+        const width=Math.min(154,Math.floor(size.x/2)-22,Math.max(55,p.name.length*7+14));
+        if(width<45)return;
+        for(const side of [1,-1]){
+          const x=side===1?pt.x+10:pt.x-width-10;
+          const box=L.bounds([x-3,pt.y-21],[x+width+3,pt.y+21]);
+          if(x<8||x+width>size.x-8||pt.y<21||pt.y>size.y-32||occupied.some(b=>b.intersects(box)))continue;
+          occupied.push(box);
+          const name=document.createElement('span');
+          name.textContent=p.name;
+          const icon=L.divIcon({html:name,className:'facility-label',iconSize:[width,38],iconAnchor:[pt.x-x,19]});
+          L.marker(coords(p),{icon,interactive:false,keyboard:false}).addTo(labels);
+          break;
+        }
+      });
+    };
+    map.on('moveend resize',drawNames);
+    drawNames();
     let show:(()=>void)|undefined;
     const delay=setTimeout(()=>{
       map.stop();
@@ -118,32 +153,33 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
         map.once('moveend',show);
         view(coords(focus),16);
         if(!animate)show();
-      }else if(area)view(coords(area),13.75);
+      }else if(origin)map.setView([origin.lat,origin.lon],14,{animate:false});
+      else if(area)view(coords(area),13.75);
       else if(points.length===1)view(coords(points[0]),16);
       else if(search.trim()&&points.length){
         const box=L.latLngBounds(points.map(coords));
         view(box.getCenter(),Math.min(15,map.getBoundsZoom(box,false,L.point(44,44))));
       }else view(centre,Math.max(11,map.getMinZoom()));
-    },220);
-    return ()=>{clearTimeout(delay);if(mapRef.current!==map)return;if(show)map.off("moveend",show);map.stop();layer.remove()};
-  },[points,area,focus,search,reset]);
-  useEffect(()=>{setFocus(null);setLimit(40)},[search,type,reset]);
-  return <section className="card overflow-hidden">
+    },origin?0:220);
+    return ()=>{map.off('moveend resize',drawNames);clearTimeout(delay);if(mapRef.current!==map)return;if(show)map.off("moveend",show);map.stop();layer.remove()};
+  },[points,area,focus,search,reset,origin]);
+  useEffect(()=>{setFocus(null);setLimit(40)},[search,type,reset,origin]);
+  return <section className="card overflow-hidden" style={{transform:'none'}}>
     <div ref={ref} role="region" aria-label="Karachi hospitals and clinics" className="relative z-0 w-full" style={{height:directory?'clamp(290px, 51dvh, 480px)':height}}/>
     <div className="space-y-2 px-4 py-3 text-sm text-ink-700">
       <div aria-live="polite" className="flex flex-wrap items-center gap-2">
         <span className="h-3 w-3 rounded-full border border-amber-800 bg-amber-400"/>
-        {pending?'Loading locations…':points.length?points.length+' facilities'+(area?' within 3 km of '+area.name:' in Karachi'):'No matching locations'}
+        {pending?'Loading locations…':points.length?points.length+' facilities'+(origin?' within 3 km of you':area?' within 3 km of '+area.name:' in Karachi'):'No matching locations'}
         {missing>0&&<span>{missing} listing(s) without Karachi coordinates</span>}
       </div>
       {tileError&&<p role="alert">Map tiles unavailable. Check your connection or use the list below.</p>}
       {failed&&<button className="btn-secondary" onClick={()=>setRetry(r=>r+1)}>Retry directory</button>}
       {directory&&<>
-        <p className="text-xs">Only SehatSlot listings with Karachi coordinates have pins. Area names are for navigation.</p>
+        <p className="text-xs">{origin?'Blue marks your location. ':''}Gold pins include public directory entries. Tap a pin to see its name and listing status. Confirm directory details before visiting.</p>
         <p className="text-xs">© OpenStreetMap contributors · <a className="underline" href="https://www.openstreetmap.org/copyright">ODbL</a> · <a className="underline" href="/karachi-directory.json" download>Directory data</a></p>
-        {(search.trim()||tileError)&&<div className="max-h-52 divide-y overflow-auto">{points.slice(0,limit).map(p=>
+        {(origin||search.trim()||tileError)&&<div className="max-h-52 divide-y overflow-auto">{points.slice(0,limit).map(p=>
           <button key={p.id} type="button" className="block w-full py-3 text-left" onClick={()=>{setFocus({...p});ref.current?.scrollIntoView({block:'nearest'})}}>
-            <strong>{p.name}</strong><span className="block text-xs">{p.address||p.kind} · {p.partner?'SehatSlot':'Directory only'}</span>
+            <strong>{p.name}</strong><span className="block text-xs">{origin&&((metres(origin,p)/1000).toFixed(1)+' km · ')}{p.address||p.kind} · {p.partner?'SehatSlot':'Directory only'}</span>
           </button>)}{points.length>limit&&<button className="btn-secondary" onClick={()=>setLimit(n=>n+40)}>More results</button>}</div>}
       </>}
     </div>

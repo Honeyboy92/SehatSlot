@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { inKarachi, metres, nearbySearch, type Position } from '../lib/nearby';
 import { Link, useParams } from 'react-router-dom';
 import { Building2, MapPin, Phone, Radio, Search } from 'lucide-react';
 import { api } from '../lib/api';
@@ -12,11 +13,40 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [reset,setReset]=useState(0);
+  const {near,kind,term}=nearbySearch(search);
+  const [origin,setOrigin]=useState<Position>();
+  const [notice,setNotice]=useState('');
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    setOrigin(undefined);
+    setNotice('');
+    if(!near)return;
+    if(!navigator.geolocation){setNotice('Location unavailable. Search by area instead.');return}
+    let active=true;
+    setNotice('Finding your location…');
+    const timer=setTimeout(()=>navigator.geolocation.getCurrentPosition(({coords})=>{
+      if(!active)return;
+      const p={lat:coords.latitude,lon:coords.longitude};
+      if(!inKarachi(p)){setNotice('This map covers Karachi only. Search by area instead.');return}
+      setOrigin(p);
+      setNotice('Showing places within 3 km of you, nearest first.');
+    },e=>{
+      if(active)setNotice(e.code===1?'Location blocked. Allow location in site settings or search by area.':'Could not locate you. Try again or search by area.');
+    },{timeout:9000,maximumAge:60000}),250);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[near,attempt]);
+  const filter=type||kind;
   const { data:source, loading, error } = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'), []);
   const all = useMemo(()=>source?.hospitals || [],[source]);
-  const data = useMemo(()=>({hospitals:all.filter(h=>
-      (!type || h.type===type) && [h.name,h.location,h.address].join(' ').toLowerCase().includes(search.trim().toLowerCase())
-    )}),[all,search,type]);
+  const data = useMemo(()=>{
+    const distance=(h:any)=>origin ? metres(origin,{lat:Number(h.latitude),lon:Number(h.longitude)}) : Infinity;
+    const hospitals=all.filter(h=>
+      (!filter || (filter==='hospital'?h.type!=='clinic':h.type===filter)) &&
+      [h.name,h.location,h.address].join(' ').toLowerCase().includes(term.toLowerCase()) &&
+      (!origin || distance(h)<=3000));
+    if(origin)hospitals.sort((a,b)=>distance(a)-distance(b));
+    return {hospitals};
+  },[all,term,filter,origin]);
 
   return (
     <Container className="py-4">
@@ -24,7 +54,7 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="relative col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-          <input className="input !pl-9" placeholder="Search hospital, clinic or area" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search hospitals" />
+          <input className="input !pl-9" placeholder="Clinic, area or near me" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search hospitals" />
         </div>
         <Select aria-label="Hospital type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Hospitals & clinics</option>
@@ -35,10 +65,12 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
         <button type="button" className="btn-secondary" onClick={()=>{setSearch('');setType('');setReset(n=>n+1)}}>Reset map</button>
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
+        <button type="button" className={near?'btn-primary':'btn-secondary'} aria-pressed={near} onClick={()=>near?retry(n=>n+1):setSearch('Near me')}><MapPin size={16}/>{near&&!origin?'Retry location':'Near me'}</button>
+        <span role="status" className="self-center text-sm">{notice}</span>
         {[...new Set<string>(all.map(h=>h.location?.trim()).filter(Boolean))].slice(0,6).map(area=>
           <button key={area} aria-pressed={search===area} className={search===area?'btn-primary':'btn-secondary'} onClick={()=>setSearch(search===area?'':area)}>{area}</button>)}
       </div>
-      <div className="mb-4"><KarachiMap hospitals={all} type={type} search={search} reset={reset} directory /></div>
+      <div className="mb-4"><KarachiMap hospitals={all} type={filter} search={term} origin={origin} reset={reset} directory /></div>
       {!mapOnly&&<><h2 className="mb-3 font-bold text-ink-900">SehatSlot listings</h2>
       {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
         <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No matching SehatSlot listings" hint="Try another area or reset the map." /></div>
