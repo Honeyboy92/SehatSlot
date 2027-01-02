@@ -48,9 +48,9 @@ export default function Home() {
     <>
       <section className="intro">
         <Container className="intro-layout">
-          <div className="care-intro">
-            <span className="care-kicker"><ShieldCheck size={16}/> Private clinics and hospitals</span>
-            <h1 className="mt-4 hero-title">{config?.content.heroTitle || 'Find a doctor in Karachi'}</h1>
+          <div>
+            <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Private clinics and hospitals</span>
+            <h1 className="mt-6 hero-title">{config?.content.heroTitle || 'Find a doctor in Karachi'}</h1>
             <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Compare fees, see available times and book your visit before you leave home.'}</p>
             <form onSubmit={submit} className="hero-search mt-6 grid max-w-xl gap-2 p-3">
               <div className="flex flex-1 items-center gap-2 px-3">
@@ -67,11 +67,7 @@ export default function Home() {
               <button className="btn-primary">Find doctors</button>
             </form>
           </div>
-          <div className="care-portrait">
-            <img src="/clinic-team.jpg" width="1536" height="1024" fetchPriority="high" alt="Illustrative portrait of a doctor and nurse in a clinic" />
-            <a href="#visit-date"><CalendarCheck size={19}/> Choose a visit date <ArrowRight size={17}/></a>
-          </div>
-          <div className="min-w-0" id="visit-date">
+          <div className="min-w-0">
           <form className="visit-planner" aria-label="Find appointments by date" onSubmit={event => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
