@@ -1,10 +1,10 @@
 {
-  "versionCode": 29,
-  "versionName": "0.12.0-rc13",
-  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-token-29/SehatSlot-29.apk",
-  "releaseNotes": "See your verification code above the QR, check time remaining and refresh token status. QA update.",
+  "versionCode": 30,
+  "versionName": "0.12.0-rc14",
+  "apkUrl": "https://github.com/Honeyboy92/SehatSlot/releases/download/qa-token-30/SehatSlot-30.apk",
+  "releaseNotes": "Choose System, Light or Dark from Theme on the sign-in screen or dashboard. QA update.",
   "mandatory": false,
   "minSupportedVersionCode": 1,
-  "sha256": "0f42006d6b135fc8a33ed957afc9567fc0c41c90ebf1f2ff36173a097e6e463e",
+  "sha256": "1d0ec8f69c75d5ea323ac115952d82c3303a66adb85e979a23a5299be0807b9b",
   "packageName": "com.sehatslot.app"
 }
