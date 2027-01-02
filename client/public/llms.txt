@@ -1,0 +1,16 @@
+# SehatSlot
+
+> SehatSlot helps patients in Karachi, Pakistan find doctors and book appointment tokens at participating private hospitals and clinics.
+
+## Booking
+- [Home](https://sehatslot.vercel.app/): Search by date, specialty or area.
+- [Doctors](https://sehatslot.vercel.app/doctors): Check current availability and fees before booking.
+- [Hospitals and clinics](https://sehatslot.vercel.app/hospitals): Find participating facilities in Karachi.
+- [Plans](https://sehatslot.vercel.app/plans): Compare subscription prices, duration and discounts.
+- [Refund policy](https://sehatslot.vercel.app/refund-policy): Review eligibility and processing terms.
+
+## Organization
+- [About SehatSlot](https://sehatslot.vercel.app/about): Mission and team.
+- [Contact](https://sehatslot.vercel.app/contact): Support for patients and providers.
+
+Appointment times and fees can change. A payment screenshot is not payment confirmation. SehatSlot does not provide medical diagnoses.

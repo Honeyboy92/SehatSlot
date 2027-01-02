@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Allow: /api/public/
+Disallow: /uploads/
+
+Sitemap: https://sehatslot.vercel.app/sitemap.xml
