@@ -394,3 +394,30 @@ body:has(.info-dialog[open]){overflow:hidden}
   footer.clinic-hero{background-image:linear-gradient(105deg,#043a33f7,#055447eb),url('/care/hero-clinic.jpg')}
 }
 @media print,(prefers-reduced-motion:reduce){.hero-snow{display:none}}
+
+/* Static photo panels keep the form controls and status messages independent. */
+@media screen {
+  .photo-card.photo-stethoscope, .mission-tiles .photo-card:first-child {
+    --panel-photo:url('/care/heart.jpg');
+  }
+  .mission-tiles .photo-card:nth-child(2) { --panel-photo:url('/care/brain.jpg') }
+  .team-tiles .photo-card:first-child { background-position:20% center }
+  .team-tiles .photo-card:last-child { background-position:80% center }
+  html body .photo-card {
+    background:linear-gradient(105deg,rgba(2,36,32,.94),rgba(3,48,43,.79)),var(--panel-photo,url('/care/hero-clinic.jpg')) center/cover no-repeat #053d34;
+    color:white;
+    border-color:#164f45;
+  }
+  html body .photo-card :is(h2,h3,label,label span,li>span,a.underline),
+  html body .photo-card p:not(.bg-red-50),
+  html body .photo-card > svg,
+  html body .photo-card :is(li,label,p) svg {color:#f1fffa}
+  html body .photo-card .social-links a {color:white;background:#073b35;border:1px solid #ffffff63}
+  .photo-card .social-links img {filter:brightness(0) invert(1)}
+  html body .photo-card .social-links a:hover {background:#126657}
+  .photo-card.booking-guide li {border-color:#ffffff45}
+  .photo-card :is(input,textarea,select) {color:var(--ink);background-color:var(--base)}
+  html body .photo-card .btn-primary {background:#effff9!important;color:#074d42!important}
+  html body .photo-card .btn-primary:hover {background:#cef7e9!important}
+  .photo-card :focus-visible {outline:3px solid #93ffda;outline-offset:3px}
+}

@@ -103,7 +103,7 @@ export default function Home() {
       </Container>
 
       <Container className="py-10">
-        <section className="booking-guide mb-8">
+        <section className="photo-card booking-guide mb-8">
           <h2 className="text-xl font-bold">How booking works</h2>
           <ol>{steps.map(({icon:Icon,title,text})=><li key={title}><Icon aria-hidden size={21}/><div><h3>{title}</h3><p className="mt-1 text-sm">{text}</p></div></li>)}</ol>
         </section>
@@ -132,7 +132,7 @@ export default function Home() {
       </Container>
 
       <Container className="py-10">
-        <div className="flex flex-col items-center gap-5 rounded-xl bg-ink-900 px-6 py-12 text-center text-white sm:px-12">
+        <div className="flex flex-col items-center gap-5 photo-card photo-stethoscope rounded-xl bg-ink-900 px-6 py-12 text-center text-white sm:px-12">
           <h2 className="text-3xl font-extrabold">Save more with a subscription</h2>
           <p className="max-w-xl text-sehat-100">Bronze, Silver and Gold plans give you discounted appointment token pricing and extra benefits.</p>
           <Link to="/plans" className="btn-primary !bg-ink-paper !text-sehat-700 hover:!bg-sehat-50">View plans <ArrowRight className="h-4 w-4" /></Link>

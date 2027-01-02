@@ -40,7 +40,7 @@ export function About() {
               { i: ShieldCheck, t: 'Verified tokens', d: 'Every token has a QR and a one-time verification code.' },
               { i: Heart, t: 'For everyone', d: 'Private hospitals and clinics, in one place.' },
             ].map((x) => (
-              <div key={x.t} className="card p-5">
+              <div key={x.t} className="photo-card card p-5">
                 <x.i className="h-6 w-6 text-sehat-600" />
                 <h3 className="mt-3 font-bold">{x.t}</h3>
                 <p className="mt-1 text-sm text-ink-500">{x.d}</p>
@@ -55,7 +55,7 @@ export function About() {
               {name: 'Muhammad Muneeb', role: 'Founder', image: photo},
               {name: 'Syed Abdullah', role: 'Manager', image: null},
             ].map(({name, role, image}) => (
-              <article key={name} className="card flex items-center gap-4 p-4">
+              <article key={name} className="photo-card card flex items-center gap-4 p-4">
                 <div className="shrink-0">
                   {image ? <img src={image} alt="" className="h-16 w-16 rounded-full object-cover" /> : <Avatar name={name} size={64} />}
                 </div>
@@ -70,7 +70,7 @@ export function About() {
         </aside>
       </Container>
       <Container className="space-y-10">
-        <section className="rounded-xl border border-ink-100 bg-white p-5 sm:p-8">
+        <section className="photo-card rounded-xl p-5 sm:p-8">
           <h2 className="text-2xl">From search to check-in</h2>
           <ol className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
@@ -82,12 +82,12 @@ export function About() {
           </ol>
         </section>
         <div className="grid gap-6 md:grid-cols-2">
-          <section className="rounded-xl bg-sehat-50 p-6">
+          <section className="photo-card photo-stethoscope rounded-xl p-6">
             <h2 className="text-xl">For doctors and clinics</h2>
             <p className="my-4 leading-relaxed">Doctors can manage their schedules and review upcoming visits. Reception teams can check tokens, register walk-ins and manage the waiting queue.</p>
             <Link className="font-semibold text-sehat-700 underline" to="/contact">Ask about joining SehatSlot</Link>
           </section>
-          <section className="rounded-xl border border-ink-100 bg-white p-6">
+          <section className="photo-card rounded-xl p-6">
             <h2 className="text-xl">What the map shows</h2>
             <p className="my-4 leading-relaxed">The map includes public directory entries as well as SehatSlot partners. For directory-only clinics, confirm opening hours directly before travelling. Online booking is available where a doctor lists open slots.</p>
             <Link className="font-semibold text-sehat-700 underline" to="/hospitals">Find a nearby clinic</Link>
@@ -195,7 +195,7 @@ export function Contact() {
       <PageHeader title="Contact us" subtitle="Questions about bookings, payments or refunds? We're here to help." />
       {user?.role === 'patient' && <div className="mb-6"><Alert kind="info">Logged in? File a complaint and follow up on your refund with replies from our team in <Link to="/patient?tab=support" className="font-semibold underline">your dashboard → Contact us</Link>.</Alert></div>}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
-        <form onSubmit={submit} className="card space-y-4 p-6 lg:col-span-3">
+        <form onSubmit={submit} className="photo-card card space-y-4 p-6 lg:col-span-3">
           {done && <Alert kind="success">Thank you. Your message has been received and we will reply by email.</Alert>}
           {err && <Alert>{err}</Alert>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -206,7 +206,7 @@ export function Contact() {
           <p className="text-sm text-ink-700">For general questions only. Keep medical records, payment proofs, passwords and one-time codes out of messages and social chats. <Link to="/privacy-policy" className="underline">Privacy policy</Link></p>
           <Button loading={busy}>Send message</Button>
         </form>
-        <div className="card space-y-5 p-6 lg:col-span-2">
+        <div className="photo-card photo-stethoscope card space-y-5 p-6 lg:col-span-2">
           <h2 className="text-lg font-bold">Reach us directly</h2>
           <ContactLinks/>
           {c?.contactEmail && <p className="flex items-center gap-3 text-sm"><Mail className="h-5 w-5 text-sehat-600" /> {c.contactEmail}</p>}
