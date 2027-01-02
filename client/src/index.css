@@ -222,7 +222,9 @@ footer .brand-accent{color:inherit}
   }
 }
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
-  [data-tilt]:hover {transform:var(--card-tilt,none);transition:transform var(--ui) var(--ease)}
+  :is([data-tilt],.card,.specialties a,.care-actions a,.plan-list>div,.token-sales):hover:not(:has(:is([data-tilt],.card,.specialties a,.care-actions a,.plan-list>div,.token-sales):hover)) {
+    transform:translateY(-2px) var(--card-tilt,rotateX(0deg));
+  }
 }
 
 .intro form.visit-planner {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:clamp(14px,2vw,24px);box-shadow:0 12px 36px #075e4e12;color:#103c35}

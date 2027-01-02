@@ -11,7 +11,7 @@ function resetTilt() {
 
 function moveCard(event: PointerEvent) {
   if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return resetTilt();
-  const card = event.target.closest<HTMLElement>('[data-tilt]');
+  const card = event.target.closest<HTMLElement>('[data-tilt], .card, .specialties a, .care-actions a, .plan-list > div, .token-sales');
   if (active !== card) resetTilt();
   if (!card) return;
   active = card;
