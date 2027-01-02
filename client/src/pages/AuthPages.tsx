@@ -4,9 +4,20 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Stethoscope, UserRound } from 'lucide-react';
 import { api, toForm } from '../lib/api';
 import { dashboardPath, useAuth } from '../lib/auth';
-import { Alert, Button, Field, Input, Select, Textarea } from '../components/ui';
+import { Alert, Button, Field as BaseField, Input } from '../components/ui';
 import { Logo } from '../components/Layout';
 import { useIsAppMode } from '../lib/appMode';
+
+function Field({ label, hint, children }: {
+  label: string;
+  hint?: string;
+  children: React.ReactElement<{ required?: boolean }>;
+}) {
+  const marker = children.props.required
+    ? <span aria-hidden="true" className="auth-required">*</span>
+    : <span className="auth-optional">Optional</span>;
+  return <BaseField label={<>{label} {marker}</>} hint={hint}>{children}</BaseField>;
+}
 
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   const appMode = useIsAppMode();
@@ -213,7 +224,7 @@ export function Register() {
             <Alert kind="info">Doctor accounts are verified by the SehatSlot team before your profile appears publicly.</Alert>
           </>
         )}
-        <Field label="Profile picture" hint="JPG, PNG or WEBP up to 4 MB (optional)">
+        <Field label="Profile picture" hint="JPG, PNG or WEBP up to 4 MB">
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPic(e.target.files?.[0] || null)} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-sehat-50 file:px-3 file:py-2 file:font-semibold file:text-sehat-700" />
         </Field>
         <p className="text-sm">Read how we handle your information in our <Link className="text-sehat-700 underline" target="_blank" rel="noopener" to="/privacy-policy">Privacy Policy</Link>.</p>
@@ -229,5 +240,3 @@ export function Register() {
     </Shell>
   );
 }
-
-void Select; void Textarea;

@@ -424,3 +424,8 @@ body:has(.info-dialog[open]){overflow:hidden}
   html body .photo-card .btn-primary:hover {background:#cef7e9!important}
   .photo-card :focus-visible {outline:3px solid #93ffda;outline-offset:3px}
 }
+
+.auth-required {color:#b42332;font-weight:700}
+.auth-optional {font-size:.75rem;font-weight:300;color:#52645f;margin-inline-start:3px}
+[data-theme=dark] .auth-required {color:#ff9eaa}
+[data-theme=dark] .auth-optional {color:#b5cfc6}

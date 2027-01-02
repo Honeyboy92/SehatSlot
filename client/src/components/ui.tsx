@@ -64,7 +64,7 @@ export function Avatar({ src, name, size = 40, className = '' }: { src?: string 
   );
 }
 
-export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
+export const Field = ({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) => (
   <label className="block">
     <span className="label">{label}</span>
     {children}
