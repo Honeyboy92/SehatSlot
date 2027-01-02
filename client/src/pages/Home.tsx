@@ -1,4 +1,3 @@
-import { fmtTime, rs, karachiDate } from '../lib/format';
 const specialties = [
   ['Cardiology','anatomical_heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
   ['Dentistry','tooth',/dent/i,'Tooth pain and gum care.'],
@@ -7,7 +6,6 @@ const specialties = [
   ['Orthopedics','bone',/ortho/i,'Joint pain and fractures.'],
   ['Pulmonology','lungs',/pulmon|respiratory/i,'Asthma and breathing problems.']
 ] as const;
-import type { SlotInfo } from '../components/SlotPicker';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Building2, CalendarCheck, CreditCard, QrCode, Search, ShieldCheck, Stethoscope } from 'lucide-react';
@@ -27,8 +25,6 @@ const steps = [
 export default function Home() {
   const { config } = useAuth();
   const nav = useNavigate();
-  const [specialty,setSpecialty]=useState('');
-  const [visit,setVisit]=useState(()=>karachiDate());
   const [term, setTerm] = useState('');
   const specs=useLoad(()=>api.get<{specializations:string[]}>('/public/specializations'));
   const best = useLoad(() => api.get<{ doctors: DoctorSummary[] }>('/public/doctors?sort=experience&limit=2'));
@@ -46,18 +42,20 @@ export default function Home() {
 
   return (
     <>
-      <section className="intro">
-        <Container className="intro-layout">
-          <div>
-            <span className="inline-flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={18}/> Private clinics and hospitals</span>
-            <h1 className="mt-6 hero-title">{config?.content.heroTitle || 'Find a doctor in Karachi'}</h1>
-            <p className="mt-4 max-w-xl leading-relaxed">{config?.content.heroSubtitle || 'Compare fees, see available times and book your visit before you leave home.'}</p>
-            <form onSubmit={submit} className="hero-search mt-6 grid max-w-xl gap-2 p-3">
+      <section className="relative overflow-hidden bg-gradient-to-br from-sehat-700 via-sehat-600 to-sehat-500 text-white">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-32 left-1/3 h-96 w-96 rounded-full bg-sehat-300/20 blur-3xl" />
+        <Container className="relative grid items-center gap-10 py-10 lg:py-16 md:grid-cols-2">
+          <div className="animate-fade-up">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-medium backdrop-blur"><ShieldCheck className="h-4 w-4" /> Private hospitals & clinics · Karachi</span>
+            <h1 className="mt-5 text-4xl font-extrabold leading-tight sm:text-5xl">{config?.content.heroTitle || 'Book your hospital token online.'}</h1>
+            <p className="mt-5 max-w-xl text-lg text-white">{config?.content.heroSubtitle || 'Compare fees, see available times and book your visit before you leave home.'}</p>
+            <form onSubmit={submit} className="hero-search rounded-2xl bg-white text-ink-900 shadow-xl mt-6 grid max-w-xl gap-2 p-3">
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search className="h-5 w-5 text-ink-300" />
                 <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Doctor or specialty" aria-label="Search doctors" className="w-full bg-transparent py-3 text-ink-900 placeholder:text-ink-500 focus:outline-none" />
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
                 <input name="location" className="input" placeholder="Area in Karachi" aria-label="Area in Karachi"/>
                 <select name="hospitalId" className="input min-w-0" aria-label="Hospital or clinic">
                   <option value="">All hospitals and clinics</option>
@@ -67,41 +65,19 @@ export default function Home() {
               <button className="btn-primary">Find doctors</button>
             </form>
           </div>
-          <div className="min-w-0">
-          <form className="visit-planner" aria-label="Find appointments by date" onSubmit={event => {
-            event.preventDefault();
-            const fields = new FormData(event.currentTarget);
-            const params = new URLSearchParams({date: String(fields.get('date'))});
-            if (fields.get('specialty')) params.set('specialization', String(fields.get('specialty')));
-            nav('/doctors?' + params);
-          }}>
-            <h2><CalendarCheck aria-hidden="true" size={23}/> When can you visit?</h2>
-            <fieldset>
-              <legend className="sr-only">Visit date in Karachi</legend>
-              <div className="visit-days">
-                {Array.from({length:5}, (_, i) => {
-                  const iso = karachiDate(i);
-                  const date = new Date(iso + 'T12:00:00');
-                  return <label key={iso}>
-                    <input className="sr-only" type="radio" name="date" value={iso}
-                      aria-label={date.toLocaleDateString('en-GB', {dateStyle:'full'})}
-                      checked={visit===iso} onChange={()=>setVisit(iso)} required />
-                    <span>{i ? date.toLocaleString('en-GB', {weekday:'short'}) : 'Today'}
-                      <b>{date.getDate()}</b>{date.toLocaleString('en-GB', {month:'short'})}</span>
-                  </label>;
-                })}
+          <div className="flex justify-center">
+            <div className="w-full max-w-sm rotate-2 rounded-3xl bg-white p-4 sm:p-6 text-ink-900 shadow-2xl">
+              <div className="flex items-center gap-3 border-b border-gray-100 pb-4">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sehat-100 text-sehat-700"><Stethoscope className="h-5 w-5" /></div>
+                <div><div className="text-xs text-ink-500">Appointment token</div><div className="font-display font-bold">ST-YYYYMMDD-000123</div></div>
               </div>
-            </fieldset>
-            <label className="block text-sm font-semibold">Specialty
-              <select name="specialty" value={specialty} onChange={e=>setSpecialty(e.target.value)} className="input mt-1 w-full font-normal">
-                <option value="">All specialties</option>
-                {specs.data?.specializations.map(name => <option key={name}>{name}</option>)}
-              </select>
-            </label>
-            {specs.error && <button type="button" className="text-sm underline" onClick={specs.reload}>Retry loading specialties</button>}
-            <button className="btn-primary w-full">Show available doctors <ArrowRight aria-hidden="true" size={17}/></button>
-          </form>
-          <SlotPreview key={visit+specialty} specialty={specialty} date={visit} hold={config?.policy?.holdMinutes ?? 30}/>
+              <div className="py-5 text-center">
+                <div className="text-xs font-semibold uppercase tracking-widest text-ink-500">Verification code</div>
+                <div className="font-mono text-2xl font-extrabold tracking-wider">K7M2P-9XQ4R</div>
+                <QrCode className="mx-auto mt-3 h-24 w-24 sm:h-36 sm:w-36 text-ink-900" strokeWidth={1.25} aria-hidden />
+              </div>
+              <div className="rounded-xl bg-sehat-50 px-4 py-2.5 text-center text-sm font-medium text-sehat-800">Sample token · yours appears after payment is verified</div>
+            </div>
           </div>
         </Container>
       </section>
@@ -175,26 +151,4 @@ function SectionHead({ title, to }: { title: string; to: string }) {
       <Link to={to} className="flex items-center gap-1 text-sm font-semibold text-sehat-700 hover:underline">View all <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );
-}
-
-function SlotPreview({date,hold,specialty}:{date:string;hold:number;specialty:string}){
-  const result=useLoad(async()=>{
-    const {doctors}=await api.get<{doctors:DoctorSummary[]}>('/public/doctors?date='+date+'&sort=earliest&specialization='+encodeURIComponent(specialty));
-    const doctor=doctors[0];
-    const clinic=doctor?.hospitals.find(h=>(doctor.availableOnDate?.byHospital?.[h.id]??0)>0);
-    if(!doctor||!clinic)return null;
-    const query=new URLSearchParams({hospitalId:String(clinic.id),date});
-    const {slots}=await api.get<{slots:SlotInfo[]}>('/public/doctors/'+doctor.id+'/availability?'+query);
-    return {doctor,clinic,query,slots:slots.filter(s=>s.available).slice(0,3)};
-  },[date,specialty]);
-  const item=result.data;
-  return <section className="slot-preview" aria-label="Open appointments" aria-live="polite">
-    {result.loading ? 'Checking open times...' : result.error ? <button onClick={result.reload} className="btn-secondary">Unable to load times. Retry</button> :
-    !item?.slots.length ? 'No times to preview. Try a different date or specialty.' : <>
-      <div className="flex flex-wrap justify-between gap-1 font-bold"><span>{item.doctor.fullName}</span><span>{rs(item.clinic.fee??item.doctor.consultationFee)}</span></div>
-      <p>{item.doctor.specialization} at {item.clinic.name}</p>
-      <div className="my-2 flex flex-wrap gap-2">{item.slots.map(s=><Link key={s.time} className="btn-secondary" to={'/book/'+item.doctor.id+'?'+item.query+'&time='+encodeURIComponent(s.time)}>{fmtTime(s.time)}</Link>)}</div>
-      <p>After reservation, your time is held for {hold} minutes.</p>
-    </>}
-  </section>
 }
