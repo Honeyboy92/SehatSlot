@@ -187,8 +187,13 @@ footer .brand-accent{color:inherit}
   grid-template-columns:repeat(auto-fill,minmax(min(100%,328px),1fr));justify-items:start;
 }
 .doctor-summary,.hospital-summary,.clinic-tile,.plan-list>.card {max-width:404px}
-.doctor-summary {justify-content:flex-start;align-self:stretch}
-.doctor-cover {width:100%;height:clamp(88px,8vw,108px);object-fit:cover;border-radius:8px;margin-bottom:16px}
+.doctor-summary {justify-content:flex-start;align-self:stretch;container-type:inline-size;min-width:0;aspect-ratio:auto}
+.doctor-cover {display:block;width:100%;height:auto;aspect-ratio:2.6;object-fit:cover;border-radius:8px;margin-bottom:16px}
+@container (max-width:320px){
+  .doctor-summary .doctor-actions {width:100%}
+  .doctor-actions a {flex:1 1 auto;min-width:0;white-space:normal;text-align:center}
+  .doctor-cover {aspect-ratio:2.2;margin-bottom:12px}
+}
 .care-actions a>img {width:clamp(62px,8vw,108px);height:64px;object-fit:cover;border-radius:8px;flex-shrink:0}
 .specialties a {--inset:12px;aspect-ratio:auto;align-self:stretch;padding:0 0 var(--inset);overflow:hidden;justify-content:flex-start}
 .specialties a>img {width:100%;aspect-ratio:600/340;height:auto;object-fit:cover}

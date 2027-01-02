@@ -1,11 +1,4 @@
-const specialties = [
-  ['Cardiology','heart',/cardio|heart/i,'Heart rhythm and blood pressure.'],
-  ['Dentistry','tooth',/dent/i,'Tooth pain and gum care.'],
-  ['Neurology','brain',/neuro/i,'Migraines and nerve problems.'],
-  ['Eye care','eye',/ophthalm|eye/i,'Vision checks and cataracts.'],
-  ['Orthopedics','bone',/ortho/i,'Joint pain and fractures.'],
-  ['Pulmonology','lungs',/pulmon|respiratory/i,'Asthma and breathing problems.']
-] as const;
+import { specialties } from '../lib/specialties';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Building2, CalendarCheck, CreditCard, QrCode, Search, ShieldCheck, Stethoscope } from 'lucide-react';

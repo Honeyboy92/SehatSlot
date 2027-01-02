@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Award, Building2, Clock, Scissors, Star } from 'lucide-react';
 import { Avatar, Badge } from './ui';
+import { doctorCover } from '../lib/specialties';
 import { DAYS_SHORT, fmtDate, fmtTime, karachiDate, rs } from '../lib/format';
 
 export interface DoctorSummary {
@@ -36,12 +37,12 @@ export function DoctorCard({ d, visitDate }: { d: DoctorSummary; visitDate?: str
   const timings = timingSummary(d.schedules).slice(0, 2);
   return (
     <article className="card doctor-summary flex h-full flex-col p-4">
-      <img className="doctor-cover" src={d.isSurgeon ? '/care/surgery.jpg' : '/care/heart.jpg'} alt="" width="600" height="340" loading="lazy" decoding="async"/>
+      <img className="doctor-cover" src={doctorCover(d.specialization,d.isSurgeon)} alt="" width="600" height="340" loading="lazy" decoding="async"/>
       <div className="flex gap-4">
         <Avatar src={d.profilePicture} name={d.fullName} size={52} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="truncate text-lg font-bold">{d.fullName}</h3>
+            <h3 className="min-w-0 text-lg font-bold">{d.fullName}</h3>
             {d.featured && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800"><Star className="h-3 w-3" /> Top rated</span>}
           </div>
           <p className="text-sm font-semibold text-sehat-700">{d.specialization}{d.isSurgeon && <span className="ml-2 inline-flex items-center gap-1 text-ink-500"><Scissors className="h-3.5 w-3.5" /> Surgeon</span>}</p>
@@ -67,7 +68,7 @@ export function DoctorCard({ d, visitDate }: { d: DoctorSummary; visitDate?: str
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
         <div><div className="text-xs text-ink-500">Consultation</div><div className="font-display font-bold">{feeLabel(d)}</div></div>
-        <div className="flex gap-2">
+        <div className="doctor-actions flex flex-wrap gap-2">
           <Link to={`/doctors/${d.id}`} className="btn-secondary !px-3.5">Profile</Link>
           <Link to={`/book/${d.id}${bookingQuery}`} className="btn-primary !px-3.5">Book token</Link>
         </div>
