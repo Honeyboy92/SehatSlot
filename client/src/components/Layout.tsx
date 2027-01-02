@@ -1,4 +1,5 @@
 import { WorkspaceTools } from './WorkspaceTools';
+import { ContactLinks } from './ContactLinks';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bot, LogOut, Menu, Send, X, LayoutDashboard } from 'lucide-react';
@@ -110,6 +111,7 @@ function Footer() {
           <p className="mt-4 max-w-sm text-sm leading-relaxed">
             Book your appointment and spend less time in line.
           </p>
+          <ContactLinks footer/>
         </div>
         <div>
           <h2 className="mb-3 text-sm font-semibold text-white">Platform</h2>
@@ -118,6 +120,7 @@ function Footer() {
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/hospitals">Hospitals</Link></li>
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/plans">Subscription Plans</Link></li>
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/refund-policy">Refund Policy</Link></li>
+            <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/privacy-policy">Privacy Policy</Link></li>
           </ul>
         </div>
         <div>

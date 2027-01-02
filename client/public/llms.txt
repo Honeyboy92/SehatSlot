@@ -10,6 +10,7 @@
 - [Refund policy](https://sehatslot.vercel.app/refund-policy): Review eligibility and processing terms.
 
 ## Organization
+- [Privacy policy](https://sehatslot.vercel.app/privacy-policy): Information handling and privacy requests.
 - [About SehatSlot](https://sehatslot.vercel.app/about): Mission and team.
 - [Contact](https://sehatslot.vercel.app/contact): Support for patients and providers.
 

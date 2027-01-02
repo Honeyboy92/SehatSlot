@@ -15,7 +15,7 @@
     }
   ],
   "rewrites": [
-    { "source": "/:page(doctors|hospitals|plans|about|contact|refund-policy)", "destination": "/:page.html" },
+    { "source": "/:page(doctors|hospitals|plans|about|contact|refund-policy|privacy-policy)", "destination": "/:page.html" },
     {
       "source": "/api/(.*)",
       "destination": "/api"

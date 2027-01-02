@@ -4,6 +4,7 @@ import { Check, Clock, Heart, Mail, MapPin, Phone, ShieldCheck, Target, Wallet }
 import { api } from '../lib/api';
 import { dashboardPath, useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
+import { ContactLinks } from '../components/ContactLinks';
 import { Alert, Avatar, Button, Field, Input, PageHeader, Spinner, Textarea, useLoad } from '../components/ui';
 import { rs } from '../lib/format';
 
@@ -15,14 +16,18 @@ export function About() {
       <section className="bg-gradient-to-br from-sehat-700 to-sehat-500 py-16 text-white sm:py-20">
         <Container>
           <h1 className="text-4xl font-extrabold sm:text-5xl">About SehatSlot</h1>
-          <p className="mt-4 max-w-2xl text-lg text-sehat-50/90">Healthcare access starts with a simple thing: knowing when your doctor is available and having your place secured.</p>
+          <p className="mt-4 max-w-2xl text-lg text-white">Before you travel across Karachi, check where your doctor sees patients, what the visit costs and which times are open.</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link to="/doctors" className="btn-secondary">Find a doctor</Link>
+            <Link to="/hospitals" className="inline-flex min-h-11 items-center rounded-lg border border-white px-4 font-semibold hover:underline">Explore the clinic map</Link>
+          </div>
         </Container>
       </section>
       <Container className="grid gap-10 py-14 lg:grid-cols-5">
         <div className="space-y-8 lg:col-span-3">
           <div>
             <h2 className="flex items-center gap-2 text-2xl font-extrabold"><Target className="h-6 w-6 text-sehat-600" /> Our mission</h2>
-            <p className="mt-3 text-lg leading-relaxed text-ink-700">{config?.content.aboutMission}</p>
+            <p className="mt-3 text-lg leading-relaxed text-ink-700">{config?.content.aboutMission || 'We help patients in Karachi plan a visit and give clinic teams a clearer way to manage appointments and queues.'}</p>
           </div>
           <div className="grid mission-tiles gap-4">
             {[
@@ -58,6 +63,40 @@ export function About() {
           </div>
           <p className="mt-4 text-sm leading-relaxed text-ink-500">Muhammad Muneeb founded SehatSlot to simplify hospital appointments and token management for people across Karachi.</p>
         </aside>
+      </Container>
+      <Container className="space-y-10">
+        <section className="rounded-xl border border-ink-100 bg-white p-5 sm:p-8">
+          <h2 className="text-2xl">From search to check-in</h2>
+          <ol className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ['Compare doctors','Search by name, specialty or area. Check the fee and schedule for the specific clinic you plan to visit.'],
+              ['Choose a time','Select a date and an open slot. Check the doctor, location and total before reserving.'],
+              ['Check payment status','Follow the payment instructions and upload proof. Your appointment stays pending until payment is verified.'],
+              ['Show your token','Open your confirmed booking at reception. Show the QR code or give the receptionist your one-time code.'],
+            ].map(([title,body],i)=><li key={title}><span className="font-bold text-sehat-700">0{i+1}</span><h3 className="my-2 text-lg">{title}</h3><p className="leading-relaxed text-ink-700">{body}</p></li>)}
+          </ol>
+        </section>
+        <div className="grid gap-6 md:grid-cols-2">
+          <section className="rounded-xl bg-sehat-50 p-6">
+            <h2 className="text-xl">For doctors and clinics</h2>
+            <p className="my-4 leading-relaxed">Doctors can manage their schedules and review upcoming visits. Reception teams can check tokens, register walk-ins and manage the waiting queue.</p>
+            <Link className="font-semibold text-sehat-700 underline" to="/contact">Ask about joining SehatSlot</Link>
+          </section>
+          <section className="rounded-xl border border-ink-100 bg-white p-6">
+            <h2 className="text-xl">What the map shows</h2>
+            <p className="my-4 leading-relaxed">The map includes public directory entries as well as SehatSlot partners. For directory-only clinics, confirm opening hours directly before travelling. Online booking is available where a doctor lists open slots.</p>
+            <Link className="font-semibold text-sehat-700 underline" to="/hospitals">Find a nearby clinic</Link>
+          </section>
+        </div>
+        <section className="max-w-3xl">
+          <h2 className="mb-4 text-2xl">Before your visit</h2>
+          {[
+            ['Does a token guarantee the exact consultation time?', 'A confirmed token reserves a slot. Earlier consultations can run over. Check the live queue where available or ask reception for an update.'],
+            ['What if my payment is still pending?', 'Check your booking status before paying again. If you already submitted proof, use your dashboard to contact support about that booking.'],
+            ['Can I use the map without sharing my location?', 'Yes. Search for an area or clinic by name. You only need location access for features such as Near me.'],
+          ].map(([question,answer])=><details key={question} className="border-b border-ink-100 py-4"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-relaxed text-ink-700">{answer}</p></details>)}
+          <div className="mt-5 flex flex-wrap gap-5 text-sehat-700 underline"><Link to="/refund-policy">Refund policy</Link><Link to="/privacy-policy">Privacy policy</Link><Link to="/contact">Contact support</Link></div>
+        </section>
       </Container>
     </>
   );
@@ -148,10 +187,12 @@ export function Contact() {
             <Field label="Email"><Input required type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           </div>
           <Field label="Message" hint="At least 10 characters"><Textarea required minLength={10} maxLength={2000} rows={6} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
+          <p className="text-sm text-ink-700">For general questions only. Keep medical records, payment proofs, passwords and one-time codes out of messages and social chats. <Link to="/privacy-policy" className="underline">Privacy policy</Link></p>
           <Button loading={busy}>Send message</Button>
         </form>
         <div className="card space-y-5 p-6 lg:col-span-2">
           <h2 className="text-lg font-bold">Reach us directly</h2>
+          <ContactLinks/>
           {c?.contactEmail && <p className="flex items-center gap-3 text-sm"><Mail className="h-5 w-5 text-sehat-600" /> {c.contactEmail}</p>}
           {c?.contactPhone && <p className="flex items-center gap-3 text-sm"><Phone className="h-5 w-5 text-sehat-600" /> {c.contactPhone}</p>}
           {c?.contactAddress && <p className="flex items-center gap-3 text-sm"><MapPin className="h-5 w-5 text-sehat-600" /> {c.contactAddress}</p>}

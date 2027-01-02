@@ -17,6 +17,7 @@ export default defineConfig({
         ['about', 'About SehatSlot', 'Meet the team making appointment booking simpler in Karachi.'],
         ['contact', 'Contact SehatSlot', 'Get help with bookings, payment verification and appointment tokens.'],
         ['refund-policy', 'Refund policy', 'Check eligibility and processing times for appointment refunds.'],
+        ['privacy-policy', 'Privacy policy', 'Learn how SehatSlot handles account, location, appointment and payment information and how to make a privacy request.'],
       ]
       for (const [path, title, description] of pages) {
         const source = String(home.source)

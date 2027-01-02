@@ -13,6 +13,7 @@ const Contact=lazy(()=>import('./pages/Info').then(m=>({default:m.Contact})));
 const NotFound=lazy(()=>import('./pages/Info').then(m=>({default:m.NotFound})));
 const Plans=lazy(()=>import('./pages/Info').then(m=>({default:m.Plans})));
 const RefundPolicy=lazy(()=>import('./pages/Info').then(m=>({default:m.RefundPolicy})));
+const Privacy=lazy(()=>import('./pages/Privacy'));
 const Login=lazy(()=>import('./pages/AuthPages').then(m=>({default:m.Login})));
 const Register=lazy(()=>import('./pages/AuthPages').then(m=>({default:m.Register})));
 const Booking=lazy(()=>import('./pages/Booking').then(m=>({default:m.Booking})));
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="hospitals/:id/queue" element={<QueueBoard />} />
             <Route path="plans" element={<Plans />} />
             <Route path="refund-policy" element={<RefundPolicy />} />
+            <Route path="privacy-policy" element={<Privacy />} />
             <Route path="contact" element={<Contact />} />
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />

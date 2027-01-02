@@ -216,6 +216,7 @@ export function Register() {
         <Field label="Profile picture" hint="JPG, PNG or WEBP up to 4 MB (optional)">
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPic(e.target.files?.[0] || null)} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-sehat-50 file:px-3 file:py-2 file:font-semibold file:text-sehat-700" />
         </Field>
+        <p className="text-sm">Read how we handle your information in our <Link className="text-sehat-700 underline" target="_blank" rel="noopener" to="/privacy-policy">Privacy Policy</Link>.</p>
         <Button className="w-full" loading={busy}>Create {kind} account</Button>
       </form>
       {kind === 'patient' && config?.googleClientId && (
