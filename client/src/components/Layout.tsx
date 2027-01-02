@@ -214,9 +214,10 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a href="#main-content" className="skip-content">Skip to content</a>
       <Navbar />
       <WorkspaceTools portal={portal} />
-      <main className={portal ? 'portal flex-1' : 'flex-1'}><Outlet /></main>
+      <main id="main-content" tabIndex={-1} className={portal ? 'portal flex-1' : 'flex-1'}><Outlet /></main>
       <Footer />
       <AssistantWidget />
     </div>

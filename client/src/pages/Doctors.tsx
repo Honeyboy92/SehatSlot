@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ListingFeedback } from '../components/ListingFeedback';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Award, Building2, Clock, GraduationCap, MapPin, Phone, Search, Scissors, Stethoscope } from 'lucide-react';
 import { api, qs } from '../lib/api';
@@ -40,7 +41,7 @@ export function FindDoctors() {
   };
   // Debounce the search box into the URL
   useEffect(() => {
-    const t = setTimeout(() => search !== urlSearch && set('search', search.trim()), 350);
+    const t = setTimeout(() => search.trim() !== urlSearch && set('search', search.trim()), 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, sp]);
@@ -74,7 +75,7 @@ export function FindDoctors() {
           <option value="earliest">Earliest available</option>
           <option value="name">Name A-Z</option>
         </Select>
-        <input className="input" placeholder="Area (e.g. Clifton)" aria-label="Area" defaultValue={location} onBlur={(e) => set('location', e.target.value.trim())} onKeyDown={(e) => e.key === 'Enter' && set('location', (e.target as HTMLInputElement).value.trim())} />
+        <input key={location} className="input" placeholder="Area (e.g. Clifton)" aria-label="Area" defaultValue={location} onBlur={(e) => set('location', e.target.value.trim())} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
         <Select aria-label="Maximum fee" value={maxFee} onChange={(e) => set('maxFee', e.target.value)}>
           <option value="">Any fee</option>
           {[1000, 1500, 2000, 3000, 5000].map((v) => <option key={v} value={v}>Up to {rs(v)}</option>)}
@@ -96,7 +97,7 @@ export function FindDoctors() {
           {filtered && <button className="text-sm font-semibold text-sehat-700 underline" onClick={reset}>Clear all filters</button>}
         </div>
       </div>
-      {list.loading || search.trim() !== urlSearch.trim() ? <div role="status" className="flex items-center justify-center gap-3 text-sehat-700"><Spinner />Finding doctors...</div> : list.error ? <div role="alert"><Alert>{list.error}</Alert><button className="btn-secondary mt-3" onClick={list.reload}>Retry search</button></div> : list.data!.doctors.length === 0 ? (
+      {list.loading || search.trim() !== urlSearch.trim() || list.error ? <ListingFeedback label="doctors" loading={list.loading || search.trim() !== urlSearch.trim()} retry={list.reload}/> : list.data!.doctors.length === 0 ? (
         <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="No doctors match your search" hint={date ? "No open slots for these filters. Try another date or specialty." : "Try a different name, specialization or hospital."} />{filtered && <div className="flex justify-center pb-6"><button className="btn-primary" onClick={reset}>Show all doctors</button></div>}</div>
       ) : (
         <>

@@ -8,6 +8,7 @@ import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/Doct
 import { Alert, Empty, PageHeader, Select, Spinner, useLoad } from '../components/ui';
 import { rs } from '../lib/format';
 import { HospitalMapLink, KarachiMap } from '../components/KarachiMap';
+import { ListingFeedback } from '../components/ListingFeedback';
 
 export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
   const [search, setSearch] = useState('');
@@ -36,7 +37,7 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
     return ()=>{active=false;clearTimeout(timer)};
   },[near,attempt]);
   const filter=type||kind;
-  const { data:source, loading, error } = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'), []);
+  const { data:source, loading, error, reload } = useLoad(() => api.get<{ hospitals: any[] }>('/public/hospitals'), []);
   const all = useMemo(()=>source?.hospitals || [],[source]);
   const data = useMemo(()=>{
     const distance=(h:any)=>origin ? metres(origin,{lat:Number(h.latitude),lon:Number(h.longitude)}) : Infinity;
@@ -72,7 +73,7 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
       </div>
       <div className="mb-4"><KarachiMap hospitals={all} type={filter} search={term} origin={origin} reset={reset} directory /></div>
       {!mapOnly&&<><h2 className="mb-3 font-bold text-ink-900">SehatSlot listings</h2>
-      {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : data!.hospitals.length === 0 ? (
+      {loading || error ? <ListingFeedback label="hospital listings" loading={loading} retry={reload}/> : data!.hospitals.length === 0 ? (
         <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="No matching SehatSlot listings" hint="Try another area or reset the map." /></div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

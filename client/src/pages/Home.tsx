@@ -6,7 +6,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
 import { DoctorCard, DoctorSummary, HospitalTypeBadge } from '../components/DoctorCard';
-import { Empty, Spinner, useLoad } from '../components/ui';
+import { useLoad } from '../components/ui';
+import { ListingFeedback, NoListings } from '../components/ListingFeedback';
 
 const steps = [
   { icon: Search, title: 'Find your doctor', text: 'Search by name, specialization or hospital across private hospitals and clinics.' },
@@ -43,18 +44,21 @@ export default function Home() {
             <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-medium backdrop-blur"><ShieldCheck className="h-4 w-4" /> Private hospitals & clinics · Karachi</span>
             <h1 className="mt-5 text-4xl font-extrabold leading-tight sm:text-5xl">{config?.content.heroTitle || 'Book your hospital token online.'}</h1>
             <p className="mt-5 max-w-xl text-lg text-white">{config?.content.heroSubtitle || 'Compare fees, see available times and book your visit before you leave home.'}</p>
-            <form onSubmit={submit} className="hero-search rounded-2xl bg-white text-ink-900 shadow-xl mt-6 grid max-w-xl gap-2 p-3">
-              <div className="flex flex-1 items-center gap-2 px-3">
-                <Search className="h-5 w-5 text-ink-300" />
-                <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Doctor or specialty" aria-label="Search doctors" className="w-full bg-transparent py-3 text-ink-900 placeholder:text-ink-500 focus:outline-none" />
-              </div>
+            <form role="search" aria-label="Find a doctor" onSubmit={submit} className="hero-search rounded-2xl bg-white text-ink-900 shadow-xl mt-6 grid max-w-xl gap-3 p-4">
+              <label>Doctor or specialty
+                <span className="relative block">
+                  <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
+                  <input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Name or specialty" className="input !pl-9" />
+                </span>
+              </label>
               <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-                <input name="location" className="input" placeholder="Area in Karachi" aria-label="Area in Karachi"/>
-                <select name="hospitalId" className="input min-w-0" aria-label="Hospital or clinic">
-                  <option value="">All hospitals and clinics</option>
+                <label>Area in Karachi<input name="location" className="input" placeholder="e.g. Clifton"/></label>
+                <label>Hospital or clinic<select name="hospitalId" className="input min-w-0" disabled={hospitals.loading || !!hospitals.error}>
+                  <option value="">{hospitals.loading?'Loading…':hospitals.error?'Unavailable':'All hospitals and clinics'}</option>
                   {hospitals.data?.hospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}
-                </select>
+                </select></label>
               </div>
+              {!hospitals.loading && hospitals.error && <button type="button" className="btn-secondary" onClick={hospitals.reload}>Retry hospital list</button>}
               <button className="btn-primary">Find doctors</button>
             </form>
           </div>
@@ -93,9 +97,9 @@ export default function Home() {
           })}</div>
         </section>
         <SectionHead title="Featured doctors" to="/doctors" />
-        {best.loading ? <Spinner /> : best.data?.doctors.length ? (
+        {best.loading || best.error ? <ListingFeedback label="featured doctors" loading={best.loading} retry={best.reload} count={2}/> : best.data?.doctors.length ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">{best.data.doctors.slice(0,2).map((d) => <DoctorCard key={d.id} d={d} />)}</div>
-        ) : <div className="card"><Empty icon={<Stethoscope className="h-8 w-8" />} title="Doctors are being verified" hint="Verified doctors appear here as soon as they are approved." /></div>}
+        ) : <NoListings label="featured doctors" to="/hospitals" action="Explore the clinic map"/>}
       </Container>
 
       <Container className="py-10">
@@ -104,14 +108,14 @@ export default function Home() {
           <ol>{steps.map(({icon:Icon,title,text})=><li key={title}><Icon aria-hidden size={21}/><div><h3>{title}</h3><p className="mt-1 text-sm">{text}</p></div></li>)}</ol>
         </section>
         <SectionHead title="Surgeons" to="/doctors?surgeon=true" />
-        {surgeons.loading ? <Spinner /> : surgeons.data?.doctors.length ? (
+        {surgeons.loading || surgeons.error ? <ListingFeedback label="surgeons" loading={surgeons.loading} retry={surgeons.reload}/> : surgeons.data?.doctors.length ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">{surgeons.data.doctors.map((d) => <DoctorCard key={d.id} d={d} />)}</div>
-        ) : <div className="card"><Empty title="No surgeons listed yet" hint="Doctors who are surgeons appear here once verified." /></div>}
+        ) : <NoListings label="surgeons" to="/doctors" action="Browse all doctors"/>}
       </Container>
 
       <Container className="py-10">
         <SectionHead title="Hospitals" to="/hospitals" />
-        {hospitals.loading ? <Spinner /> : hospitals.data?.hospitals.length ? (
+        {hospitals.loading || hospitals.error ? <ListingFeedback label="hospitals" loading={hospitals.loading} retry={hospitals.reload}/> : hospitals.data?.hospitals.length ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">
             {hospitals.data.hospitals.slice(0, 6).map((h) => (
               <Link key={h.id} to={`/hospitals/${h.id}`} className="card clinic-tile flex min-w-0 gap-4 p-4 transition hover:shadow-lg">
@@ -124,7 +128,7 @@ export default function Home() {
               </Link>
             ))}
           </div>
-        ) : <div className="card"><Empty icon={<Building2 className="h-8 w-8" />} title="Hospitals coming soon" hint="Hospitals added by the SehatSlot team appear here." /></div>}
+        ) : <NoListings label="partner hospitals" to="/hospitals" action="Explore the clinic map"/>}
       </Container>
 
       <Container className="py-10">

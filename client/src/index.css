@@ -252,7 +252,19 @@ footer .brand-accent{color:inherit}
 :focus-visible,.input:focus-visible {outline:2px solid var(--primary)!important;outline-offset:2px}
 button:disabled {cursor:not-allowed}
 .hero-search input,.hero-search select,.visit-planner select {min-width:0;width:100%}
-.hero-search>div:first-child {border-bottom:1px solid var(--line)}
+.hero-search label {display:grid;min-width:0;gap:5px;text-align:left;font-size:14px;font-weight:600;color:#103c35}
+.hero-search :is(input,select) {font-size:16px;font-weight:400;min-height:46px}
+.skip-content {position:fixed;top:8px;left:8px;z-index:9999;transform:translateY(-160%);padding:12px 16px;background:white;color:#075e50;border-radius:8px}
+.skip-content:focus {transform:none}
+#main-content {scroll-margin-top:80px}
+.listing-loading {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,328px),1fr));gap:20px}
+.listing-loading>.card {max-width:404px;width:100%;padding:16px;display:grid;gap:14px}
+.listing-loading>.card>div {background:var(--well);border-radius:8px;height:16px;width:65%}
+.listing-loading>.card>div:first-child {height:auto;aspect-ratio:2.6;width:100%}
+.listing-loading>.card>div:nth-child(2) {height:44px;width:80%}
+.listing-loading>.card>div:nth-child(4) {height:32px;width:100%}
+.listing-loading>.card>div:last-child {height:44px;justify-self:end;width:55%}
+@media(max-width:707px){.listing-loading>.card~.card{display:none}}
 .intro-layout>div {min-width:0}
 .intro .visit-planner {border-radius:var(--radius) var(--radius) 0 0}
 .slot-preview {font-size:14px;padding:16px 20px;background:var(--well);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--radius) var(--radius);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
