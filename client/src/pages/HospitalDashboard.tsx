@@ -1,3 +1,4 @@
+import { Snow } from '../components/Snow';
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { Container } from '../components/Layout';
@@ -25,7 +26,8 @@ export default function HospitalDashboard() {
   if(loading || error || !data) return <Container className="py-10"><p role="status">{loading?'Loading hospital…':error||'No hospital assigned'}</p>
     {!loading && <button className="btn-secondary" onClick={reload}>Retry</button>}</Container>;
   return <Container className="py-8">
-    <div className="portal-heading flex flex-wrap items-center justify-between gap-4">
+    <div className="clinic-hero portal-heading flex flex-wrap items-center justify-between gap-4">
+      <Snow/>
       <div><p className="text-sm font-semibold text-white">Hospital administration</p><h1 className="text-3xl font-bold">{data.name}</h1></div>
       <button className="btn-secondary" onClick={reload} disabled={busy}>Refresh</button>
     </div>

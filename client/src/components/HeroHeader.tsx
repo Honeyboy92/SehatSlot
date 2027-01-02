@@ -1,3 +1,4 @@
+import { Snow } from '../components/Snow';
 import { ReactNode } from 'react';
 import { Avatar } from './ui';
 import { NotificationBell } from './NotificationBell';
@@ -8,7 +9,8 @@ import { NotificationBell } from './NotificationBell';
  */
 export function HeroHeader({ name, idLabel, idValue, photo, extra, summary }: { name: string; idLabel: string; idValue?: string | null; photo?: string | null; summary?: ReactNode; extra?: ReactNode }) {
   return (
-    <div className="relative overflow-hidden portal-identity px-5 pb-6 text-white" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 18px)' }}>
+    <div className="clinic-hero relative overflow-hidden portal-identity px-5 pb-6 text-white" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 18px)' }}>
+      <Snow/>
       <div className="relative z-10 flex items-center justify-between">
         <span className="font-bold">SehatSlot</span>{summary}<NotificationBell light />
       </div>

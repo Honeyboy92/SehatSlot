@@ -100,7 +100,7 @@ footer .brand-accent{color:inherit}
 /* Portal controls share the public theme. Status badges retain their meanings. */
 .portal{--deep:#085b4b;--pale:#e5f5ed;--outline:#cbe2d8;color:var(--ink);background:#f4faf7;min-height:70vh}
 .portal .portal-heading,.portal-identity{background:var(--deep);color:white;padding:var(--s6);border-radius:var(--card)}
-.portal .portal-heading>div:first-child{min-width:0;flex:1 1 260px}
+.portal .portal-heading>div:first-of-type + div:not(.hero-snow){min-width:0;flex:1 1 260px}
 .portal .portal-heading p,.portal-identity .text-sehat-100{color:#dcf8eb}
 .portal .portal-heading :is(.btn-primary,.btn-secondary){background:white;color:var(--deep);border:1px solid white}
 .portal .portal-heading :is(.btn-primary,.btn-secondary):hover{background:var(--pale)}
@@ -356,11 +356,11 @@ button:disabled {cursor:not-allowed}
 .info-dialog::backdrop{background:rgb(4 25 22 / .62)}
 .info-dialog>div:nth-child(2){padding-top:8px;padding-bottom:24px}
 body:has(.info-dialog[open]){overflow:hidden}
-.clinic-hero{background:linear-gradient(115deg,rgba(3,59,50,.97) 4%,rgba(5,88,72,.89) 46%,rgba(13,135,112,.58)),url('/care/hero-clinic.jpg') center/cover no-repeat #075f52}
-.hero-snow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+@media screen { .clinic-hero.clinic-hero{position:relative;isolation:isolate;background:linear-gradient(115deg,rgba(3,59,50,.97) 4%,rgba(5,88,72,.89) 46%,rgba(13,135,112,.58)),url('/care/hero-clinic.jpg') center/cover no-repeat #075f52} }
+.hero-snow{container-type:size;border-radius:inherit;z-index:-1;position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .hero-snow i{position:absolute;top:-8px;width:4px;height:4px;border-radius:50%;background:white;opacity:.36}
 .hero-snow i:nth-child(even){width:2px;height:2px;opacity:.58}
-@keyframes slow-fall{to{top:102%;transform:translateX(24px)}}
+@keyframes slow-fall{to{transform:translate(24px,105cqh)}}
 @keyframes panel-in{from{opacity:0;transform:translateY(10px) scale(.975)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
   .info-dialog[open],[role=dialog],#mobile-navigation,[role=tabpanel]{animation:panel-in .21s cubic-bezier(.2,.8,.3,1)}
@@ -380,9 +380,17 @@ body:has(.info-dialog[open]){overflow:hidden}
  [data-theme=dark] :is(.border-ink-100,.border-gray-100,.border-gray-200,.border-ink-200){border-color:var(--line)}
  [data-theme=dark] :is(input,select,textarea,option){background-color:var(--base);color:var(--ink)}
  [data-theme=dark] :is(input,textarea)::placeholder{color:#a1bfb4}
- [data-theme=dark] .clinic-hero{background-image:linear-gradient(105deg,#041f1bf7,#063c34cc),url('/care/hero-clinic.jpg')}
+ [data-theme=dark] .clinic-hero.clinic-hero{background-image:linear-gradient(105deg,#041f1bf7,#063c34cc),url('/care/hero-clinic.jpg')}
  [data-theme=dark] .clinic-hero .rotate-2{background:#fff;color:#102921}
  [data-theme=dark] .clinic-hero .rotate-2 :is(.text-ink-500,.text-ink-900){color:#24453d}
  [data-theme=dark] :is(.bg-red-50,.bg-amber-50,.bg-yellow-50,.bg-green-50,.bg-blue-50,.bg-emerald-50){color:#18302a}
  [data-theme=dark] .leaflet-container{color:#102921}
 }
+
+.hero-snow canvas{display:block;position:absolute;bottom:0;width:100%;height:16px}
+@media screen{
+  .clinic-hero:is(.snow-heading,.portal-heading){color:white;padding:clamp(20px,3vw,36px);border-radius:12px}
+  .clinic-hero:is(.snow-heading,.portal-heading) :is(h1,p){color:white}
+  footer.clinic-hero{background-image:linear-gradient(105deg,#043a33f7,#055447eb),url('/care/hero-clinic.jpg')}
+}
+@media print,(prefers-reduced-motion:reduce){.hero-snow{display:none}}

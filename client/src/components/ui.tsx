@@ -1,3 +1,4 @@
+import { Snow } from '../components/Snow';
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, forwardRef, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { initials } from '../lib/format';
@@ -151,7 +152,8 @@ export const Table = ({ head, children, density }: { head: string[]; children: R
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="portal-heading mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="clinic-hero portal-heading mb-6 flex flex-wrap items-end justify-between gap-3">
+      <Snow/>
       <div>
         <h1 className="text-2xl font-extrabold sm:text-3xl">{title}</h1>
         {subtitle && <p className="mt-1 text-ink-500">{subtitle}</p>}

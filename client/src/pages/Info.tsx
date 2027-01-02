@@ -1,3 +1,4 @@
+import { Snow } from '../components/Snow';
 import { FormEvent, useRef, useState } from 'react';
 import Privacy from './Privacy';
 import { Link, useNavigate } from 'react-router-dom';
@@ -16,7 +17,8 @@ export function About() {
   const photo = config?.content.founderPhoto;
   return (
     <>
-      <section className="bg-gradient-to-br from-sehat-700 to-sehat-500 py-16 text-white sm:py-20">
+      <section className="clinic-hero py-16 text-white sm:py-20">
+        <Snow/>
         <Container>
           <h1 className="text-4xl font-extrabold sm:text-5xl">About SehatSlot</h1>
           <p className="mt-4 max-w-2xl text-lg text-white">Before you travel across Karachi, check where your doctor sees patients, what the visit costs and which times are open.</p>
@@ -121,7 +123,8 @@ export function Plans() {
   const best = data?.plans.slice().sort((a,b)=>b.discountPercent-a.discountPercent)[0]?.name;
   return (
     <Container className="py-12">
-      <div className="mx-auto max-w-2xl text-center">
+      <div className="clinic-hero snow-heading text-center">
+        <Snow/>
         <h1 className="text-4xl font-extrabold">Subscription plans</h1>
         <p className="mt-3 text-ink-500">Pay once, then enjoy discounted appointment token pricing on every booking for the length of your plan.</p>
       </div>

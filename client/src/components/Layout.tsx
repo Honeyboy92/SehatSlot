@@ -1,3 +1,4 @@
+import { Snow } from '../components/Snow';
 import { WorkspaceTools } from './WorkspaceTools';
 import { ContactLinks } from './ContactLinks';
 import { ThemeSwitch } from './ThemeSwitch';
@@ -107,7 +108,8 @@ function Navbar() {
 function Footer() {
   const { config } = useAuth();
   return (
-    <footer className="print:hidden mt-20 bg-[color:var(--hover)] text-white [overflow-wrap:anywhere]">
+    <footer className="clinic-hero print:hidden mt-20 bg-[color:var(--hover)] text-white [overflow-wrap:anywhere]">
+      <Snow/>
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[2fr_1fr_minmax(13rem,1fr)]">
         <div className="min-w-0">
           <Logo light />

@@ -1,3 +1,4 @@
+import { Snow } from '../components/Snow';
 import { Link } from 'react-router-dom';
 import { Container } from '../components/Layout';
 import { useAuth } from '../lib/auth';
@@ -18,7 +19,8 @@ export default function Privacy(){
   const email=config?.content.contactEmail || 'sehatslotadmin@gmail.com';
   return <Container className="py-10 sm:py-14">
     <article className="mx-auto max-w-3xl">
-      <header className="rounded-xl bg-sehat-50 p-6 sm:p-8">
+      <header className="clinic-hero snow-heading rounded-xl p-6 sm:p-8">
+        <Snow/>
         <h1 className="text-3xl text-sehat-900 sm:text-4xl">Privacy policy</h1>
         <p className="mt-3 leading-relaxed">This page explains how SehatSlot handles information when you use our website to find care in Karachi, book a visit or manage a clinic.</p>
       </header>

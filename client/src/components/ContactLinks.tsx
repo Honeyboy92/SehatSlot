@@ -1,6 +1,7 @@
 const profiles = [
   ['WhatsApp','https://wa.me/923341249969'],
   ['Instagram','https://www.instagram.com/sehatslotadmin/'],
+  ['TikTok','https://www.tiktok.com/@sehatslot'],
   ['YouTube','https://www.youtube.com/@SehatSlot-c3l'],
   ['Facebook','https://www.facebook.com/profile.php?id=61598228707164'],
 ];
