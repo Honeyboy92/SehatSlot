@@ -89,6 +89,7 @@ internal fun Dashboard(
                     Text("Quick actions",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                     UpdateAction(fullLabel=true)
                 }
+                com.sehatslot.app.ui.theme.AppearanceMenu()
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                     val available = ((maxWidth.value+10)/(110*scale)).toInt().coerceIn(1,4)

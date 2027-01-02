@@ -27,6 +27,7 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        com.sehatslot.app.ui.theme.AppearanceMenu()
         com.sehatslot.app.ui.theme.PulseLogo(Modifier.size(56.dp))
         val dark = MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue < 1.5f }
         Text(androidx.compose.ui.text.buildAnnotatedString {

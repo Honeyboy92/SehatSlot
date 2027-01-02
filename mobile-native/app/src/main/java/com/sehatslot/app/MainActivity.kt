@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         val doctorRepository = ServiceLocator.doctorRepository(applicationContext)
         val receptionRepository = ServiceLocator.receptionRepository(applicationContext)
         setContent {
-            SehatSlotTheme {
+            com.sehatslot.app.ui.theme.Appearance {
                 com.sehatslot.app.ui.auth.Verification.Dialog()
                 Surface(modifier = Modifier.fillMaxSize()) {
                     AppNavGraph(
