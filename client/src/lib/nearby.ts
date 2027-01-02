@@ -17,3 +17,10 @@ export function metres(a:Position,b:Position){
 export function inKarachi(p:Position){
   return p.lat>=24.735 && p.lat<=25.12 && p.lon>=66.86 && p.lon<=67.37;
 }
+
+// Maps resolves the live origin. Never put the user's location in the URL.
+export function directionsUrl(p:Position){
+  if(!inKarachi(p)) return undefined;
+  const query=new URLSearchParams({api:'1',destination:`${p.lat},${p.lon}`,dir_action:'navigate'});
+  return 'https://www.google.com/maps/dir/?'+query;
+}

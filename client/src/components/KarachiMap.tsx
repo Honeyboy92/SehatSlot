@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { metres, type Position } from '../lib/nearby';
+import { directionsUrl, metres, type Position } from '../lib/nearby';
+import { Navigation } from 'lucide-react';
 
 export interface MapPin {
   id: number; name: string; location: string; latitude: number | null; longitude: number | null;
@@ -110,8 +111,16 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
           text.textContent=[h.address,h.partner?'SehatSlot listing':'Directory only · Confirm before visiting'].filter(Boolean).join(' · ');
           box.append(title,text);
         }
+        const url=directionsUrl(p);
+        if(url){
+          const link=document.createElement('a');
+          link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+          link.className='map-directions';
+          link.textContent='Directions in Google Maps ↗';
+          box.append(link);
+        }
         return box;
-      },{maxHeight:155,maxWidth:230});
+      },{maxHeight:200,maxWidth:230});
       if(group.some(h=>h.id===focus?.id))selected=marker;
     });
     // Keep names readable at city zoom without mounting a label for every pin.
@@ -178,16 +187,27 @@ export function KarachiMap({hospitals,height=360,search='',type='',directory=fal
         <p className="text-xs">{origin?'Blue marks your location. ':''}Gold pins include public directory entries. Tap a pin to see its name and listing status. Confirm directory details before visiting.</p>
         <p className="text-xs">© OpenStreetMap contributors · <a className="underline" href="https://www.openstreetmap.org/copyright">ODbL</a> · <a className="underline" href="/karachi-directory.json" download>Directory data</a></p>
         {(origin||search.trim()||tileError)&&<div className="max-h-52 divide-y overflow-auto">{points.slice(0,limit).map(p=>
-          <button key={p.id} type="button" className="block w-full py-3 text-left" onClick={()=>{setFocus({...p});ref.current?.scrollIntoView({block:'nearest'})}}>
+          <div key={p.id} className="flex flex-wrap items-center gap-2 py-2">
+          <button type="button" className="min-w-0 flex-1 basis-40 break-words py-2 text-left" onClick={()=>{setFocus({...p});ref.current?.scrollIntoView({block:'nearest'})}}>
             <strong>{p.name}</strong><span className="block text-xs">{origin&&((metres(origin,p)/1000).toFixed(1)+' km · ')}{p.address||p.kind} · {p.partner?'SehatSlot':'Directory only'}</span>
-          </button>)}{points.length>limit&&<button className="btn-secondary" onClick={()=>setLimit(n=>n+40)}>More results</button>}</div>}
+          </button>
+          <Directions point={p} name={p.name}/>
+          </div>)}{points.length>limit&&<button className="btn-secondary" onClick={()=>setLimit(n=>n+40)}>More results</button>}</div>}
       </>}
     </div>
   </section>;
 }
+function Directions({point,name}:{point:Position;name:string}){
+  const url=directionsUrl(point);
+  if(!url)return null;
+  return <a className="map-directions" href={url} target="_blank" rel="noopener noreferrer"
+    aria-label={`Directions to ${name} in Google Maps`}><Navigation size={16} aria-hidden/>Directions</a>;
+}
 export function HospitalMapLink({ h }: { h: MapPin }) {
   if (h.latitude == null || h.longitude == null) return null;
   return (
+    <div className="relative z-10 flex w-fit flex-wrap items-center gap-3">
+    <Directions point={{lat:Number(h.latitude),lon:Number(h.longitude)}} name={h.name}/>
     <a
       className="text-xs font-semibold text-sehat-700 hover:underline"
       href={`https://www.openstreetmap.org/?mlat=${h.latitude}&mlon=${h.longitude}#map=16/${h.latitude}/${h.longitude}`}
@@ -196,5 +216,6 @@ export function HospitalMapLink({ h }: { h: MapPin }) {
     >
       View on map
     </a>
+    </div>
   );
 }

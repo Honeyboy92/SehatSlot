@@ -77,16 +77,16 @@ export function Hospitals({mapOnly=false}:{mapOnly?:boolean}) {
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {data!.hospitals.map((h) => (
-            <Link key={h.id} to={`/hospitals/${h.id}`} className="card hospital-summary group overflow-hidden">
+            <article key={h.id} className="relative card hospital-summary group overflow-hidden">
               {h.image ? <img src={h.image} alt={h.name} className="h-40 w-full object-cover" /> : <div className="flex h-40 items-center justify-center bg-gradient-to-br from-sehat-50 to-sehat-100 text-sehat-500"><Building2 className="h-12 w-12" /></div>}
               <div className="p-5">
-                <div className="flex items-start justify-between gap-2"><h3 className="text-lg font-bold group-hover:text-sehat-700">{h.name}</h3><HospitalTypeBadge type={h.type} /></div>
+                <div className="flex items-start justify-between gap-2"><h3 className="text-lg font-bold group-hover:text-sehat-700"><Link className="after:absolute after:inset-0" to={`/hospitals/${h.id}`}>{h.name}</Link></h3><HospitalTypeBadge type={h.type} /></div>
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-500"><MapPin className="h-4 w-4" /> {h.location}</p>
                 <p className="mt-3 text-sm font-medium text-sehat-700">{h.doctorCount} doctor{h.doctorCount === 1 ? '' : 's'} available</p>
                 {h.minFee != null && <p className="text-xs text-ink-500">Consultation from {rs(h.minFee)}{h.maxFee > h.minFee ? ` to ${rs(h.maxFee)}` : ''}</p>}
                 <div className="mt-2"><HospitalMapLink h={h} /></div>
               </div>
-            </Link>
+            </article>
           ))}
         </div>
       )}</>}
