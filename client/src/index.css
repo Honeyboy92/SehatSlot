@@ -401,8 +401,11 @@ body:has(.info-dialog[open]){overflow:hidden}
     --panel-photo:url('/care/heart.jpg');
   }
   .mission-tiles .photo-card:nth-child(2) { --panel-photo:url('/care/brain.jpg') }
-  .team-tiles .photo-card:first-child { background-position:20% center }
-  .team-tiles .photo-card:last-child { background-position:80% center }
+  .team-tiles [data-role="Founder"] { --panel-photo:url('/care/team-development.jpg') }
+  .team-tiles [data-role="Manager"] { --panel-photo:url('/care/team-planning.jpg') }
+  html body .team-tiles article.photo-card {
+    background-image:linear-gradient(180deg,rgba(1,39,35,.36),rgba(3,45,39,.79) 56%,#022e29f7),var(--panel-photo);
+  }
   html body .photo-card {
     background:linear-gradient(105deg,rgba(2,36,32,.94),rgba(3,48,43,.79)),var(--panel-photo,url('/care/hero-clinic.jpg')) center/cover no-repeat #053d34;
     color:white;

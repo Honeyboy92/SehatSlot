@@ -9,3 +9,7 @@ bone.jpg https://www.pexels.com/photo/therapeutic-knee-physiotherapy-session-304
 lungs.jpg https://www.pexels.com/photo/doctor-looking-at-lung-scans-she-is-holding-4225926/
 clinic.jpg https://www.pexels.com/photo/bright-hospital-corridor-with-windows-37036967/
 surgery.jpg https://www.pexels.com/photo/surgical-instruments-on-sterile-blue-drape-28727572/
+
+Team backgrounds (500 x 500, illustrative only)
+team-development.jpg https://www.pexels.com/photo/574071/
+team-planning.jpg https://www.pexels.com/photo/3184292/

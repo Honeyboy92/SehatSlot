@@ -55,7 +55,7 @@ export function About() {
               {name: 'Muhammad Muneeb', role: 'Founder', image: photo},
               {name: 'Syed Abdullah', role: 'Manager', image: null},
             ].map(({name, role, image}) => (
-              <article key={name} className="photo-card card flex items-center gap-4 p-4">
+              <article key={name} data-role={role} className="photo-card card flex items-center gap-4 p-4">
                 <div className="shrink-0">
                   {image ? <img src={image} alt="" className="h-16 w-16 rounded-full object-cover" /> : <Avatar name={name} size={64} />}
                 </div>
