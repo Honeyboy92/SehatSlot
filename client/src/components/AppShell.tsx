@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { getBottomTabs, getFab, DASHBOARD_ROOTS, appTitle, hasCustomHeader, AppTab } from '../lib/appNav';
 import { NotificationBell } from './NotificationBell';
 import { Logo } from './Logo';
+import { ThemeSwitch } from './ThemeSwitch';
 import { PatientQrSheet } from './PatientQrSheet';
 
 /** Compact native-style chrome used instead of the website Navbar/Footer when useIsAppMode() is true. */
@@ -29,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link to="/" aria-label="SehatSlot home" className="flex shrink-0 items-center"><Logo /></Link>
           )}
           <h1 className="min-w-0 flex-1 truncate text-center font-display text-base font-bold text-ink-900">{title}</h1>
-          <div className="flex shrink-0 items-center">{user && <NotificationBell />}</div>
+          <div className="flex shrink-0 items-center"><ThemeSwitch/>{user && <NotificationBell />}</div>
         </header>
       )}
       <main className="flex-1 pb-[calc(104px+env(safe-area-inset-bottom))]">{children}</main>

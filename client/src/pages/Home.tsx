@@ -36,9 +36,8 @@ export default function Home() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-gradient-to-br from-sehat-700 via-sehat-600 to-sehat-500 text-white">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-32 left-1/3 h-96 w-96 rounded-full bg-sehat-300/20 blur-3xl" />
+      <section className="clinic-hero relative overflow-hidden text-white">
+        <div className="hero-snow" aria-hidden="true">{Array.from({length:15},(_,i)=><i key={i} style={{left:((i*37+3)%100)+'%',animationDelay:-(i*3.7%13)+'s',animationDuration:(13+i%6)+'s'}}/>)}</div>
         <Container className="relative grid items-center gap-10 py-10 lg:py-16 md:grid-cols-2">
           <div className="animate-fade-up">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-medium backdrop-blur"><ShieldCheck className="h-4 w-4" /> Private hospitals & clinics · Karachi</span>

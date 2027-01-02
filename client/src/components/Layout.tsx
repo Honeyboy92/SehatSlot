@@ -1,5 +1,6 @@
 import { WorkspaceTools } from './WorkspaceTools';
 import { ContactLinks } from './ContactLinks';
+import { ThemeSwitch } from './ThemeSwitch';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bot, LogOut, Menu, Send, X, LayoutDashboard } from 'lucide-react';
@@ -57,6 +58,7 @@ function Navbar() {
         <Link to="/" aria-label="SehatSlot home"><Logo /></Link>
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Main">{destinations}</nav>
         <div className="hidden items-center gap-2 xl:flex">
+          <ThemeSwitch/>
           {user ? (
             <>
               <Link to={dashboardPath(user.role)} className="btn-secondary !py-2"><LayoutDashboard className="h-4 w-4" /> Dashboard</Link>
@@ -72,6 +74,7 @@ function Navbar() {
           )}
         </div>
         <div className="flex items-center gap-1 xl:hidden">
+          <ThemeSwitch/>
           {user?.role === 'patient' && <NotificationBell />}
           <button className="btn-ghost !p-2" ref={menuButton} aria-label="Menu" aria-controls={open ? "mobile-navigation" : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
@@ -129,7 +132,6 @@ function Footer() {
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/about">About Us</Link></li>
             <li><Link className="hover:underline underline-offset-4 focus-visible:outline-white" to="/contact">Contact Us</Link></li>
             {config?.content.contactEmail && <li>{config.content.contactEmail}</li>}
-            {config?.content.contactPhone && <li>{config.content.contactPhone}</li>}
           </ul>
         </div>
       </div>
@@ -204,7 +206,14 @@ function AssistantWidget() {
 
 
 export function Layout() {
-  const { pathname } = useLocation();
+  const { pathname,search } = useLocation();
+  useEffect(()=>{
+    if(!window.matchMedia('(prefers-reduced-motion: no-preference)').matches)return;
+    const main=document.querySelector('main');
+    const panel=main?.querySelector<HTMLElement>('[role="tabpanel"]') ?? main;
+    const animation=panel?.animate?.([{opacity:.65,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
+    return ()=>animation?.cancel();
+  },[pathname,new URLSearchParams(search).get('tab')]);
   const { user, loading } = useAuth();
   const appMode = useIsAppMode();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);

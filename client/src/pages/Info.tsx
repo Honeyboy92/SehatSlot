@@ -1,6 +1,7 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
+import Privacy from './Privacy';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Clock, Heart, Mail, MapPin, Phone, ShieldCheck, Target, Wallet } from 'lucide-react';
+import { Check, Clock, Heart, Mail, MapPin, X, ShieldCheck, Target, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { dashboardPath, useAuth } from '../lib/auth';
 import { Container } from '../components/Layout';
@@ -9,6 +10,8 @@ import { Alert, Avatar, Button, Field, Input, PageHeader, Spinner, Textarea, use
 import { rs } from '../lib/format';
 
 export function About() {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [panel,setPanel]=useState('');
   const { config } = useAuth();
   const photo = config?.content.founderPhoto;
   return (
@@ -95,7 +98,17 @@ export function About() {
             ['What if my payment is still pending?', 'Check your booking status before paying again. If you already submitted proof, use your dashboard to contact support about that booking.'],
             ['Can I use the map without sharing my location?', 'Yes. Search for an area or clinic by name. You only need location access for features such as Near me.'],
           ].map(([question,answer])=><details key={question} className="border-b border-ink-100 py-4"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-relaxed text-ink-700">{answer}</p></details>)}
-          <div className="mt-5 flex flex-wrap gap-5 text-sehat-700 underline"><Link to="/refund-policy">Refund policy</Link><Link to="/privacy-policy">Privacy policy</Link><Link to="/contact">Contact support</Link></div>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {['Refund policy','Privacy policy','Contact support'].map(label=><button type="button" key={label} className="btn-secondary" aria-haspopup="dialog" onClick={()=>{
+              setPanel(label);dialog.current?.showModal();dialog.current?.scrollTo(0,0);
+            }}>{label}</button>)}
+          </div>
+          <dialog ref={dialog} className="info-dialog" aria-label={panel} onClose={()=>setPanel('')}>
+            <div className="sticky top-0 z-10 flex justify-end bg-ink-paper px-3 py-1">
+              <button className="btn-ghost" type="button" aria-label="Close" onClick={()=>dialog.current?.close()}><X size={20}/></button>
+            </div>
+            {panel==='Privacy policy'?<Privacy/>:panel==='Refund policy'?<RefundPolicy/>:panel==='Contact support'?<Contact/>:null}
+          </dialog>
         </section>
       </Container>
     </>
@@ -194,7 +207,6 @@ export function Contact() {
           <h2 className="text-lg font-bold">Reach us directly</h2>
           <ContactLinks/>
           {c?.contactEmail && <p className="flex items-center gap-3 text-sm"><Mail className="h-5 w-5 text-sehat-600" /> {c.contactEmail}</p>}
-          {c?.contactPhone && <p className="flex items-center gap-3 text-sm"><Phone className="h-5 w-5 text-sehat-600" /> {c.contactPhone}</p>}
           {c?.contactAddress && <p className="flex items-center gap-3 text-sm"><MapPin className="h-5 w-5 text-sehat-600" /> {c.contactAddress}</p>}
           <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800">In a medical emergency, call <strong>1122</strong> or go to the nearest emergency department. Do not wait for a message reply.</p>
         </div>

@@ -341,3 +341,48 @@ button:disabled {cursor:not-allowed}
 .facility-label span {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;padding:2px 5px;background:#fffffff2;color:#074b40;font:600 12px/16px sans-serif;border-radius:5px;box-shadow:0 1px 4px #143d3626}
 .map-directions,.leaflet-container a.map-directions {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 12px;border-radius:8px;background:#087560;color:white;font-size:13px;font-weight:600;text-decoration:none}
 .map-directions:hover,.leaflet-container a.map-directions:hover {background:#095c50}
+
+/* Social links and preferences */
+.social-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.social-links a,.theme-switch{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;border-radius:12px;background:var(--well);color:var(--ink);position:relative;transition:transform .16s ease,background-color .16s}
+.social-links a{font-size:14px;padding:8px 12px;font-weight:600}
+.social-links.on-green a{padding:0;background:#ffffff18;border:1px solid #ffffff45}
+.social-links.on-green img,html[data-theme=dark] .social-links img{filter:brightness(0) invert(1)}
+.social-links a:hover,.theme-switch:hover{transform:translateY(-2px);box-shadow:0 2px 0 var(--primary)}
+.social-links.on-green a:hover{background:#ffffff35}
+.theme-switch select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.theme-switch:focus-within{outline:2px solid currentColor}
+.info-dialog{position:fixed;margin:auto;background:var(--base);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(920px,96vw);max-height:90dvh;overscroll-behavior:contain}
+.info-dialog::backdrop{background:rgb(4 25 22 / .62)}
+.info-dialog>div:nth-child(2){padding-top:8px;padding-bottom:24px}
+body:has(.info-dialog[open]){overflow:hidden}
+.clinic-hero{background:linear-gradient(115deg,rgba(3,59,50,.97) 4%,rgba(5,88,72,.89) 46%,rgba(13,135,112,.58)),url('/care/hero-clinic.jpg') center/cover no-repeat #075f52}
+.hero-snow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.hero-snow i{position:absolute;top:-8px;width:4px;height:4px;border-radius:50%;background:white;opacity:.36}
+.hero-snow i:nth-child(even){width:2px;height:2px;opacity:.58}
+@keyframes slow-fall{to{top:102%;transform:translateX(24px)}}
+@keyframes panel-in{from{opacity:0;transform:translateY(10px) scale(.975)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  .info-dialog[open],[role=dialog],#mobile-navigation,[role=tabpanel]{animation:panel-in .21s cubic-bezier(.2,.8,.3,1)}
+  .hero-snow i{animation-name:slow-fall;animation-iteration-count:infinite;animation-timing-function:linear}
+}
+@media(max-width:640px){.hero-snow i:nth-child(3n){display:none}.info-dialog .card{padding:14px}}
+@media screen {
+ html[data-theme=dark]{color-scheme:dark;--base:#122723;--well:#1c3832;--ink:#edf9f5;--muted:#b9d3ca;--line:#34544d;--primary:#097860;--hover:#085648}
+ [data-theme=dark] :is(body,main:not(.portal),.portal){background:#0b1916;color:var(--ink)}
+ [data-theme=dark] .portal{--deep:#9aecd4;--pale:var(--well);--outline:var(--line)}
+ [data-theme=dark] :is(.portal .portal-heading,.portal-identity){background:#095948}
+ [data-theme=dark] :is(.bg-white,.bg-ink-paper,.bg-gray-50,.bg-gray-100,.bg-ink-50,.portal-tabs,.specialties a,.care-actions a,.token-sales,.th,.slot-preview,.booking-guide,.btn-secondary,.hero-search){background-color:var(--base);color:var(--ink);border-color:var(--line)}
+ [data-theme=dark] :is(.bg-sehat-50,.bg-sehat-100,.bg-ink-100,.care-actions a:hover,.specialties a:hover,.site-link:hover,.btn-secondary:hover,.btn-ghost:hover,.hover\:bg-white:hover){background-color:var(--well);color:var(--ink)}
+ [data-theme=dark] :is(.text-ink-900,.text-ink-700,.text-gray-900,.text-gray-800,.text-gray-700,.text-sehat-900,.hero-search label,.specialties h2,.care-actions strong,.btn-ghost,.portal .card h2,.portal .card h3,header .font-display){color:var(--ink)}
+ [data-theme=dark] :is(.text-ink-500,.text-gray-500,.text-gray-600,.specialties a>span,.care-actions span,.site-link:not([aria-current])){color:var(--muted)}
+ [data-theme=dark] :is(.text-sehat-500,.text-sehat-600,.text-sehat-700,.text-sehat-800,.specialties small,header .font-display>span,.site-link:hover){color:#85e4c9}
+ [data-theme=dark] :is(.border-ink-100,.border-gray-100,.border-gray-200,.border-ink-200){border-color:var(--line)}
+ [data-theme=dark] :is(input,select,textarea,option){background-color:var(--base);color:var(--ink)}
+ [data-theme=dark] :is(input,textarea)::placeholder{color:#a1bfb4}
+ [data-theme=dark] .clinic-hero{background-image:linear-gradient(105deg,#041f1bf7,#063c34cc),url('/care/hero-clinic.jpg')}
+ [data-theme=dark] .clinic-hero .rotate-2{background:#fff;color:#102921}
+ [data-theme=dark] .clinic-hero .rotate-2 :is(.text-ink-500,.text-ink-900){color:#24453d}
+ [data-theme=dark] :is(.bg-red-50,.bg-amber-50,.bg-yellow-50,.bg-green-50,.bg-blue-50,.bg-emerald-50){color:#18302a}
+ [data-theme=dark] .leaflet-container{color:#102921}
+}
